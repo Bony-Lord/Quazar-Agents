@@ -4194,18 +4194,26 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
     "index.js",
     "browsers.json",
     "LICENSE",
-    "NOTICE",
-    "ThirdPartyNotices.txt",
     "lib/bootstrap.js",
     "lib/coreBundle.js",
     "lib/utilsBundle.js",
-    "lib/utilsBundle.js.LICENSE",
     "lib/webp_codec.wasm",
-    "lib/webp_codec.LICENSE",
     ...(options.platform === "linux" ? ["lib/xdg-open"] : []),
   ]) {
     yield* fs.copyFile(path.join(playwrightSource, name), path.join(playwrightTarget, name));
   }
+
+  const playwrightNotices = yield* Effect.forEach(
+    ["NOTICE", "ThirdPartyNotices.txt", "lib/utilsBundle.js.LICENSE", "lib/webp_codec.LICENSE"],
+    (name) =>
+      fs.readFileString(path.join(playwrightSource, name)).pipe(
+        Effect.map((notice) => `--- ${name} ---\n${notice}`),
+      ),
+  );
+  yield* fs.writeFileString(
+    path.join(playwrightTarget, "ThirdPartyNotices.txt"),
+    playwrightNotices.join("\n\n"),
+  );
 
   const configuredMacPasskeySigning =
     options.platform === "mac" && options.signed
