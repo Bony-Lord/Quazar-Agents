@@ -10,7 +10,6 @@ import type {
 import {
   CODEX_SHARING_CONTINUATION_HINT,
   CODEX_SHARING_UNSUPPORTED_CAPABILITY_CODE,
-  autoRouteFailureReason,
   isCodexSharingEligibilityFailure,
   latestExecutedRun,
   latestRootProviderFailure,
@@ -85,10 +84,10 @@ import {
 } from "@t3tools/contracts";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import { modelSelectionsEqual } from "@t3tools/shared/model";
-import { isSmartModel, selectSmartModel, routingTaskText } from "@t3tools/shared/smartModelRouting";
+import { isSmartModel, selectSmartModel, routingTaskText, routingObservations } from "@t3tools/shared/smartModelRouting";
 import { ensureModelBenchmarks } from "../provider/ModelBenchmarks.ts";
 import { accountUsageBudgetBlock } from "@t3tools/shared/usageLimits";
-import { adviseAutoRouting, routingAdviceSelection } from "../provider/AutoRoutingAdvisor.ts";
+import { adviseAutoRouting } from "../provider/AutoRoutingAdvisor.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as RoutingProviderRegistry from "../provider/ProviderRegistry.ts";
 import { modelSwitchSince } from "./modelSwitch.ts";
@@ -1615,15 +1614,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   const chooseAutomaticModel = Effect.fn("Orchestrator.chooseAutomaticModel")(function* (
     projection: OrchestrationV2ThreadProjection,
     requestedSelection: ModelSelection,
+    messageId:MessageId,
     text: string,
     images: boolean,
     pinnedSelection?: ModelSelection,
     escalate = false,
   ) {
-    if (isSmartModel(requestedSelection.model))
-      yield* ensureModelBenchmarks().pipe(
-        Effect.provideService(ServerSettings.ServerSettingsService, serverSettings),
-      );
     const settings = yield* serverSettings.getSettings.pipe(Effect.orDie);
     const automaticModel =
       requestedSelection.model === "auto" ? "mt-auto" : requestedSelection.model;
@@ -1670,73 +1666,36 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         .filter((message) => message.role === "user" && message.createdBy === "user")
         .map((message) => message.text),
     );
-    const advice = yield* adviseAutoRouting({
-      threadId: projection.thread.id,
-      projectId: projection.thread.projectId,
-      text: taskText,
+    const routingInput={
+      requested: { ...requestedSelection, model: automaticModel },
       providers,
       settings,
+      projectId: projection.thread.projectId,
+      text: taskText,
+      images,
+      escalate,
+      excludedSelections: escalate
+        ? projection.runs
+            .filter((run)=>currentRequest.has(run.userMessageId) && run.status!=="queued" && run.status!=="cancelled")
+            .map((run)=>run.modelSelection)
+        : [],
+      now:nowMs,
+      previous:latestExecutedRun(projection.runs)?.modelSelection,
+      observations:routingObservations(projection,nowMs),
+    };
+    const advice = (settings.autoRoutingAdvisor==="online" || settings.autoRoutingAdvisor==="online-free") ? yield* adviseAutoRouting({
+      ...routingInput,messageId,
     }).pipe(
       Effect.provideService(FileSystem.FileSystem, fileSystem),
       Effect.provideService(Path.Path, path),
       Effect.provideService(HostProcess.HomeDirectory, routingHome),
-    );
-    const route = Option.isSome(routingProviders)
-      ? selectSmartModel({
-          requested: { ...requestedSelection, model: automaticModel },
-          providers,
-          settings,
-          projectId: projection.thread.projectId,
-          text: taskText,
-          ...(advice
-            ? { advice: { ...advice, preferredSelection: routingAdviceSelection(advice) } }
-            : {}),
-          images,
-          escalate,
-          excludedSelections: escalate
-            ? projection.runs
-                .filter(
-                  (run) =>
-                    currentRequest.has(run.userMessageId) &&
-                    run.status !== "queued" &&
-                    run.status !== "cancelled",
-                )
-                .map((run) => run.modelSelection)
-            : [],
-          now: nowMs,
-          previous: latestExecutedRun(projection.runs)?.modelSelection,
-          observations: projection.runs
-            .filter(
-              (run) =>
-                run.completedAt !== null &&
-                nowMs - DateTime.toEpochMillis(run.completedAt) < 30 * 60_000,
-            )
-            .map((run) => {
-              const failure =
-                run.status === "failed"
-                  ? latestRootProviderFailure(run, projection.turnItems)
-                  : null;
-              const blockedReason = failure === null ? undefined : autoRouteFailureReason(failure);
-              return {
-                instanceId: run.providerInstanceId,
-                model: run.modelSelection.model,
-                failed: run.status === "failed",
-                blocked:
-                  run.status === "failed" &&
-                  nowMs - DateTime.toEpochMillis(run.completedAt!) <
-                    (blockedReason === "sharing_forbidden" ? 30 : 5) * 60_000,
-                ...(blockedReason === undefined ? {} : { blockedReason }),
-                ...(run.startedAt && run.completedAt
-                  ? {
-                      latencyMs:
-                        DateTime.toEpochMillis(run.completedAt) -
-                        DateTime.toEpochMillis(run.startedAt),
-                    }
-                  : {}),
-              };
-            }),
-        })
-      : null;
+    ):undefined;
+    if((settings.autoRoutingAdvisor==="online" || settings.autoRoutingAdvisor==="online-free"))
+      yield* ensureModelBenchmarks().pipe(
+        Effect.provideService(ServerSettings.ServerSettingsService, serverSettings),
+        Effect.forkDetach,
+      );
+    const route = selectSmartModel({...routingInput,advice}) ?? (advice ? selectSmartModel(routingInput):null);
     if (!route)
       return yield* new OrchestratorDispatchError({
         commandId: CommandId.make(`command:system:auto-route:${projection.thread.id}`),
@@ -2638,6 +2597,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       const { modelSelection, automatic, automaticModel, route } = yield* chooseAutomaticModel(
         projection,
         requestedSelection,
+        storedQueuedRun.userMessageId,
         queuedMessage?.createdBy === "agent"
           ? (projection.messages.findLast(
               (message) => message.role === "user" && message.createdBy === "user",
@@ -4809,7 +4769,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         .pipe(mapDispatchError(command));
       for (const session of liveSessions) {
         if (yield* sessionHasBackgroundWork(session, providerThreads)) {
-          if (providerSwitchPlan?.transition.type === "create_with_handoff") {
+          if (providerSwitchPlan?.transition.type === "create_with_handoff" &&
+            session.providerInstanceId === thread.providerInstanceId) {
             liveSessions = liveSessions.filter((candidate) => candidate.id !== session.id);
             continue;
           }
@@ -7358,7 +7319,18 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       ]);
       projection = applyToProjection(projection, event);
     }
-    const requestedSelection = command.modelSelection ?? projection.thread.modelSelection;
+    // A recovery command carries the concrete route the worker already selected.
+    const recoverySelection =
+      command.createdBy === "agent" &&
+      command.creationSource === "server" &&
+      command.manualContinuationOfRunId !== undefined &&
+      command.commandId.startsWith("limit-switch:") &&
+      isSmartModel(projection.thread.modelSelection.model)
+        ? command.modelSelection
+        : undefined;
+    const requestedSelection = recoverySelection
+      ? projection.thread.modelSelection
+      : command.modelSelection ?? projection.thread.modelSelection;
     let dispatchMode = resolveMessageDispatchIntent(
       projection,
       command.dispatchMode,
@@ -7392,6 +7364,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     const routing = yield* chooseAutomaticModel(
       projection,
       requestedSelection,
+      command.messageId,
       command.createdBy === "agent"
         ? (projection.messages.findLast(
             (message) => message.role === "user" && message.createdBy === "user",
@@ -7400,7 +7373,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       command.attachments.some((attachment) => attachment.type === "image"),
       steerTargetRunId
         ? projection.runs.find((run) => run.id === steerTargetRunId)?.modelSelection
-        : undefined,
+        : recoverySelection,
       command.createdBy === "agent" && command.text.startsWith(AUTO_ESCALATION_PREFIX),
     );
     let modelSelection = routing.modelSelection;

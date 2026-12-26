@@ -819,6 +819,8 @@ export const make = Effect.gen(function* () {
         }
 
         menuTemplate.push(
+          { role: "undo", enabled: params.editFlags.canUndo },
+          { role: "redo", enabled: params.editFlags.canRedo },
           { role: "cut", enabled: params.editFlags.canCut },
           { role: "copy", enabled: params.editFlags.canCopy },
           { role: "paste", enabled: params.editFlags.canPaste },

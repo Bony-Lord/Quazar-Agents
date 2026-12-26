@@ -68,6 +68,8 @@ import {
 
 export const ModelBenchmarkSnapshot = Schema.Struct({
   checkedAt: Schema.String,
+  codingCheckedAt: Schema.optionalKey(Schema.String),
+  intelligenceCheckedAt: Schema.optionalKey(Schema.String),
   terminalVersion: Schema.String,
   coding: Schema.Array(
     Schema.Struct({
@@ -724,6 +726,7 @@ export const ClientSettingsSchema = Schema.Struct({
     ),
   ),
   speechCorrectionWord: SpeechCorrectionCue.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
+  subagentSoundsEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   soundNotificationsEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   // A locale code or "system". Open string so new locales and downgrades need no migration.
   language: Schema.String.pipe(Schema.withDecodingDefault(Effect.succeed("en"))),
@@ -1461,12 +1464,33 @@ export type ProjectProviderInstanceOverride = typeof ProjectProviderInstanceOver
 
 /** Absent keys inherit; null is a value for nullable settings.
  * providerInstances overrides fields per instance; other keys replace the whole setting. */
+const AgentModes = Schema.Array(
+  Schema.Literals([
+    "fast",
+    "economy",
+    "research",
+    "thinking",
+    "web",
+    "conductor",
+    "skills",
+    "deep-dive",
+    "project",
+    "context",
+    "persistent",
+  ]),
+).check(Schema.isMaxLength(11));
+const AgentSkillPreferences = Schema.Struct({
+  order: Schema.Array(TrimmedNonEmptyString).check(Schema.isMaxLength(64)),
+  disabled: Schema.Array(TrimmedNonEmptyString).check(Schema.isMaxLength(64)),
+});
+const AgentPersonalization = Schema.Struct({
+  name: Schema.String.check(Schema.isMaxLength(80)),
+  language: Schema.String.check(Schema.isMaxLength(60)),
+  detail: Schema.Literals(["auto","brief","detailed"]),
+  instructions: Schema.String.check(Schema.isMaxLength(1500)),
+});
 export const ProjectSettingsOverrides = Schema.Struct({
-  agentWorkModes: Schema.optionalKey(
-    Schema.Array(
-      Schema.Literals(["fast", "economy", "research", "thinking", "web", "conductor"]),
-    ).check(Schema.isMaxLength(6)),
-  ),
+  agentWorkModes: Schema.optionalKey(AgentModes),
   worktreeCleanup: Schema.optionalKey(WorktreeCleanup),
   defaultModelSelection: Schema.optionalKey(Schema.NullOr(ModelSelection)),
   defaultRuntimeMode: Schema.optionalKey(RuntimeMode),
@@ -1742,11 +1766,10 @@ export const ServerSettings = Schema.Struct({
   ),
   webAssistantRepairSelection: Schema.optionalKey(ModelSelection),
   modelBenchmarkSnapshot: Schema.optionalKey(ModelBenchmarkSnapshot),
-  agentWorkModes: Schema.optionalKey(
-    Schema.Array(
-      Schema.Literals(["fast", "economy", "research", "thinking", "web", "conductor"]),
-    ).check(Schema.isMaxLength(6)),
-  ),
+  agentWorkModes: Schema.optionalKey(AgentModes),
+  agentSkillPreferences: Schema.optionalKey(AgentSkillPreferences),
+  agentPersonalization: Schema.optionalKey(AgentPersonalization),
+  autoRoutingAdvisor: Schema.optionalKey(Schema.Literals(["offline","online","online-free"])),
   sidebarAutoSettleScope: Schema.Literals(["all", "without-pr"]).pipe(
     Schema.withDecodingDefault(Effect.succeed("all")),
   ),
@@ -2261,11 +2284,10 @@ export const ServerSettingsPatch = Schema.Struct({
   ),
   webAssistantRepairSelection: Schema.optionalKey(ModelSelection),
   modelBenchmarkSnapshot: Schema.optionalKey(ModelBenchmarkSnapshot),
-  agentWorkModes: Schema.optionalKey(
-    Schema.Array(
-      Schema.Literals(["fast", "economy", "research", "thinking", "web", "conductor"]),
-    ).check(Schema.isMaxLength(6)),
-  ),
+  agentWorkModes: Schema.optionalKey(AgentModes),
+  agentSkillPreferences: Schema.optionalKey(AgentSkillPreferences),
+  agentPersonalization: Schema.optionalKey(AgentPersonalization),
+  autoRoutingAdvisor: Schema.optionalKey(Schema.Literals(["offline","online","online-free"])),
   snoozeLimitedThreads: Schema.optionalKey(Schema.Boolean),
   snoozePresets: Schema.optionalKey(SnoozePresetSettings),
   hiddenThreadTags: Schema.optionalKey(Schema.Array(Schema.String)),
@@ -2509,6 +2531,7 @@ export const ClientSettingsPatch = Schema.Struct({
   speechRemoveFillerWords: Schema.optionalKey(Schema.Boolean),
   speechPostProcessingPrompt: Schema.optionalKey(SpeechPostProcessingPromptSettings),
   speechCorrectionWord: Schema.optionalKey(SpeechCorrectionCue),
+  subagentSoundsEnabled: Schema.optionalKey(Schema.Boolean),
   soundNotificationsEnabled: Schema.optionalKey(Schema.Boolean),
   language: Schema.optionalKey(Schema.String),
   snapShotEnabled: Schema.optionalKey(Schema.Boolean),

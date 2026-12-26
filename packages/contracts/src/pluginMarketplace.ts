@@ -3,6 +3,7 @@ import * as HttpServerRespondable from "effect/http/HttpServerRespondable";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
 import { TrimmedNonEmptyString } from "./baseSchemas.ts";
+import { SkillSafetyFindings } from "./skillInventory.ts";
 
 export const PluginMarketplaceHarnessId = Schema.Literals(["codex", "claude", "cursor"]);
 export type PluginMarketplaceHarnessId = typeof PluginMarketplaceHarnessId.Type;
@@ -81,6 +82,7 @@ export const PluginMarketplaceCatalog = Schema.Struct({
 export type PluginMarketplaceCatalog = typeof PluginMarketplaceCatalog.Type;
 
 export const PluginMarketplaceSkill = Schema.Struct({
+  safetyFindings: Schema.optional(SkillSafetyFindings),
   id: TrimmedNonEmptyString,
   name: TrimmedNonEmptyString,
   description: Schema.String,

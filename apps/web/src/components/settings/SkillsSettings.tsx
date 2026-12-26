@@ -28,6 +28,43 @@ import { ScrollArea } from "../ui/scroll-area";
 import { toastManager } from "../ui/toast";
 import { SettingsPageContainer, SettingsSection } from "./settingsLayout";
 import { searchableSetting } from "./settingsSearch";
+import {scanSkillText, skillVerdict, SKILL_MAX_BYTES, type SkillFinding} from "@t3tools/shared/skillSafety";
+
+function SafetyReport({findings, full}: {findings:readonly SkillFinding[];full:boolean}) {
+  const verdict = skillVerdict(findings);
+  return <div className="space-y-1 rounded-lg border border-border p-3 text-xs" role="status">
+    <p className={cn("font-medium", verdict === "block" ? "text-destructive" : verdict === "review" ? "text-warning" : "text-foreground")}>
+      {verdict === "block" ? "Обнаружен высокий риск" : verdict === "review" ? "Проверьте перед использованием" : "Совпадений с опасными шаблонами нет"}
+    </p>
+    {findings.map((item,index) => <p key={index} className="break-all text-muted-foreground"><code>{item.file}:{item.line}</code> · {item.reason}</p>)}
+    <p className="text-muted-foreground">{full ? "Проверены текст навыка и доступные скрипты." : "Проверен только этот текст."} Статический анализ не гарантирует безопасность.</p>
+  </div>;
+}
+
+function InspectSkillFile() {
+  const [findings,setFindings]=useState<readonly SkillFinding[] | null>(null);
+  const [fileName,setFileName]=useState("");
+  return <div className="space-y-2 border-t border-border/50 px-4 py-3 text-xs">
+    <label className="flex flex-wrap items-center justify-between gap-2">
+      <span className="font-medium">Проверить файл до установки</span>
+      <input type="file" className="max-w-full text-xs file:mr-2 file:cursor-pointer file:rounded-md file:bg-secondary file:px-3 file:py-1.5 file:text-secondary-foreground"
+        onChange={async(event) => {
+          const file=event.target.files?.[0];
+          if (!file) return;
+          setFileName(file.name);
+          setFindings(null);
+          try {
+            if(file.size > SKILL_MAX_BYTES) throw new Error();
+            setFindings(scanSkillText(await file.text(),file.name));
+          } catch {
+            setFindings([{severity:"review",file:file.name,line:1,reason:"Невозможно прочитать файл или размер превышает 256 КБ"}]);
+          }
+        }}/>
+    </label>
+    <p className="text-muted-foreground">Проверка на устройстве без запуска кода и отправки файлов.</p>
+    {findings && <div className="space-y-1"><span className="break-all">{fileName}</span><SafetyReport findings={findings} full={false}/></div>}
+  </div>;
+}
 
 type InventoryState =
   | { readonly status: "loading" }
@@ -107,6 +144,7 @@ export function SkillsSettings() {
           />
         </div>
 
+        <InspectSkillFile />
         <div className="divide-y divide-border/50 border-t border-border/50">
           {environments.map((environment) => (
             <EnvironmentSkillInventory
@@ -350,6 +388,7 @@ function SkillHarnessGroup({
 }
 
 function SkillRow({ skill }: { skill: SkillInventoryInstallation }) {
+  const verdict = skillVerdict(skill.safetyFindings ?? scanSkillText(skill.content));
   const [open, setOpen] = useState(false);
   const panelId = useId();
 
@@ -366,6 +405,7 @@ function SkillRow({ skill }: { skill: SkillInventoryInstallation }) {
         )}
       >
         <DisclosureChevron open={open} className="size-3" />
+        {verdict !== "clear" && <span className={cn("shrink-0 text-xs",verdict === "block" ? "text-destructive":"text-warning")}>{verdict === "block" ? "Риск" : "Проверить"}</span>}
         <span className="min-w-0 truncate text-[13px] font-medium text-foreground sm:w-44 sm:shrink-0 lg:w-52">
           {skill.name}
         </span>
@@ -419,6 +459,7 @@ export function SkillFileDetail({ skill }: { skill: SkillInventoryInstallation }
 
   return (
     <div className="space-y-4">
+      <SafetyReport findings={skill.safetyFindings ?? scanSkillText(skill.content)} full={skill.safetyFindings !== undefined}/>
       <div className="space-y-1.5">
         <span className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground/60">
           Installed at

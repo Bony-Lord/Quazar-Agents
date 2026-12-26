@@ -1,0 +1,135 @@
+import { useNavigation } from "@react-navigation/native";
+import { useEffect, useState } from "react";
+import { Platform } from "react-native";
+import { KeyboardAvoidingView } from "react-native-keyboard-controller";
+
+import { AppBar } from "../../components/ui/AppBar";
+import type { AppBarAction } from "../../components/ui/AppBar.types";
+import { ScreenContent } from "../../components/ui/ScreenContent";
+import { useHardwareBack } from "../../lib/backHandler";
+import { LocalChatChatView } from "./LocalChatChatView";
+import { LocalChatHistoryView } from "./LocalChatHistoryView";
+import { LocalChatSettingsView } from "./LocalChatSettingsView";
+import { apiFormatLabel, endpointHostLabel } from "./local-chat-model";
+import { localChatStore, useLocalChat, type LocalChatConfig } from "./local-chat-store";
+
+type LocalChatMode = "chat" | "settings" | "history";
+
+/**
+ * Local-chat screen with three internal modes: the conversation, server settings and chat
+ * history. Hardware back returns to the conversation first and then leaves the screen.
+ */
+export function LocalChatRouteScreen() {
+  const navigation = useNavigation();
+  const state = useLocalChat();
+  const [mode, setMode] = useState<LocalChatMode>("chat");
+
+  useEffect(() => {
+    void localChatStore.hydrate();
+  }, []);
+
+  useHardwareBack(Platform.OS === "android" && mode !== "chat", () => {
+    setMode("chat");
+    return true;
+  });
+
+  const goBack = () => {
+    if (mode !== "chat") {
+      setMode("chat");
+      return;
+    }
+    if (navigation.canGoBack()) navigation.goBack();
+  };
+
+  const newChat = () => {
+    localChatStore.newConversation();
+    setMode("chat");
+  };
+
+  const selectConversation = (conversationId: string) => {
+    localChatStore.selectConversation(conversationId);
+    setMode("chat");
+  };
+
+  const saveConfig = (config: LocalChatConfig) => {
+    localChatStore.setConfig(config);
+  };
+
+  const modelLabel =
+    state.config.model.trim().length > 0 ? state.config.model.trim() : "No model yet";
+  const endpointLabel = endpointHostLabel(state.config.baseUrl);
+  const title =
+    mode === "settings"
+      ? "Local chat settings"
+      : mode === "history"
+        ? "Chat history"
+        : "Local chat";
+  const subtitle =
+    mode === "settings"
+      ? "Runs on this device"
+      : mode === "history"
+        ? undefined
+        : endpointLabel.length > 0
+          ? `${modelLabel} · ${apiFormatLabel(state.config.apiFormat)} · ${endpointLabel}`
+          : "Chat without a PC";
+
+  const actions: ReadonlyArray<AppBarAction> =
+    mode === "chat"
+      ? [
+          { accessibilityLabel: "New chat", icon: "plus.bubble", onPress: newChat },
+          { accessibilityLabel: "Chat history", icon: "clock", onPress: () => setMode("history") },
+          {
+            accessibilityLabel: "Local chat settings",
+            icon: "gearshape",
+            onPress: () => setMode("settings"),
+          },
+        ]
+      : mode === "history"
+        ? [
+            { accessibilityLabel: "New chat", icon: "plus.bubble", onPress: newChat },
+            {
+              accessibilityLabel: "Local chat settings",
+              icon: "gearshape",
+              onPress: () => setMode("settings"),
+            },
+          ]
+        : [];
+
+  return (
+    <KeyboardAvoidingView automaticOffset behavior="height" className="flex-1 bg-sheet">
+      <AppBar title={title} subtitle={subtitle} onBack={goBack} actions={actions} />
+      <ScreenContent surface="sheet">
+        {mode === "settings" ? (
+          <LocalChatSettingsView
+            config={state.config}
+            onSave={saveConfig}
+            onOpenChat={() => setMode("chat")}
+          />
+        ) : mode === "history" ? (
+          <LocalChatHistoryView
+            conversations={state.conversations}
+            activeConversationId={state.activeConversationId}
+            onSelect={selectConversation}
+            onDelete={(conversationId) => localChatStore.deleteConversation(conversationId)}
+            onDeleteAll={() => localChatStore.deleteAllConversations()}
+            onNewChat={newChat}
+          />
+        ) : (
+          <LocalChatChatView
+            state={state}
+            onOpenSettings={() => setMode("settings")}
+            onSend={(text) => {
+              void localChatStore.sendMessage(text);
+            }}
+            onStop={() => localChatStore.stopSending()}
+            onRetry={() => {
+              void localChatStore.retryLastMessage();
+            }}
+            onDismissError={() => localChatStore.dismissError()}
+            onDismissStorageError={() => localChatStore.dismissStorageError()}
+          />
+        )}
+      </ScreenContent>
+    </KeyboardAvoidingView>
+  );
+}

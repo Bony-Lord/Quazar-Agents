@@ -102,6 +102,7 @@ import { readLocalApi } from "../localApi";
 import { configuredHostedAppUrl } from "../hostedPairing";
 import { useSidebarPendingFileDropStore } from "../sidebarPendingFileDropStore";
 import { SidebarFolderDrop } from "./sidebar/SidebarFolderDrop";
+import {insertFolderRows, orderedFolderRows, toggleFolderPin} from "./sidebar/folderLayout";
 import {
   pickableProjectGroups,
   selectProjectGroupingSettings,
@@ -171,6 +172,7 @@ import { ProjectRowActions } from "./ProjectComboboxRow";
 import {
   buildDraftActionMenuItems,
   buildThreadActionMenuItems,
+  planThreadFolderMove,
   threadFolderDestinations,
   threadActionRequiresOperate,
 } from "./threadActionMenu.logic";
@@ -468,6 +470,7 @@ function useSidebarThreads(input: {
   );
   // Shared with the old per-project sidebar, so folders keep their open state.
   const projectExpandedById = useUiStateStore((store) => store.projectExpandedById);
+  const folderLayout = useUiStateStore((store) => store.folderLayout);
   const setProjectExpanded = useUiStateStore((store) => store.setProjectExpanded);
   const [settledTail, setSettledTail] = useState({
     scopeKey: projectScopeKey,
@@ -529,6 +532,7 @@ function useSidebarThreads(input: {
     folderGroups === null
       ? null
       : groupSidebarThreadsByProject(folderGroups, activeThreads, keepEmpty).map((folder) => {
+          const ordered = orderedFolderRows(folder.threads, threadShellKey, folderLayout?.[folder.group.projectKey]);
           const collapsed = !resolveProjectExpanded(
             projectExpandedById,
             sidebarFolderExpansionKeys(folder.group),
@@ -538,8 +542,8 @@ function useSidebarThreads(input: {
             collapsed,
             // A closed folder still shows the open thread, and hints at the rest.
             threads: collapsed
-              ? routeThreadOnly(folder.threads, routeRowThreadKey)
-              : folder.threads,
+              ? routeThreadOnly(ordered, routeRowThreadKey)
+              : ordered,
             hiddenThreads: collapsed
               ? folder.threads.filter((thread) => threadShellKey(thread) !== routeRowThreadKey)
               : EMPTY_THREADS,
@@ -1047,6 +1051,19 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     readonly contextDrag: boolean;
   } | null>(null);
   const dragSensorRef = useRef<SidebarPointerSensor | null>(null);
+  const [folderTarget, setFolderTarget] = useState<string | null>(null);
+  const [insertTarget, setInsertTarget] = useState<{key:string; after:boolean} | null>(null);
+  const layouts = useUiStateStore((store) => store.folderLayout);
+  const changeFolderLayout = useStableCallback((key:string, layout:import("../uiStateStore").FolderLayout, title:string) => {
+    const state = useUiStateStore.getState();
+    const original = state.folderLayout?.[key];
+    state.setFolderLayout(key,layout);
+    const updated = useUiStateStore.getState().folderLayout?.[key];
+    const id = toastManager.add({type:"success",title,actionProps:{children:"Отменить", onClick:() => {
+      toastManager.close(id);
+      if (useUiStateStore.getState().folderLayout?.[key] === updated) state.setFolderLayout(key,original);
+    }}});
+  });
   const contextDragKeyRef = useRef<string | null>(null);
   const dragScrollRef = useRef<{ readonly viewport: Element; readonly top: number } | null>(null);
   const [actionSweep, setActionSweep] = useState<{
@@ -1760,13 +1777,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     };
   };
 
-  // Folder rows only drag out to the composer; folders own their order, so nothing drops in the list.
+  // Folder placement is independent of manual ordering and the composer drop zone.
   const isContextDrag =
     projectFolders !== null ||
     dragState?.contextDrag === true ||
     dragState?.activeSection === "working";
   const dragTargetSection = isContextDrag ? null : (dragState?.targetSection ?? null);
   const finishThreadDrag = (started: boolean) => {
+    setFolderTarget(null);
+    setInsertTarget(null);
     dragSensorRef.current = null;
     contextDragKeyRef.current = null;
     dragScrollRef.current = null;
@@ -1802,9 +1821,64 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     const scroll = dragScrollRef.current;
     if (scroll && scroll.viewport.scrollTop !== scroll.top) scroll.viewport.scrollTop = scroll.top;
   };
+  const moveChats = useStableCallback(async (threads: readonly EnvironmentThreadShell[], group: SidebarProjectSnapshot) => {
+    if (!threads.length || !checkThreadOperations(threads)) return;
+    const changes = planThreadFolderMove(threads, group.memberProjects);
+    if (!changes || threads.some((thread) => !serverConfigs.get(thread.environmentId)?.environment.capabilities.threadFolderPlacement)) {
+      toastManager.add({type:"warning", title:"Выберите папку на том же компьютере", description:"Для перемещения нужна одна доступная папка для каждого чата."});
+      return;
+    }
+    if (!changes.length) return;
+    const apply = async (change: typeof changes[number], undo: boolean) => {
+      const {thread,before,after} = change;
+      const current = readThreadShell(scopeThreadRef(thread.environmentId,thread.id));
+      if (!current || (current.folderProjectId ?? null) !== (undo ? after : before)) {
+        toastManager.add({type:"warning",title:"Папка чата уже изменилась", description:thread.title});
+        return false;
+      }
+      const result = await updateThreadMetadata({
+        environmentId:thread.environmentId,
+        input:{threadId:thread.id,folderProjectId:undo ? before : after},
+      });
+      if (result._tag === "Success") return true;
+      if (!isAtomCommandInterrupted(result)) {
+        const error = squashAtomCommandFailure(result);
+        toastManager.add(stackedThreadToast({type:"error",title:"Не удалось переместить чат",description:error instanceof Error ? error.message : String(error)}));
+      }
+      return false;
+    };
+    const moved: typeof changes = [];
+    for (const change of changes) if (await apply(change, false)) moved.push(change);
+    if (!moved.length) return;
+    const toast = toastManager.add({
+      type:"success",
+      title: moved.length === 1 ? `Чат в папке «${group.displayName}»` : `Перемещено чатов в «${group.displayName}» — ${moved.length}`,
+      description:"Рабочий каталог сохранён",
+      actionProps:{children:"Отменить", onClick:async () => {
+        toastManager.close(toast);
+        for (const change of moved) await apply(change, true);
+      }},
+    });
+  });
+  const folderAt = (point: {x:number;y:number}) => {
+    const row = document.elementFromPoint(point.x,point.y)?.closest<HTMLElement>('[data-folder-target],[data-sidebar-parent^="folder:"]');
+    const key = row?.dataset.folderTarget ?? row?.dataset.sidebarParent?.slice("folder:".length);
+    return key ? projectGroupsRef.current.find((group) => group.projectKey === key && !group.archived) : undefined;
+  };
+  const insertionAt = (point: {x:number;y:number}) => {
+    const row = document.elementFromPoint(point.x,point.y)?.closest<HTMLElement>('[data-sidebar-parent^="folder:"]');
+    const key = row?.dataset.sidebarRow;
+    if (!row || !key || key === contextDragKeyRef.current) return null;
+    const rect = row.getBoundingClientRect();
+    return {key,after: point.y >= rect.top + rect.height/2};
+  };
   const moveThreadContextDrag = (point: { x: number; y: number }) => {
     // Search results cannot reorder, so their context preview starts inside the list.
-    const contextDrag = searchResultsListRef.current !== null || pointerOutsideThreadList(point);
+    const folder = folderAt(point);
+    const insertion = folder ? insertionAt(point) : null;
+    setInsertTarget((current) => current?.key === insertion?.key && current?.after === insertion?.after ? current : insertion);
+    setFolderTarget(insertion ? null : folder?.projectKey ?? null);
+    const contextDrag = folder !== undefined || projectFolders !== null || searchResultsListRef.current !== null || pointerOutsideThreadList(point);
     setDragState((current) =>
       current === null || current.contextDrag === contextDrag
         ? current
@@ -1814,7 +1888,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       endThreadContextDrag();
       return false;
     }
-    restoreDragScroll();
+    if (pointerOutsideThreadList(point)) restoreDragScroll();
     const threads = contextDragThreads();
     const threadRef = parseScopedThreadKey(contextDragKeyRef.current ?? "");
     const title = (threadRef && readThreadShell(threadRef)?.title.trim()) || "Thread";
@@ -1822,6 +1896,24 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     return true;
   };
   const dropThreadContextDrag = (point: { x: number; y: number }) => {
+    const folder = folderAt(point);
+    if (folder) {
+      const refs = contextDragThreads();
+      const threads = refs.flatMap((ref) => readThreadShell(ref) ?? []);
+      const insertion = insertionAt(point);
+      const destination = projectFolders?.find((entry) => entry.group.projectKey === folder.projectKey);
+      if (insertion && destination && !destination.collapsed && threads.length === refs.length) {
+        const keys = destination.threads.map(threadShellKey);
+        const moving = refs.map((ref) => scopedThreadKey(ref));
+        if (moving.every((key) => keys.includes(key))) {
+          const order = insertFolderRows(keys,moving,insertion.key,insertion.after,layouts?.[folder.projectKey]);
+          if (order) changeFolderLayout(folder.projectKey,order,"Порядок чатов изменён");
+          return true;
+        }
+      }
+      if (threads.length === refs.length) void moveChats(threads, folder);
+      return true;
+    }
     if (!pointerOutsideThreadList(point)) return false;
     restoreDragScroll();
     dropThreadContext(point, contextDragThreads());
@@ -2652,6 +2744,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         const isSettled = settledThreadKeysRef.current.has(threadKey);
         const isSnoozed = snoozedThreadKeysRef.current.has(threadKey);
         const isPinned = thread.pinnedAt != null;
+        const visualFolder = projectFolders?.find((entry) => entry.threads.some((row) => threadShellKey(row) === threadKey))?.group.projectKey;
+        const layout = visualFolder ? layouts?.[visualFolder] : undefined;
         const snoozePresets = resolveSnoozePresets(
           new Date(),
           timestampFormat,
@@ -2684,6 +2778,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     }
                   : null,
               isPinned,
+              ...(visualFolder ? {folderPin:layout?.pinned.includes(threadKey) ?? false,hasFolderOrder:!!layout?.order.length}:{}),
               isSettled,
               autoSettleEnabled: thread.autoSettleDisabledAt == null,
               isSnoozed,
@@ -2712,25 +2807,17 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         );
         if (clicked._tag === "Failure" || clicked.value === null) return;
         if (threadActionRequiresOperate(clicked.value) && !checkThreadOperations([thread])) return;
+        if (visualFolder && (clicked.value === "pin-in-folder" || clicked.value === "unpin-in-folder" || clicked.value === "reset-folder-order")) {
+          const reset = clicked.value === "reset-folder-order";
+          changeFolderLayout(visualFolder, reset ? {order:[], pinned:layout?.pinned ?? []} : toggleFolderPin(threadKey,layout),
+            reset ? "Сортировка по активности" : clicked.value === "pin-in-folder" ? "Чат закреплён в проекте" : "Чат откреплён");
+          return;
+        }
         if (clicked.value.startsWith("move-folder:")) {
           const target = ProjectId.make(clicked.value.slice("move-folder:".length));
-          const result = await updateThreadMetadata({
-            environmentId: thread.environmentId,
-            input: {
-              threadId: thread.id,
-              folderProjectId: target === thread.projectId ? null : target,
-            },
-          });
-          if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-            const error = squashAtomCommandFailure(result);
-            toastManager.add(
-              stackedThreadToast({
-                type: "error",
-                title: "Не удалось переместить чат",
-                description: error instanceof Error ? error.message : String(error),
-              }),
-            );
-          }
+          const project = projects.find((entry) => entry.environmentId === thread.environmentId && entry.id === target);
+          const group = projectGroupsRef.current.find((entry) => entry.memberProjects.some((member) => member.environmentId === thread.environmentId && member.id === target));
+          if (group && project) await moveChats([thread], {...group,displayName:project.title,memberProjects:group.memberProjects.filter((member) => member.environmentId === thread.environmentId && member.id === target)});
           return;
         }
         if (clicked.value?.startsWith("snooze:")) {
@@ -3257,6 +3344,17 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               activeSearchResultIndex={activeSearchResultIndex}
               onClearSearch={clearThreadSearch}
             />
+            {dragState && scopeGroups.some((group) => !group.archived && !projectFolders?.some((entry) => entry.group.projectKey === group.projectKey)) && (
+              <div className="absolute inset-x-1 top-full z-10 max-h-40 overflow-auto rounded-xl border border-sidebar-border bg-sidebar p-1 shadow-lg">
+                <div className="px-2 py-1 text-2xs text-sidebar-muted-foreground">Перетащите в папку</div>
+                {scopeGroups.filter((group) => !group.archived && !projectFolders?.some((entry) => entry.group.projectKey === group.projectKey)).map((group) => (
+                  <div key={group.projectKey} data-folder-target={group.projectKey}
+                    className={cn("flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs", folderTarget === group.projectKey && "bg-primary/15 text-primary ring-1 ring-inset ring-primary")}>
+                    <FolderIcon className="size-3.5 shrink-0" /><span className="truncate">{group.displayName}</span>
+                  </div>
+                ))}
+              </div>
+            )}
           </SidebarGroup>
         }
       >
@@ -3436,6 +3534,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           : isCard
                             ? "card"
                             : "slim";
+                        const folderKey = folderRow?.slice("folder:".length);
+                        const folderPinned = !!folderKey && !!layouts?.[folderKey]?.pinned.includes(threadKey);
                         return (
                           <SortableThreadRow
                             key={threadKey}
@@ -3466,7 +3566,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             settlementSupported={serverConfigs.has(thread.environmentId)}
                             snoozeSupported={serverConfigs.has(thread.environmentId)}
                             pinningSupported={serverConfigs.has(thread.environmentId)}
-                            isPinned={thread.pinnedAt != null}
+                            isPinned={folderPinned || thread.pinnedAt != null}
+                            insertSide={insertTarget?.key === threadKey ? insertTarget.after ? "after" : "before" : undefined}
                             dropVerb={
                               dragState?.activeKey === threadKey
                                 ? resolveSidebarDropVerb(dragState.activeSection, dragTargetSection)
@@ -3531,7 +3632,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             onUnsettle={attemptUnsettle}
                             onSnooze={attemptSnooze}
                             onUnsnooze={attemptUnsnooze}
-                            onUnpin={attemptUnpin}
+                            onUnpin={folderKey && folderPinned ? () => changeFolderLayout(folderKey,toggleFolderPin(threadKey,layouts?.[folderKey]),"Чат откреплён") : attemptUnpin}
                             onAcknowledgeWoke={acknowledgeWoke}
                             onFileDropThreads={handleThreadFileDrop}
                           />
@@ -3563,6 +3664,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 key={`project-folder:${folder.group.projectKey}`}
                                 group={folder.group}
                                 collapsed={folder.collapsed}
+                                dropTarget={folderTarget === folder.group.projectKey}
                                 hiddenThreads={folder.hiddenThreads}
                                 onToggle={toggleProjectFolder}
                                 onNewThread={startThreadInProjectFolder}

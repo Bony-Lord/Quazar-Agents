@@ -1,530 +1,642 @@
 {
-  "checkedAt": "2026-11-17T09:43:29.220Z",
+  "checkedAt": "2026-12-26T05:53:19.304Z",
+  "codingCheckedAt": "2026-12-26T05:53:19.304Z",
+  "intelligenceCheckedAt": "2026-12-26T05:53:19.304Z",
   "terminalVersion": "4.1",
   "coding": [
     {
-      "model": "claude-opus-5.5",
-      "score": 65.8,
+      "model": "copilot-fusion",
+      "harness": "GitHub Copilot",
+      "score": 71.21,
+      "effort": "max"
+    },
+    {
+      "model": "claude-opus-5.6",
       "harness": "Claude Code",
+      "score": 70.3,
+      "effort": "max"
+    },
+    {
+      "model": "claude-sonnet-5.6",
+      "harness": "Claude Code",
+      "score": 69.39,
+      "effort": "max"
+    },
+    {
+      "model": "gpt-6.3-astra",
+      "harness": "Codex",
+      "score": 68.18,
+      "effort": "max"
+    },
+    {
+      "model": "claude-opus-5.5",
+      "harness": "Claude Code",
+      "score": 65.76,
       "effort": "max"
     },
     {
       "model": "claude-fable-5.2",
-      "score": 65.8,
       "harness": "Claude Code",
+      "score": 65.76,
       "effort": "max"
     },
     {
       "model": "gemini-4-carbon",
-      "score": 64.5,
       "harness": "Antigravity CLI",
+      "score": 64.55,
       "effort": "high"
     },
     {
       "model": "claude-sonnet-5.5",
-      "score": 63.9,
       "harness": "Claude Code",
+      "score": 63.94,
       "effort": "max"
     },
     {
-      "model": "gpt-6.1-sol",
-      "score": 60.9,
+      "model": "gpt-6.2-astra",
       "harness": "Codex",
+      "score": 62.12,
+      "effort": "max"
+    },
+    {
+      "model": "gpt-6.2-sol",
+      "harness": "Codex",
+      "score": 61.52,
+      "effort": "max"
+    },
+    {
+      "model": "gemini-4-neon",
+      "harness": "Antigravity CLI",
+      "score": 61.21,
+      "effort": "xhigh"
+    },
+    {
+      "model": "gpt-6.1-sol",
+      "harness": "Codex",
+      "score": 60.91,
+      "effort": "max"
+    },
+    {
+      "model": "gemini-helium",
+      "harness": "Antigravity CLI",
+      "score": 60.61,
+      "effort": "xhigh"
+    },
+    {
+      "model": "gpt-6-astra",
+      "harness": "Codex",
+      "score": 60.3,
       "effort": "max"
     },
     {
       "model": "gpt-6-astra",
-      "score": 60.3,
       "harness": "Codex",
-      "effort": "max"
+      "score": 60,
+      "effort": "high"
+    },
+    {
+      "model": "gpt-6-astra",
+      "harness": "Codex",
+      "score": 59.7,
+      "effort": "xhigh"
     },
     {
       "model": "kimi-k3.1-pro",
-      "score": 59.7,
       "harness": "Claude Code",
+      "score": 59.7,
       "effort": "max"
     },
     {
       "model": "claude-fable-5.1",
-      "score": 57.6,
       "harness": "Claude Code",
+      "score": 57.58,
       "effort": "xhigh"
     },
     {
+      "model": "claude-fable-5.1",
+      "harness": "Claude Code",
+      "score": 57.27,
+      "effort": "max"
+    },
+    {
+      "model": "deepseek-v4.1-flash-1214",
+      "harness": "Claude Code",
+      "score": 56.97,
+      "effort": "max"
+    },
+    {
       "model": "gemini-4-hydrogen",
-      "score": 56.4,
       "harness": "Antigravity CLI",
+      "score": 56.36,
       "effort": "high"
     },
     {
       "model": "gemini-4-argon",
-      "score": 55.5,
       "harness": "Antigravity CLI",
+      "score": 55.45,
       "effort": "high"
     },
     {
-      "model": "claude-opus-5",
-      "score": 53.3,
+      "model": "gpt-6-astra",
+      "harness": "Codex",
+      "score": 55.15,
+      "effort": "medium"
+    },
+    {
+      "model": "claude-fable-5.1",
       "harness": "Claude Code",
+      "score": 54.85,
+      "effort": "high"
+    },
+    {
+      "model": "claude-fable-5.1",
+      "harness": "Claude Code",
+      "score": 53.94,
+      "effort": "medium"
+    },
+    {
+      "model": "claude-opus-5",
+      "harness": "Claude Code",
+      "score": 53.33,
       "effort": "xhigh"
     },
     {
       "model": "gpt-6.1-terra",
-      "score": 53.3,
       "harness": "Codex",
+      "score": 53.33,
       "effort": "max"
+    },
+    {
+      "model": "claude-opus-5",
+      "harness": "Claude Code",
+      "score": 52.12,
+      "effort": "max"
+    },
+    {
+      "model": "gpt-6-astra",
+      "harness": "Codex",
+      "score": 50.91,
+      "effort": "low"
     },
     {
       "model": "gpt-6-sol",
-      "score": 50.3,
       "harness": "Codex",
+      "score": 50.3,
       "effort": "max"
     },
     {
-      "model": "muse-wonder",
-      "score": 47,
+      "model": "claude-opus-5",
+      "harness": "Claude Code",
+      "score": 49.7,
+      "effort": "high"
+    },
+    {
+      "model": "muse-ember-1.1",
       "harness": "Muse Code",
+      "score": 47.27,
+      "effort": "xhigh"
+    },
+    {
+      "model": "muse-wonder",
+      "harness": "Muse Code",
+      "score": 46.97,
+      "effort": "xhigh"
+    },
+    {
+      "model": "claude-opus-5",
+      "harness": "Claude Code",
+      "score": 45.15,
+      "effort": "medium"
+    },
+    {
+      "model": "qwen4-max",
+      "harness": "mini-swe-agent",
+      "score": 45.15,
       "effort": "xhigh"
     },
     {
       "model": "claude-fable-5",
-      "score": 44.8,
       "harness": "Claude Code",
+      "score": 44.85,
       "effort": "max"
     },
     {
-      "model": "glm-5.3",
-      "score": 41.2,
+      "model": "glm-5.4",
       "harness": "Claude Code",
+      "score": 44.24,
+      "effort": "max"
+    },
+    {
+      "model": "claude-fable-5.1",
+      "harness": "Claude Code",
+      "score": 43.33,
+      "effort": "low"
+    },
+    {
+      "model": "glm-5.3",
+      "harness": "Claude Code",
+      "score": 41.21,
       "effort": "max"
     },
     {
       "model": "claude-haiku-5.5",
-      "score": 40,
       "harness": "Claude Code",
+      "score": 40,
       "effort": "max"
     },
     {
       "model": "grok-4.7",
-      "score": 38.8,
       "harness": "Grok Build",
+      "score": 38.79,
       "effort": "xhigh"
     },
     {
       "model": "gpt-5.6-sol",
-      "score": 38.5,
       "harness": "Codex",
+      "score": 38.48,
       "effort": "max"
     },
     {
       "model": "deepseek-v4.1-flash-1017",
-      "score": 38.5,
       "harness": "Claude Code",
+      "score": 38.48,
       "effort": "max"
     },
     {
       "model": "hy4",
-      "score": 37.9,
       "harness": "Claude Code",
+      "score": 37.88,
       "effort": "max"
     },
     {
       "model": "glm-5.3-flash",
-      "score": 37,
       "harness": "Claude Code",
+      "score": 36.97,
+      "effort": "max"
+    },
+    {
+      "model": "glm-5.3-flash",
+      "harness": "Claude Code",
+      "score": 35.45,
+      "effort": "none"
+    },
+    {
+      "model": "claude-opus-5",
+      "harness": "Claude Code",
+      "score": 34.85,
+      "effort": "low"
+    },
+    {
+      "model": "amazon-ergo-1.0",
+      "harness": "mini-swe-agent",
+      "score": 33.94,
       "effort": "max"
     },
     {
       "model": "muse-ember",
-      "score": 30.6,
       "harness": "Muse Code",
+      "score": 30.61,
       "effort": "xhigh"
     },
     {
       "model": "mistral-large-4",
-      "score": 27.6,
       "harness": "Claude Code",
+      "score": 27.58,
       "effort": "max"
     },
     {
       "model": "qwen3.8-max-0902",
-      "score": 27,
       "harness": "Claude Code",
+      "score": 26.97,
       "effort": "max"
     },
     {
       "model": "mimo-v2.6-pro",
-      "score": 27,
       "harness": "mini-swe-agent",
+      "score": 26.97,
       "effort": "none"
     },
     {
       "model": "claude-opus-4.8",
-      "score": 23.6,
       "harness": "Claude Code",
+      "score": 23.64,
       "effort": "max"
     },
     {
       "model": "kimi-k3",
-      "score": 23,
       "harness": "Claude Code",
+      "score": 23.03,
       "effort": "max"
     },
     {
       "model": "ember-1",
-      "score": 21.8,
       "harness": "mini-swe-agent",
+      "score": 21.82,
       "effort": "none"
     },
     {
       "model": "gpt-5.6-terra",
-      "score": 21.5,
       "harness": "Codex",
+      "score": 21.52,
       "effort": "max"
     },
     {
       "model": "grok-4.6",
-      "score": 19.7,
       "harness": "Grok Build",
+      "score": 19.7,
       "effort": "high"
     },
     {
       "model": "hy4-preview",
-      "score": 19.1,
       "harness": "Claude Code",
+      "score": 19.09,
       "effort": "max"
     },
     {
       "model": "gemini-3.8-flash",
-      "score": 18.2,
       "harness": "mini-SWE-agent",
+      "score": 18.18,
       "effort": "high"
     },
     {
       "model": "gpt-5.6-luna",
-      "score": 17.6,
       "harness": "Codex",
+      "score": 17.58,
       "effort": "max"
     },
     {
       "model": "mimo-v2.6-flash",
-      "score": 16.1,
       "harness": "mini-swe-agent",
+      "score": 16.06,
       "effort": "none"
     },
     {
       "model": "gpt-6-luna",
-      "score": 15.2,
       "harness": "Codex",
+      "score": 15.15,
       "effort": "max"
     },
     {
       "model": "muse-spark-1.3",
-      "score": 14.8,
       "harness": "Muse Code",
+      "score": 14.85,
       "effort": "xhigh"
     },
     {
       "model": "inkling-small-2",
-      "score": 13,
       "harness": "mini-swe-agent",
+      "score": 13.03,
       "effort": "xhigh"
     },
     {
       "model": "gemini-3.7-flash",
-      "score": 12.4,
       "harness": "mini-SWE-agent",
+      "score": 12.42,
       "effort": "high"
     },
     {
       "model": "grok-4.5",
-      "score": 12.4,
       "harness": "Grok Build",
+      "score": 12.42,
       "effort": "high"
     },
     {
       "model": "claude-sonnet-5",
-      "score": 12.1,
       "harness": "Claude Code",
+      "score": 12.12,
       "effort": "max"
     },
     {
-      "model": "minimax-m3",
-      "score": 7.6,
+      "model": "hy4-flash",
       "harness": "mini-swe-agent",
+      "score": 11.82,
+      "effort": "none"
+    },
+    {
+      "model": "minimax-m3",
+      "harness": "mini-swe-agent",
+      "score": 7.58,
       "effort": "none"
     },
     {
       "model": "deepseek-v4-pro-0813",
-      "score": 6.7,
       "harness": "Claude Code",
+      "score": 6.67,
       "effort": "max"
     },
     {
       "model": "beam-1.0",
-      "score": 6.4,
       "harness": "mini-swe-agent",
+      "score": 6.36,
       "effort": "none"
     },
     {
       "model": "gemini-3.1-pro",
-      "score": 2.7,
       "harness": "Antigravity CLI",
+      "score": 2.73,
       "effort": "high"
     },
     {
       "model": "gpt-5.4-mini",
-      "score": 1.8,
       "harness": "Codex",
+      "score": 1.82,
       "effort": "xhigh"
     },
     {
       "model": "inkling-small",
-      "score": 0.9,
       "harness": "mini-swe-agent",
+      "score": 0.91,
       "effort": "none"
     },
     {
       "model": "nemotron-3.5-super-vl",
-      "score": 0.3,
       "harness": "mini-swe-agent",
+      "score": 0.3,
       "effort": "none"
     },
     {
       "model": "inkling",
-      "score": 0,
       "harness": "mini-swe-agent",
+      "score": 0,
       "effort": "none"
     }
   ],
   "intelligence": [
     {
-      "model": "claude-fable-5.2",
+      "model": "claude-opus-5.6",
       "score": 65
     },
     {
-      "model": "gemini-4-carbon",
-      "score": 60
+      "model": "claude-fable-5.2",
+      "score": 62
     },
     {
-      "model": "claude-opus-5.5",
+      "model": "gpt-6.3-astra",
+      "score": 61
+    },
+    {
+      "model": "gemini-4-neon",
       "score": 59
     },
     {
-      "model": "gpt-6-astra",
-      "score": 57
+      "model": "claude-sonnet-5.6",
+      "score": 59
     },
     {
-      "model": "gpt-6.1-sol",
+      "model": "gemini-4-carbon",
       "score": 55
     },
     {
-      "model": "claude-sonnet-5.5",
+      "model": "gemini-helium",
       "score": 55
     },
     {
-      "model": "gemini-4-hydrogen",
+      "model": "gpt-6.2-sol",
       "score": 54
     },
     {
-      "model": "gpt-6.1-terra",
+      "model": "gemini-4-hydrogen",
       "score": 51
     },
     {
-      "model": "gemini-4-argon",
-      "score": 50
+      "model": "gpt-6.1-terra",
+      "score": 47
     },
     {
       "model": "muse-wonder-full",
-      "score": 50
-    },
-    {
-      "model": "kimi-k3.1-pro",
       "score": 46
     },
     {
-      "model": "muse-wonder",
+      "model": "kimi-k3.2-flash",
       "score": 44
     },
     {
-      "model": "qwen4-max",
+      "model": "minimax-m4",
       "score": 43
     },
     {
-      "model": "claude-haiku-5.5",
-      "score": 36
+      "model": "kimi-k3.1-pro",
+      "score": 43
     },
     {
-      "model": "muse-ember",
-      "score": 36
+      "model": "ling-3.3-flash",
+      "score": 41
+    },
+    {
+      "model": "muse-wonder",
+      "score": 40
+    },
+    {
+      "model": "deepseek-v4.1-flash-1214",
+      "score": 40
+    },
+    {
+      "model": "qwen4-max",
+      "score": 39
+    },
+    {
+      "model": "subq-savant-1.5",
+      "score": 38
+    },
+    {
+      "model": "muse-ember-1.1",
+      "score": 37
+    },
+    {
+      "model": "glm-5.4",
+      "score": 37
+    },
+    {
+      "model": "mistral-5-flash",
+      "score": 37
+    },
+    {
+      "model": "step-5",
+      "score": 37
+    },
+    {
+      "model": "amazon-ergo",
+      "score": 35
     },
     {
       "model": "grok-4.7",
-      "score": 35
+      "score": 34
+    },
+    {
+      "model": "claude-haiku-5.5",
+      "score": 34
+    },
+    {
+      "model": "mistral-5-nano",
+      "score": 34
     },
     {
       "model": "tencent-hy4",
-      "score": 35
-    },
-    {
-      "model": "deepseek-v4.1-flash-1017",
-      "score": 33
-    },
-    {
-      "model": "glm-5.3",
       "score": 32
     },
     {
-      "model": "inkling-2-small",
+      "model": "muse-glimmer-1.5",
       "score": 31
     },
     {
+      "model": "ling-3.2-flash",
+      "score": 30
+    },
+    {
+      "model": "ernie-5.5-flash-preview",
+      "score": 29
+    },
+    {
+      "model": "inkling-2-small",
+      "score": 28
+    },
+    {
       "model": "mimo-v2.6-pro",
-      "score": 30
-    },
-    {
-      "model": "ling-3.1-flash-1019",
-      "score": 30
-    },
-    {
-      "model": "minimax-m3.1-flash",
-      "score": 29
-    },
-    {
-      "model": "qwen3.8-flash-next",
-      "score": 29
-    },
-    {
-      "model": "step-5-preview",
-      "score": 29
-    },
-    {
-      "model": "gpt-6-luna",
-      "score": 28
-    },
-    {
-      "model": "glm-5.3-flash",
-      "score": 28
-    },
-    {
-      "model": "mimo-v2.6-flash",
       "score": 27
     },
     {
-      "model": "mistral-large-4",
+      "model": "glm-5.3-flash",
       "score": 26
     },
     {
-      "model": "muse-spark-open",
-      "score": 25
-    },
-    {
-      "model": "agnes-2.5-pro-theta",
+      "model": "mistral-large-4",
       "score": 24
     },
     {
-      "model": "deepseek-v4-pro-0813",
+      "model": "gpt-6-luna",
+      "score": 24
+    },
+    {
+      "model": "qwen4-35b-a3b",
+      "score": 24
+    },
+    {
+      "model": "solar-mini-4.5",
       "score": 23
     },
     {
-      "model": "nanbeige4.3-33b",
-      "score": 20
+      "model": "tencent-hy4-flash",
+      "score": 22
     },
     {
-      "model": "qwen3.8-27b",
-      "score": 20
-    },
-    {
-      "model": "jt-4.1-flash-236b-a21b",
+      "model": "inkling-2-mini",
       "score": 19
-    },
-    {
-      "model": "minimax-m3",
-      "score": 19
-    },
-    {
-      "model": "k2-horizon-375b-a23b",
-      "score": 18
     },
     {
       "model": "beam-1.0",
-      "score": 18
-    },
-    {
-      "model": "solar-pro-4",
-      "score": 14
-    },
-    {
-      "model": "apodex-1.1",
-      "score": 14
+      "score": 15
     },
     {
       "model": "nemotron-3.5-super-vl",
-      "score": 14
-    },
-    {
-      "model": "inkling",
-      "score": 12
-    },
-    {
-      "model": "nemotron-3-ultra-550b-a55b-reasoning",
-      "score": 12
-    },
-    {
-      "model": "gemini-3.5-flash-lite",
-      "score": 12
-    },
-    {
-      "model": "k-exaone-2.0",
-      "score": 8
-    },
-    {
-      "model": "muse-glimmer",
-      "score": 6
+      "score": 13
     },
     {
       "model": "command-a+",
       "score": 6
     },
     {
-      "model": "nemotron-3.5-lightning",
-      "score": 6
-    },
-    {
-      "model": "granite-4.2-8b",
-      "score": 5
-    },
-    {
-      "model": "gemma-4-e4b-reasoning",
-      "score": 5
-    },
-    {
-      "model": "granite-4.2-3b",
-      "score": 5
-    },
-    {
-      "model": "mistral-medium-3.5",
-      "score": 5
-    },
-    {
-      "model": "gemma-4-31b-reasoning",
-      "score": 4
-    },
-    {
-      "model": "mistral-small-4-reasoning",
-      "score": 4
-    },
-    {
-      "model": "gpt-oss-120b",
-      "score": 4
-    },
-    {
       "model": "north-mini-code",
       "score": 3
-    },
-    {
-      "model": "nvidia-nemotron-3-nano-4b",
-      "score": 2
     }
   ]
 }

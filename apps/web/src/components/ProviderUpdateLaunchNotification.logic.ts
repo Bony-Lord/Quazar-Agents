@@ -331,6 +331,14 @@ export function getProviderUpdateSidebarPillView(
     const activeProvider = activeProviders[0]!;
     const activeProviderName =
       PROVIDER_DISPLAY_NAMES[activeProvider.driver] ?? activeProvider.driver;
+    // The server samples the installer's own line into updateState.message; show it instead of
+    // a generic sentence when a provider reports one. Providers with no line keep the sentence.
+    const progress = activeProviders
+      .map((provider) => ({
+        name: PROVIDER_DISPLAY_NAMES[provider.driver] ?? provider.driver,
+        message: provider.updateState?.message?.trim() ?? "",
+      }))
+      .find(({ message }) => message !== "");
     return {
       key: `loading:${activeProviders
         .map((provider) => `${provider.driver}:${provider.updateState?.status ?? "idle"}`)
@@ -342,9 +350,11 @@ export function getProviderUpdateSidebarPillView(
           ? `Updating ${activeProviderName}`
           : `Updating ${activeProviders.length} providers`,
       description:
-        activeProviders.length === 1
-          ? `${formatProviderList(activeProviders)} update in progress.`
-          : `${formatProviderList(activeProviders)} updates are in progress.`,
+        progress !== undefined
+          ? `${progress.name}: ${progress.message}`
+          : activeProviders.length === 1
+            ? `${formatProviderList(activeProviders)} update in progress.`
+            : `${formatProviderList(activeProviders)} updates are in progress.`,
     };
   }
 

@@ -6,6 +6,8 @@
     "./modelBenchmarks": "./src/modelBenchmarks.ts",
     "./modelInsights": "./src/modelInsights.ts",
     "./agentWorkProfiles": "./src/agentWorkProfiles.ts",
+    "./skillSafety": "./src/skillSafety.ts",
+    "./builtInSkills": "./src/builtInSkills.ts",
     "./smartModelRouting": {
       "types": "./src/smartModelRouting.ts",
       "import": "./src/smartModelRouting.ts"

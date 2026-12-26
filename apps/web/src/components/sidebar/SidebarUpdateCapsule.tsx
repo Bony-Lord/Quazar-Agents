@@ -50,7 +50,7 @@ function localStatusLabel(run: UpdateEverythingRun, local: UpdateRunLocalState, 
   }
   if (run.phase === "installing") return "restarting";
   if (local?.status === "downloading") {
-    return `downloading${local.percent === null ? "" : ` ${Math.floor(local.percent)}%`}`;
+    return `downloading${local.percent === null ? "" : ` ${local.percent.toFixed(1)}%`}`;
   }
   return "restarts after the servers";
 }

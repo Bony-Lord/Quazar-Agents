@@ -1980,6 +1980,115 @@ describe("DesktopWindow", () => {
     }),
   );
 
+  it.effect("includes undo and redo in the editing section of the right-click menu", () =>
+    Effect.gen(function* () {
+      const fakeWindow = makeFakeBrowserWindow();
+      const createCount = yield* Ref.make(0);
+      const mainWindow = yield* Ref.make<Option.Option<Electron.BrowserWindow>>(Option.none());
+      const popup = yield* Deferred.make<ElectronMenu.ElectronMenuTemplateInput>();
+      const layer = layerTest({
+        window: fakeWindow.window,
+        createCount,
+        mainWindow,
+        onPopupTemplate: (input) => Deferred.succeed(popup, input),
+      });
+
+      yield* Effect.gen(function* () {
+        const desktopWindow = yield* DesktopWindow.DesktopWindow;
+        yield* desktopWindow.handleBackendReady(new URL("http://127.0.0.1:3773"));
+
+        const contextMenu = fakeWindow.webContentsListeners.get("context-menu");
+        if (!contextMenu) {
+          return yield* Effect.die("context-menu listener was not registered");
+        }
+        contextMenu(
+          { preventDefault: vi.fn() },
+          {
+            linkURL: "",
+            misspelledWord: "",
+            dictionarySuggestions: [],
+            mediaType: "none",
+            editFlags: {
+              canUndo: true,
+              canRedo: false,
+              canCut: true,
+              canCopy: true,
+              canPaste: true,
+              canSelectAll: true,
+            },
+          },
+        );
+
+        const { template } = yield* Deferred.await(popup);
+        const roles = template.map((item) => item.role ?? item.label ?? item.type);
+        const editingStart = roles.indexOf("undo");
+        assert.isAtLeast(editingStart, 0, `no "undo" role in ${JSON.stringify(roles)}`);
+        assert.deepEqual(roles.slice(editingStart), [
+          "undo",
+          "redo",
+          "cut",
+          "copy",
+          "paste",
+          "selectAll",
+        ]);
+        const undo = template.find((item) => item.role === "undo");
+        const redo = template.find((item) => item.role === "redo");
+        assert.equal(undo?.enabled, true);
+        assert.equal(redo?.enabled, false);
+      }).pipe(Effect.provide(layer));
+    }),
+  );
+
+  it.effect("disables undo/redo when nothing can be undone or redone", () =>
+    Effect.gen(function* () {
+      const fakeWindow = makeFakeBrowserWindow();
+      const createCount = yield* Ref.make(0);
+      const mainWindow = yield* Ref.make<Option.Option<Electron.BrowserWindow>>(Option.none());
+      const popup = yield* Deferred.make<ElectronMenu.ElectronMenuTemplateInput>();
+      const layer = layerTest({
+        window: fakeWindow.window,
+        createCount,
+        mainWindow,
+        onPopupTemplate: (input) => Deferred.succeed(popup, input),
+      });
+
+      yield* Effect.gen(function* () {
+        const desktopWindow = yield* DesktopWindow.DesktopWindow;
+        yield* desktopWindow.handleBackendReady(new URL("http://127.0.0.1:3773"));
+
+        const contextMenu = fakeWindow.webContentsListeners.get("context-menu");
+        if (!contextMenu) {
+          return yield* Effect.die("context-menu listener was not registered");
+        }
+        contextMenu(
+          { preventDefault: vi.fn() },
+          {
+            linkURL: "",
+            misspelledWord: "",
+            dictionarySuggestions: [],
+            mediaType: "none",
+            editFlags: {
+              canUndo: false,
+              canRedo: false,
+              canCut: false,
+              canCopy: false,
+              canPaste: false,
+              canSelectAll: false,
+            },
+          },
+        );
+
+        const { template } = yield* Deferred.await(popup);
+        const undo = template.find((item) => item.role === "undo");
+        const redo = template.find((item) => item.role === "redo");
+        const cut = template.find((item) => item.role === "cut");
+        assert.equal(undo?.enabled, false);
+        assert.equal(redo?.enabled, false);
+        assert.equal(cut?.enabled, false);
+      }).pipe(Effect.provide(layer));
+    }),
+  );
+
   it.effect(
     "does not create a second main when backend-ready races a deep-link create while the splash is showing",
     () =>

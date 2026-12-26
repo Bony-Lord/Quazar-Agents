@@ -96,7 +96,7 @@ function DesktopUpdateReviewDialog({
           >
             {pending
               ? state.status === "downloading" && state.downloadPercent !== null
-                ? `Загрузка ${Math.floor(state.downloadPercent)}%`
+                ? `Загрузка ${state.downloadPercent.toFixed(1)}%`
                 : "Установка…"
               : "Установить"}
           </Button>

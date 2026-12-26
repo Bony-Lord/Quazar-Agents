@@ -4,6 +4,7 @@ import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { useMatches } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 
+import { allowThreadSound } from "../threadNotifications";
 import { playTurnCompletionSound } from "~/audio/turnChime";
 import { useClientSettings } from "./useSettings";
 import { useThreadShells } from "~/state/entities";
@@ -12,6 +13,7 @@ import { isLatestRunSettled } from "~/session-logic";
 export function detectNewTurnCompletions(
   threads: ReadonlyArray<EnvironmentThreadShell>,
   previousCompletions: Readonly<Record<string, string>>,
+  subagentSoundsEnabled=false,
 ): {
   readonly hasNewCompletion: boolean;
   readonly completedThreadKeys: readonly string[];
@@ -49,7 +51,7 @@ export function detectNewTurnCompletions(
 
     if (previousState !== completedAt) {
       nextCompletions[threadKey] = completedAt;
-      completedThreadKeys.push(threadKey);
+      if(allowThreadSound(thread,subagentSoundsEnabled)) completedThreadKeys.push(threadKey);
     }
   }
 
@@ -91,6 +93,7 @@ export function useTurnCompletionSound(): void {
     const { completedThreadKeys, nextCompletions } = detectNewTurnCompletions(
       threads,
       knownCompletionsRef.current,
+      settings.subagentSoundsEnabled,
     );
     knownCompletionsRef.current = nextCompletions;
 
@@ -100,5 +103,5 @@ export function useTurnCompletionSound(): void {
     ) {
       playTurnCompletionSound();
     }
-  }, [threads, settings.soundNotificationsEnabled, viewedThreadKey]);
+  }, [threads, settings.soundNotificationsEnabled, settings.subagentSoundsEnabled, viewedThreadKey]);
 }

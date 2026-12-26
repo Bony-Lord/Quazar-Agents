@@ -30,6 +30,7 @@ import {
   sortPinnedThreadsForSidebar,
   sortScopedProjectsForSidebar,
   sortSidebarV2ProjectGroups,
+  filterSidebarV2VisibleThreads,
   shouldNavigateAfterThreadPark,
   type SidebarListItem,
   type SidebarListMarker,
@@ -895,6 +896,22 @@ describe("sortSidebarV2ProjectGroups", () => {
         (project) => project.projectKey,
       ),
     ).toEqual(["logical-newer", "logical-older"]);
+  });
+});
+
+describe("filterSidebarV2VisibleThreads", () => {
+  it("keeps subagent threads out of the sidebar even without a delegated parent entry", () => {
+    const root = makeThread({ id: ThreadId.make("thread-visible-root") });
+    const hidden = makeThread({
+      id: ThreadId.make("thread-hidden-subagent-direct"),
+      lineage: {
+        rootThreadId: root.id,
+        parentThreadId: root.id,
+        relationshipToParent: "subagent",
+      },
+    });
+
+    expect(filterSidebarV2VisibleThreads([root, hidden], null, new Set())).toEqual([root]);
   });
 });
 

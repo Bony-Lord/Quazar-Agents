@@ -11,7 +11,8 @@ Object.assign(process.env, repoEnv);
 process.env.EXPO_NO_TYPESCRIPT_SETUP = "1";
 
 const APP_VARIANT = resolveAppVariant(repoEnv.APP_VARIANT);
-const brandName = "T3 Code";
+const mtCode = process.env.MT_CODE_MOBILE === "1";
+const brandName = mtCode ? "MT Code" : "T3 Code";
 const easProjectId = repoEnv.T3CODE_EAS_PROJECT_ID ?? "d763fcb8-d37c-41ea-a773-b54a0ab4a454";
 const isIosPersonalTeamBuild = repoEnv.T3CODE_IOS_PERSONAL_TEAM === "1";
 const runtimeVersionPolicy =
@@ -257,7 +258,7 @@ const config: ExpoConfig = {
   icon: variant.assets.appIcon,
   userInterfaceStyle: "automatic",
   updates: {
-    enabled: repoEnv.T3CODE_MOBILE_UPDATES_ENABLED !== "0",
+    enabled: !mtCode && repoEnv.T3CODE_MOBILE_UPDATES_ENABLED !== "0",
     url: `https://u.expo.dev/${easProjectId}`,
     checkAutomatically: "ON_LOAD",
     fallbackToCacheTimeout: 0,
@@ -303,7 +304,7 @@ const config: ExpoConfig = {
   },
   android: {
     icon: variant.assets.appIcon,
-    package: repoEnv.T3CODE_ANDROID_PACKAGE ?? variant.androidPackage,
+    package: repoEnv.T3CODE_ANDROID_PACKAGE ?? (mtCode ? "dev.toicy.mtcode" : variant.androidPackage),
     ...(repoEnv.T3CODE_ANDROID_GOOGLE_SERVICES_FILE
       ? { googleServicesFile: repoEnv.T3CODE_ANDROID_GOOGLE_SERVICES_FILE }
       : {}),

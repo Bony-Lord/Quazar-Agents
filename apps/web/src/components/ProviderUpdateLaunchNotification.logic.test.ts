@@ -185,8 +185,25 @@ describe("provider update launch notification logic", () => {
       key: "loading:claudeAgent:running",
       tone: "loading",
       title: "Updating Claude",
-      description: "Claude update in progress.",
+      description: "Claude: Updating provider.",
     });
+  });
+
+  it("keeps the generic loading sentence when a provider reports no progress line", () => {
+    const view = getProviderUpdateSidebarPillView([
+      provider({
+        driver: driver("codex"),
+        updateState: {
+          status: "running",
+          startedAt: checkedAt,
+          finishedAt: null,
+          message: null,
+          output: null,
+        },
+      }),
+    ]);
+
+    expect(view?.description).toBe("Codex update in progress.");
   });
 
   it("shows the latest terminal sidebar pill across instances of a driver", () => {

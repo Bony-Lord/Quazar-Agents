@@ -1286,6 +1286,12 @@ export interface DesktopBridge {
   receiveProviderAuthCallback: (authorizationUrl: string) => Promise<string>;
   cancelProviderAuthCallback: (authorizationUrl: string) => Promise<void>;
   openExternal: (url: string) => Promise<boolean>;
+  /** Open a supported web chat in an isolated browser profile, or locate the bundled ACP entry. */
+  webChat?: (input: {
+    readonly site: string;
+    readonly mode: "open" | "layout" | "setup";
+    readonly profileId?: string;
+  }) => Promise<{ readonly changed: boolean; readonly script?: string; readonly runtime?: string; readonly error?: string }>;
   /** Opens a private browser window to choose another account without shared cookies. */
   openPrivateExternal?: (url: string) => Promise<boolean>;
   /** Supported external browsers installed on this computer, for the link preference. */

@@ -1,3 +1,5 @@
+
+import { isWebChatInstance } from "@t3tools/contracts";
 import { useLegendListRef } from "~/hooks/useLegendListRef";
 import { modelFamily } from "@t3tools/shared/model";
 import {
@@ -759,7 +761,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
         result = result.filter((m) => m.instanceId === selectedInstanceId);
       }
     } else if (selectedInstanceId === MANUFACTURER_PROFILE_ID) {
-      result = result.filter((model) => model.instanceId !== "web-ai");
+      result = result.filter((model) => !isWebChatInstance(model.instanceId));
     } else if (selectedInstanceId === "favorites") {
       result = result.filter((m) => favoritesSet.has(providerModelKey(m.instanceId, m.slug)));
     } else {

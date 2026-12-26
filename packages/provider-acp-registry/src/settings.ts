@@ -1,3 +1,4 @@
+import { DirectChatApi } from "@t3tools/contracts";
 import { TrimmedString, makeProviderSettingsSchema } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -20,6 +21,7 @@ export const AcpRegistrySettings = makeProviderSettingsSchema(
         },
       }),
     ),
+    directChat: Schema.optionalKey(DirectChatApi).pipe(Schema.annotateKey({providerSettingsForm:{hidden:true}})),
     enabled: Schema.Boolean.pipe(
       Schema.withDecodingDefault(Effect.succeed(true)),
       Schema.annotateKey({ providerSettingsForm: { hidden: true } }),

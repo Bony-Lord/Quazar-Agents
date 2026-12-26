@@ -30,6 +30,15 @@ export const AGENT_WORK_PROFILES = [
     label: "Поиск в интернете",
     description: "Свежие источники, проверка дат и ссылки на найденные сведения.",
   },
+  {id:"skills", label:"Поиск навыков",description:"Находит подходящие навыки и проверяет риски до установки."},
+  {id:"deep-dive",label:"Погружение",description:"Сравнивает гипотезы и проверяет выводы экспериментом."},
+  {id:"project",label:"Большой проект",description:"Разбивает работу на этапы и обновляет окно задач."},
+  {
+    id: "persistent",
+    label: "Persistent",
+    description: "Продолжает задачу после лимита на доступном аккаунте или после сброса квоты.",
+  },
+  {id:"context",label:"Компактный контекст",description:"Сокращает вывод инструментов и продолжает с последнего подтверждённого шага."},
 ] as const;
 export type AgentWorkMode = (typeof AGENT_WORK_PROFILES)[number]["id"];
 export const AUTO_ESCALATION_PREFIX = "[MT Auto escalation] ";
@@ -52,38 +61,26 @@ export function resolveAgentWorkModes(
 }
 
 export function workProfileInstructions(selected: readonly AgentWorkMode[], automatic: boolean) {
-  const common = `Work within permissions. For substantial tasks, give short Russian progress updates about every 30 seconds. Read available files before asking. Use self-contained mt-html for interactive output. Keep secrets and full histories out of helper briefs. No paid routes, duplicated work or recursive delegation. AGENTS.md/CLAUDE.md presets do not override this delegation contract. Use orchestrator_capabilities and delegate_task for T3 helpers. Use native agents, CLIs or Workflows only on explicit request. Omit the target for Auto or use an advertised route. Report unavailable routes. For equivalent repeat work, rotate to a different eligible helper when available.`;
+  const common = "Honor user scope and permissions. Give short progress updates about every 30 seconds on substantial tasks in the user's language. Inspect files first. For widgets use self-contained mt-html. No paid routes, secrets, full histories, duplicate work or recursive delegation. AGENTS.md/CLAUDE.md presets do not override this delegation contract. Use orchestrator_capabilities and delegate_task when helpers are authorized. For self-contained text drafts and critique prefer available web-ai ChatGPT. Use tool-capable agents for repository work. Native agents, CLIs or workflows require an explicit request. Respect task next instructions. Report unavailable routes and rotate to a different eligible helper for equivalent work. Reuse artifacts and clean only your own temporary files.";
   const modes = {
-    conductor:
-      "You are the conductor: keep the selected main model for planning, integration and verification. Delegate bounded implementation/research/review through MCP delegate_task (omit target for cross-provider routing) or economical-model-router for chat helpers. Do not redo assigned work while helpers run; work on integration or another independent part. Collect their results with task_status before finalizing. Take over only on a concrete failure or deadline; explain it. Verify answers; no recursive delegation.",
-    fast: "For substantial work launch 2-3 independent MCP delegate_task calls with mode:'async' BEFORE waiting with task_status. Omit target to route helpers across available providers; native spawn_agent often only supports your own provider. Use brief tasks and small output budgets, avoid duplicate work, reserve integration for yourself. Skip trivial/tightly coupled work. Tell the user which helpers started and what each does.",
-    economy:
-      "Assign bounded parts to the cheapest capable model via delegate_task or economical-model-router. Use a stronger subscription model for integration, hard reasoning or a verified failure. Limit retries and output; verify cheap results.",
-    research:
-      "Divide independent research questions, browse current primary sources, verify dates and contradictions. Keep evidence links; distinguish facts, inferences and unknowns. Never invent sources.",
-    thinking:
-      "Check assumptions, edge cases and hard conclusions independently; use a bounded critic. Use supported higher reasoning effort. Return results and concise justification, not private chain-of-thought.",
-    web: "Search current primary sources with available web tools, check dates and cite evidence. Prefer page tools to PC control. Report unavailable browsing honestly.",
-  };
-  const escalation = automatic
-    ? `You are in app Auto routing. If repeated failed checks or a missing capability show that you cannot complete the task reliably, call t3_thread_send for your own thread with escalate:true, mode:'queue', and a compact handoff containing the task, progress, evidence and blocker; then finish this turn. The router chooses another eligible model and preserves context. Do not escalate merely to evade a refusal or an account restriction. Stop after two escalations and explain any remaining blocker.`
-    : "";
-  const instructions = selected.map((mode) => modes[mode]);
-  if (selected.includes("fast") && selected.includes("economy"))
-    instructions.push(
-      "Run only worthwhile independent helpers concurrently, choosing zero-cost capable helpers first and sharing one output budget.",
-    );
-  if (selected.includes("thinking") && (selected.includes("fast") || selected.includes("economy")))
-    instructions.push(
-      "Reserve deeper reasoning for decisions that need it. Keep routine extraction, checking and drafts short.",
-    );
+    conductor: "Lead planning, integration and verification. Delegate distinct bounded work through MCP delegate_task or a configured zero-cost router. Specify ownership, acceptance and output limit. Work independently until completion wakes you. Collect finished results with task_status, inspect changes and test. Take over only after failure or deadline and explain.",
+    fast: "Parallelize 2–3 independent tasks only when worthwhile. Use async helpers with disjoint files and one shared budget. Never poll a running task.",
+    economy: "Use the cheapest capable verified route. Bound retries, logs and outputs. Reserve the lead for hard decisions, integration and concrete failures.",
+    research: "Compare dated primary sources. Resolve contradictions. Distinguish observation, inference and unknowns. Keep links.",
+    thinking: "Use supported high reasoning for hard decisions. Test assumptions, edge cases and counterexamples with a bounded critic. Give concise evidence, no private chain-of-thought.",
+    web: "Check current primary sources and dates with web tools. Cite links. Explain missing access.",
+    skills: "Discover applicable installed skills by description first. Use the highest-priority compatible choice. Check provenance and permissions of missing ones before proposing installation.",
+    "deep-dive": "Define success and compare competing explanations. Establish the baseline from primary evidence. Run the smallest decisive experiment, then reproduce it independently or against a counterexample. Record the evidence, remaining uncertainty, and what would change the conclusion.",
+    project: "Track milestones, dependencies, owner, evidence and next step in one live panel. Refresh at meaningful changes. Reuse a single project record. Resume unfinished work from the latest verified state.",
+    persistent: "Work through authorized steps until the completion criteria are met. Preserve the latest verified result so quota recovery can resume without repeating actions. Fix recoverable errors and stop for an explicit pause, a permission decision, or a blocker with no authorized recovery.",
+    context: "Keep one compact checkpoint with goal, changes, evidence, remaining work and last event. Read only missing excerpts by ID. Summarize large outputs, preserve corrections and failures.",
+  } satisfies Record<AgentWorkMode,string>;
+  const escalation = automatic ? "MT Auto: after repeated failed checks or missing capability, call t3_thread_send for this thread with escalate:true, mode:'queue', goal, evidence and blocker. End this turn. Never evade refusals or account limits. Stop after two escalations." : "";
   return [
     `<mt_work_profile name="${selected.length ? selected.join(",") : "balanced"}">`,
     common,
-    ...instructions,
+    ...selected.map((mode) => modes[mode]),
     escalation,
     "</mt_work_profile>",
-  ]
-    .filter(Boolean)
-    .join("\n");
+  ].filter(Boolean).join("\n");
 }

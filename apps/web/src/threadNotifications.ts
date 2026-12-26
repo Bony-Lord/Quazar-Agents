@@ -1,3 +1,4 @@
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import type { ClientSettings } from "@t3tools/contracts/settings";
 
@@ -11,6 +12,15 @@ export const NOTIFICATION_MODE_LABELS = {
   sound: "Sound only",
   "notifications-and-sound": "Notifications with sound",
 } satisfies Record<NotificationMode, string>;
+
+export function allowThreadSound(
+  thread: Pick<EnvironmentThreadShell,"lineage"|"delegatedFrom"|"pendingSubagentRequest"> | null,
+  subagentSoundsEnabled:boolean,
+  request=false,
+) {
+  return subagentSoundsEnabled || !thread ||
+    (thread.lineage?.relationshipToParent!=="subagent" && !thread.delegatedFrom && !(request && thread.pendingSubagentRequest));
+}
 
 export function hasNotificationSound(mode: NotificationMode) {
   return mode === "sound" || mode === "notifications-and-sound";

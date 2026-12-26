@@ -4,12 +4,16 @@ import {
   type ProviderDriverKind,
   type ProviderInstanceConfig,
   type ServerProvider,
+  type ServerSettings,
+  type ProjectId,
+  resolveProjectProviderInstanceEnabled,
   isProviderAvailable,
 } from "@t3tools/contracts";
 import {
   exhaustedAccountUsageWindow,
   remainingPercent,
-  usageWindowApplies,
+  modelUsageWindows,
+  accountUsageBudgetBlock,
 } from "./usageLimits.ts";
 
 /** A different saved login, same driver and model, with a fresh known allowance. */
@@ -20,6 +24,7 @@ export function availableAccountForModel(
   model: string,
   now: number,
   excluded: ReadonlySet<string> = new Set(),
+  scope?: {settings:ServerSettings; projectId:ProjectId},
 ): ServerProvider | undefined {
   return providers
     .filter((provider) => {
@@ -42,12 +47,16 @@ export function availableAccountForModel(
           (chatGptAccount &&
             (config?.accountTier === undefined || config.accountTier === "unknown"))) &&
         !config?.freeAccountPaused &&
+        config?.routingRole !== "excluded" && config?.routingRole !== "assistant" &&
+        (!scope || (resolveProjectProviderInstanceEnabled(scope.settings,scope.projectId,provider.instanceId)
+          && !accountUsageBudgetBlock(provider,providers,scope.settings,now,model))) &&
         (config === undefined || resolveProviderInstanceEnabled(config)) &&
-        provider.models.some((entry) => entry.slug === model) &&
+        provider.models.some((entry) => entry.slug === model && !entry.isLegacy) &&
         limits !== undefined &&
         !limits.unavailable &&
-        limits.windows.some(
-          (window) => window.observedUntil === undefined && usageWindowApplies(window, model),
+        !limits.zeroSpendCap &&
+        modelUsageWindows(provider, model, now).some(
+          (window) => window.observedUntil === undefined,
         ) &&
         now - Date.parse(limits.checkedAt) >= 0 &&
         now - Date.parse(limits.checkedAt) < 5 * 60_000 &&
@@ -63,8 +72,8 @@ export function availableAccountForModel(
     })
     .sort(
       (a, b) =>
-        Math.min(100, ...b.usageLimits!.windows.map(remainingPercent)) -
-        Math.min(100, ...a.usageLimits!.windows.map(remainingPercent)),
+        Math.min(100, ...modelUsageWindows(b,model,now).map(remainingPercent)) -
+        Math.min(100, ...modelUsageWindows(a,model,now).map(remainingPercent)),
     )[0];
 }
 

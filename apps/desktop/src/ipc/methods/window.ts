@@ -51,6 +51,8 @@ import {
 import * as ElectronTheme from "../../electron/ElectronTheme.ts";
 import * as ElectronWindow from "../../electron/ElectronWindow.ts";
 import * as Electron from "electron";
+import { isWebChatInstance } from "@t3tools/contracts";
+import { launchWebChat } from "../../webChat/launchWebChat.ts";
 import * as MacPermissions from "../../permissions/MacPermissions.ts";
 import { safariPermissionCheck } from "../../preview/BrowserImport/SafariPermission.ts";
 import * as IpcChannels from "../channels.ts";
@@ -362,6 +364,7 @@ export const openExternal = DesktopIpc.makeIpcMethod({
   payload: Schema.String,
   result: Schema.Boolean,
   handler: Effect.fn("desktop.ipc.window.openExternal")(function* (url) {
+    const runPromise = Effect.runPromiseWith(yield* Effect.context<ElectronShell.ElectronShell>());
     const shell = yield* ElectronShell.ElectronShell;
     const clientSettings = yield* DesktopClientSettings.DesktopClientSettings;
     const settings = Option.getOrElse(yield* clientSettings.get, () => DEFAULT_CLIENT_SETTINGS);
@@ -369,9 +372,40 @@ export const openExternal = DesktopIpc.makeIpcMethod({
       openExternalBrowser(
         url,
         { browser: settings.externalBrowser, private: settings.externalBrowserPrivate },
-        (target) => Effect.runPromise(shell.openExternal(target)),
+        (target) => runPromise(shell.openExternal(target)),
       ),
     );
+  }),
+});
+
+export const webChat = DesktopIpc.makeIpcMethod({
+  channel: IpcChannels.WEB_CHAT_CHANNEL,
+  payload: Schema.Struct({
+    site: Schema.Literals(["chatgpt","gemini","qwen","deepseek","glm","grok"]),
+    mode: Schema.Literals(["open","layout","setup"]),
+    profileId:Schema.optionalKey(Schema.String.check(Schema.makeFilter(isWebChatInstance))),
+  }),
+  result: Schema.Struct({
+    changed: Schema.Boolean,
+    script: Schema.optionalKey(Schema.String),
+    runtime: Schema.optionalKey(Schema.String),
+    error: Schema.optionalKey(Schema.String),
+  }),
+  handler: Effect.fn("desktop.ipc.window.webChat")(function* (input) {
+    const app = yield* DesktopAppSettings.DesktopAppSettings;
+    if (!(yield* app.get).localEnvironmentEnabled)
+      return { changed:false,error:"Локальное окружение отключено." };
+    const env = yield* DesktopEnvironment.DesktopEnvironment;
+    const dir=env.isPackaged
+      ? env.path.join(env.resourcesPath,"mt-web-assistant")
+      : env.path.join(env.rootDir,"scripts","lib");
+    const fs=yield* FileSystem.FileSystem;
+    const script=env.path.join(dir,"web-assistant-acp.mjs");
+    if (!(yield* fs.exists(script).pipe(Effect.orElseSucceed(()=>false))))
+      return { changed:false,error:"Компонент веб-чатов не найден. Обновите MT Code." };
+    if (input.mode==="setup") return {changed:false,script,runtime:process.execPath};
+    const {site,mode}=input;
+    return yield* Effect.promise(()=>launchWebChat(env.path.join(dir,"web-assistant-studio.mjs"),site,mode,input.profileId));
   }),
 });
 
@@ -380,12 +414,13 @@ export const openPrivateExternal = DesktopIpc.makeIpcMethod({
   payload: Schema.String,
   result: Schema.Boolean,
   handler: Effect.fn("desktop.ipc.window.openPrivateExternal")(function* (url) {
+    const runPromise = Effect.runPromiseWith(yield* Effect.context<ElectronShell.ElectronShell>());
     const shell = yield* ElectronShell.ElectronShell;
     const clientSettings = yield* DesktopClientSettings.DesktopClientSettings;
     const settings = Option.getOrElse(yield* clientSettings.get, () => DEFAULT_CLIENT_SETTINGS);
     return yield* Effect.promise(() =>
       openExternalBrowser(url, { browser: settings.externalBrowser, private: true }, (target) =>
-        Effect.runPromise(shell.openExternal(target)),
+        runPromise(shell.openExternal(target)),
       ),
     );
   }),

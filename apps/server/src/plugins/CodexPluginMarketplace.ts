@@ -1,4 +1,6 @@
 import * as Clock from "effect/Clock";
+import {scanSkillText, type SkillFinding} from "@t3tools/shared/skillSafety";
+import {inspectSkillDirectory} from "../skills/SkillSafety.ts";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import type * as Duration from "effect/Duration";
@@ -1761,7 +1763,12 @@ export const makeWithOptions = Effect.fn("makeWithOptions")(function* (
             Option.isSome(metadata) ? metadata.value.name : undefined,
             entry,
           );
+          const findings = yield* inspectSkillDirectory(skillPath, markdown.value).pipe(
+            Effect.provideService(FileSystem.FileSystem,fileSystem),
+            Effect.provideService(Path.Path,path),
+          );
           return {
+            ...(findings.length ? {safetyFindings:findings} : {}),
             id: skillId,
             name,
             description: cleanText(
@@ -1778,7 +1785,7 @@ export const makeWithOptions = Effect.fn("makeWithOptions")(function* (
     );
 
     const loaded = skills
-      .filter((skill): skill is PluginMarketplaceSkill => skill !== null)
+      .filter((skill) => skill !== null)
       .toSorted((left, right) => left.name.localeCompare(right.name));
     return loaded.length > 0 ? loaded : record.directSkills;
   });
@@ -1970,14 +1977,19 @@ export const makeWithOptions = Effect.fn("makeWithOptions")(function* (
   ): Effect.fn.Return<{
     readonly name: string | undefined;
     readonly description: string | undefined;
+    readonly findings?: readonly SkillFinding[];
   }> {
     const markdown = yield* readRemoteText(remoteRawUrl(source, relativePath), 512 * 1024);
     if (!markdown) return { name: undefined, description: undefined };
     const frontmatter = extractFrontmatter(markdown);
     const metadata = frontmatter ? decodeSkillFrontmatter(frontmatter) : Option.none();
-    return Option.isSome(metadata)
-      ? { name: metadata.value.name, description: metadata.value.description }
-      : { name: undefined, description: undefined };
+    const findings = scanSkillText(markdown, relativePath);
+    return {
+      ...(Option.isSome(metadata)
+        ? { name: metadata.value.name, description: metadata.value.description }
+        : { name: undefined, description: undefined }),
+      ...(findings.length ? {findings} : {}),
+    };
   });
 
   const loadRemotePreview = Effect.fn("CodexPluginMarketplace.loadRemotePreview")(function* (
@@ -2040,6 +2052,7 @@ export const makeWithOptions = Effect.fn("makeWithOptions")(function* (
           return {
             id,
             name: displayNameFromId(id),
+            ...("findings" in metadata && metadata.findings ? {safetyFindings:metadata.findings} : {}),
             description: cleanText(metadata.description, "Skill included in this plugin."),
             invocation: `${plugin.record.name}:${id}`,
           } satisfies PluginMarketplaceSkill;
@@ -3675,6 +3688,18 @@ export const makeWithOptions = Effect.fn("makeWithOptions")(function* (
     }
     if (operation === "remove" && !plugin.record.installed) {
       return { pluginId, installed: false } satisfies PluginMarketplaceMutationResult;
+    }
+    if (operation === "install") {
+      const preview = plugin.record.pluginRoot
+        ? (yield* loadPlugin(plugin.record)).detail
+        : (yield* loadRemotePreview(plugin).pipe(Effect.orElseSucceed(() => plugin.detail)));
+      for (const skill of preview.skills) {
+        const blocked = skill.safetyFindings?.find((finding) => finding.severity === "block");
+        if (blocked) return yield* new PluginMarketplaceOperationError({
+          operation, pluginId,
+          detail: `Установка остановлена. ${skill.name} · ${blocked.file}:${blocked.line} · ${blocked.reason}`,
+        });
+      }
     }
     if (plugin.detail.installPolicy !== "AVAILABLE") {
       return yield* new PluginMarketplaceOperationError({

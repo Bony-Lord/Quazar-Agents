@@ -163,6 +163,7 @@ export function HomeRouteScreen() {
       <WorkspaceListEmptyDetail
         hasConnections={catalogState.hasConnections}
         onAddConnection={() => openSettings(navigation, "SettingsEnvironmentNew")}
+        onOpenLocalChat={() => navigation.navigate("LocalChat")}
         onStartNewTask={startNewTask}
       />
     );
@@ -197,6 +198,7 @@ export function HomeRouteScreen() {
           catalogState={catalogState}
           environments={environments}
           onAddConnection={() => openSettings(navigation, "SettingsEnvironmentNew")}
+          onOpenLocalChat={() => navigation.navigate("LocalChat")}
           onArchiveThread={archiveThread}
           onDeleteThread={confirmDeleteThread}
           onSettleThread={settleThread}

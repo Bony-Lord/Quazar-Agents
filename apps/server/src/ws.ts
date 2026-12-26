@@ -186,7 +186,7 @@ import * as OrchestrationEventStore from "./persistence/OrchestrationEventStore.
 import { userFacingDispatchErrorMessage } from "./orchestration-v2/UserFacingErrors.ts";
 import { ProviderAccountLoginRunner } from "./provider/ProviderAccountLoginRunner.ts";
 import * as ProviderRegistry from "./provider/ProviderRegistry.ts";
-import { connectGatewayPreset, syncFreeModelCatalogs } from "./provider/FreeModelCatalog.ts";
+import { connectGatewayPreset, installFreeModels as installFreeChatModels, syncFreeModelCatalogs } from "./provider/FreeModelCatalog.ts";
 import { refreshModelBenchmarks } from "./provider/ModelBenchmarks.ts";
 import * as SecretCheck from "./secrets/SecretCheck.ts";
 import * as AcpRegistrySessions from "./provider/AcpRegistrySessions.ts";
@@ -2752,10 +2752,12 @@ export const layerWsRpc = (
           patch,
           providerInstanceMutation,
           refreshFreeModels,
+          installFreeModels,
           gatewayConnection,
         }) {
-          if (gatewayConnection !== undefined) {
+          if (gatewayConnection !== undefined || installFreeModels === true) {
             if (
+              (gatewayConnection !== undefined && installFreeModels === true) ||
               providerInstanceMutation ||
               refreshFreeModels ||
               Object.values(patch).some((value) => value !== undefined)
@@ -2766,7 +2768,9 @@ export const layerWsRpc = (
                 detail: "Connect the gateway in a separate settings request.",
               });
             }
-            const connected = yield* connectGatewayPreset(gatewayConnection);
+            const connected = yield* (gatewayConnection === undefined
+              ? installFreeChatModels()
+              : connectGatewayPreset(gatewayConnection)).pipe(Effect.provide(FetchHttpClient.layer));
             return ServerSettings.redactServerSettingsForClient(connected, settingsClient);
           }
           const deviceHosts = patch.deviceHosts

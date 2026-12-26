@@ -22,6 +22,7 @@ import { getCompactBrandHeaderOptions } from "./features/layout/workspace/brand-
 import { getConnectName } from "./lib/branding";
 import { WorkspaceConnectionStatusProvider } from "./features/home/WorkspaceConnectionTitle";
 import { WorkspaceRootScreen } from "./features/layout/workspace/WorkspaceRootScreen";
+import { LocalChatRouteScreen } from "./features/local-chat/LocalChatRouteScreen";
 import {
   recordHomeFocus,
   recordHomeTransitionEnd,
@@ -508,6 +509,11 @@ const RootStackConfig = createWorkspaceStackNavigator({
         contentStyle: { backgroundColor: "transparent" },
         ...getCompactBrandHeaderOptions(),
       },
+    }),
+    LocalChat: createNativeStackScreen({
+      screen: LocalChatRouteScreen,
+      linking: "local-chat",
+      options: pageRoute({ title: "Local chat" }),
     }),
     PullRequest: createNativeStackScreen({
       screen: PullRequestRouteScreen,

@@ -1,16 +1,17 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { EnvironmentId, ServerProvider, ServerProviderUsageWindow } from "@t3tools/contracts";
+import type { EnvironmentId, ServerProvider } from "@t3tools/contracts";
 import { estimateDelegatedQuota } from "@t3tools/shared/delegatedQuota";
 import { Link } from "@tanstack/react-router";
 import {
   exhaustedUsageWindow,
+  freshUsageWindows,
+  usageAccountIds,
   providerUsageDisplaySource,
-  remainingPercent,
   usageWindowApplies,
 } from "@t3tools/shared/usageLimits";
 import { useState } from "react";
 import { flushSync } from "react-dom";
-import { isSmartModel } from "@t3tools/shared/smartModelRouting";
+import { isSmartModel, routingObservations, quotaForRoute } from "@t3tools/shared/smartModelRouting";
 import {
   CODEX_LIMITS_REFRESH_INTERVAL_MS,
   canRefreshCodexLimits,
@@ -33,24 +34,11 @@ import { useQuietThreadShell, useThreadProjection } from "../../state/entities";
 import { useComposerDraftModelState, useComposerDraftStore } from "../../composerDraftStore";
 import { threadHasStarted } from "../../lib/chatThreadActions";
 import { selectedUsageModel } from "./QuickUsageLimits.logic";
-
-const arcs = [
-  { id: "session", path: "M9.771 6.674 A14 14 0 0 1 26.229 6.674", origin: "18px 5px" },
-  { id: "weekly", path: "M29.326 9.771 A14 14 0 1 1 6.674 9.771", origin: "18px 21px" },
-] as const;
-type Segment = (typeof arcs)[number]["id"];
-
-function windowLabel(window: ServerProviderUsageWindow | undefined, fallback: string) {
-  if (!window) return fallback;
-  if (window.kind === "weekly") return "Недельный лимит";
-  if (window.kind === "session" && window.windowDurationMins === 300) return "5-часовой лимит";
-  return window.label;
-}
-
-function windowSummary(window: ServerProviderUsageWindow | undefined, fallback: string) {
-  const value = window ? `осталось ${remainingPercent(window)}%` : "нет данных";
-  return `${windowLabel(window, fallback)} · ${value}`;
-}
+import {
+  buildUsageRing,
+  stepUsageRingSelection,
+  usageWindowPercentLabel,
+} from "./QuickUsageLimits.ring";
 
 export function QuickUsageLimits({ onOpenUsage }: { readonly onOpenUsage: () => void }) {
   const minute = useNowMinute();
@@ -61,7 +49,7 @@ export function QuickUsageLimits({ onOpenUsage }: { readonly onOpenUsage: () => 
     environmentId: EnvironmentId;
     managed: ServerProvider;
   } | null>(null);
-  const [segment, setSegment] = useState<Segment | null>(null);
+  const [segment, setSegment] = useState<string | null>(null);
   const target = useThreadRouteTarget();
   const threadRef = target?.kind === "server" ? target.threadRef : null;
   const thread = useQuietThreadShell(threadRef);
@@ -96,7 +84,7 @@ export function QuickUsageLimits({ onOpenUsage }: { readonly onOpenUsage: () => 
       : undefined;
   const source = providerUsageDisplaySource(provider, providers ?? []);
   const limits = source?.usageLimits;
-  const estimate =
+  const helperEstimate =
     open && provider && selection
       ? estimateDelegatedQuota(
           detail?.projection.subagents ?? [],
@@ -106,24 +94,27 @@ export function QuickUsageLimits({ onOpenUsage }: { readonly onOpenUsage: () => 
           false,
         )
       : null;
+  const ids=open && provider ? usageAccountIds(providers??[],provider) : null;
+  const primaryEstimate=ids && selection && detail && provider ? quotaForRoute(
+    routingObservations(detail.projection,now).filter(entry=>ids.has(entry.instanceId)),selection.model,now,{provider,source}
+  ):null;
+  const estimate=primaryEstimate && (primaryEstimate.cycles>0 || primaryEstimate.retryAt!==null) ? primaryEstimate:helperEstimate;
+  const hasFreshUsage=!!selection && freshUsageWindows(source,selection.model,now).length>0;
   const estimatedRetry =
     estimate?.retryAt !== null && estimate?.retryAt !== undefined && estimate.retryAt > now
       ? new Date(estimate.retryAt).toLocaleString("ru-RU", { hour: "2-digit", minute: "2-digit" })
       : null;
-  const windows =
-    limits?.windows.filter(
-      (window) =>
-        (window.observedUntil === undefined || Date.parse(window.observedUntil) > now) &&
-        (!selection || usageWindowApplies(window, selection.model)),
-    ) ?? [];
-  const session =
-    windows.find((window) => window.kind === "session" && window.windowDurationMins === 300) ??
-    windows.find((window) => window.kind === "session");
-  const weekly = windows.find((window) => window.kind === "weekly");
+  const ring = buildUsageRing(
+    (limits?.windows ?? []).filter(
+      (window) => !selection || usageWindowApplies(window, selection.model),
+    ),
+    now,
+  );
+  const windows = ring.windows;
   const exhausted = exhaustedUsageWindow(source, now, selection?.model) !== undefined;
-  const hasNumbers = windows.some((window) => window.usedPercent !== undefined);
-  const shortSummary = windowSummary(session, "5-часовой лимит");
-  const longSummary = windowSummary(weekly, "Недельный лимит");
+  const ringDescription = exhausted ? `Лимит исчерпан. ${ring.description}` : ring.description;
+  const selectedDivision =
+    segment === null ? undefined : ring.divisions.find((division) => division.id === segment);
   const name =
     provider?.displayName ??
     (provider?.driver === "codex" ? "Codex" : provider?.driver) ??
@@ -172,18 +163,25 @@ export function QuickUsageLimits({ onOpenUsage }: { readonly onOpenUsage: () => 
                 render={
                   <SidebarMenuButton
                     size="icon"
+                    className="overflow-visible"
                     aria-label={`Лимиты · ${name}`}
-                    aria-description={`${shortSummary}. ${longSummary}`}
+                    aria-description={ringDescription}
                     onBlur={() => setSegment(null)}
                     onPointerLeave={() => setSegment(null)}
                     onKeyDown={(event) => {
                       if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+                      const next = stepUsageRingSelection(
+                        ring.divisions.map((division) => division.id),
+                        segment,
+                        event.key,
+                      );
+                      if (next === null) return;
                       event.preventDefault();
-                      setSegment(event.key === "ArrowLeft" ? "session" : "weekly");
+                      setSegment(next);
                     }}
                   >
                     <svg
-                      className="size-8 overflow-visible"
+                      className={`${ring.layout.size} overflow-visible`}
                       viewBox="0 0 36 36"
                       fill="none"
                       aria-hidden
@@ -192,56 +190,61 @@ export function QuickUsageLimits({ onOpenUsage }: { readonly onOpenUsage: () => 
                         <circle
                           cx="18"
                           cy="18"
-                          r="14"
+                          r={ring.layout.radius}
                           stroke="currentColor"
-                          strokeWidth="2.7"
+                          strokeWidth={ring.layout.strokeWidth}
                           className="text-warning"
                         />
-                      ) : null}
-                      {arcs.map(({ id, path, origin }) => {
-                        const window = id === "session" ? session : weekly;
-                        const percent = window ? remainingPercent(window) : 0;
-                        const hovered = segment === id && !open;
-                        return (
-                          <g key={id}>
-                            <path
-                              d={path}
-                              stroke="transparent"
-                              strokeWidth="11"
-                              onPointerEnter={() => setSegment(id)}
-                              onPointerLeave={() =>
-                                setSegment((current) => (current === id ? null : current))
-                              }
-                            />
-                            {!exhausted ? (
-                              <g
-                                className={`pointer-events-none transition-transform duration-150 motion-reduce:transition-none ${hovered ? "scale-110" : ""}`}
-                                style={{ transformOrigin: origin }}
-                              >
-                                <path
-                                  d={path}
+                      ) : (
+                        ring.divisions.map((division) => {
+                          const hovered = segment === division.id && !open;
+                          return (
+                            <g key={division.id} transform={`rotate(${division.rotation} 18 18)`}>
+                              <circle
+                                cx="18"
+                                cy="18"
+                                r={ring.layout.radius}
+                                pathLength="100"
+                                stroke="transparent"
+                                strokeWidth="11"
+                                strokeDasharray={division.trackDasharray}
+                                onPointerEnter={() => setSegment(division.id)}
+                                onPointerLeave={() =>
+                                  setSegment((current) =>
+                                    current === division.id ? null : current,
+                                  )
+                                }
+                              />
+                              <g className="pointer-events-none transition-opacity duration-150 motion-reduce:transition-none">
+                                <circle
+                                  cx="18"
+                                  cy="18"
+                                  r={ring.layout.radius}
+                                  pathLength="100"
                                   stroke="currentColor"
-                                  strokeWidth="2.7"
+                                  strokeWidth={ring.layout.strokeWidth}
                                   strokeLinecap="round"
-                                  opacity="0.35"
+                                  strokeDasharray={division.trackDasharray}
+                                  opacity={hovered ? 0.5 : 0.3}
                                 />
-                                {percent > 0 ? (
-                                  <path
-                                    d={path}
-                                    stroke="currentColor"
-                                    strokeWidth="2.7"
-                                    strokeLinecap="round"
+                                {division.fillDasharray ? (
+                                  <circle
+                                    cx="18"
+                                    cy="18"
+                                    r={ring.layout.radius}
                                     pathLength="100"
-                                    strokeDasharray={`${percent} 100`}
-                                    strokeDashoffset={-(100 - percent) / 2}
+                                    stroke="currentColor"
+                                    strokeWidth={ring.layout.strokeWidth}
+                                    strokeLinecap="round"
+                                    strokeDasharray={division.fillDasharray}
                                   />
                                 ) : null}
                               </g>
-                            ) : null}
-                          </g>
-                        );
-                      })}
-                      {exhausted || !hasNumbers ? (
+                            </g>
+                          );
+                        })
+                      )}
+                      {exhausted || !ring.hasKnownValues ? (
                         <text
                           x="18"
                           y="23"
@@ -269,13 +272,11 @@ export function QuickUsageLimits({ onOpenUsage }: { readonly onOpenUsage: () => 
             }
           />
           <TooltipPopup side="top">
-            {segment === "session"
-              ? shortSummary
-              : segment === "weekly"
-                ? longSummary
-                : exhausted
-                  ? "Лимит исчерпан"
-                  : `${shortSummary} · ${longSummary}`}
+            {selectedDivision
+              ? selectedDivision.summary
+              : exhausted
+                ? "Лимит исчерпан"
+                : ring.summary}
           </TooltipPopup>
         </Tooltip>
         {open ? (
@@ -332,7 +333,7 @@ export function QuickUsageLimits({ onOpenUsage }: { readonly onOpenUsage: () => 
                             : "Сессия"
                           : window.label}
                       {window.observedUntil === undefined
-                        ? `: осталось ${remainingPercent(window)}%`
+                        ? `: осталось ${usageWindowPercentLabel(window)}`
                         : ": лимит исчерпан"}
                     </div>
                     {window.resetsAt && Number.isFinite(Date.parse(window.resetsAt)) ? (
@@ -350,15 +351,16 @@ export function QuickUsageLimits({ onOpenUsage }: { readonly onOpenUsage: () => 
                 ))
               )}
               {estimate &&
-              (estimate.requestsPerCycle !== null || estimatedRetry) &&
-              !windows.some((window) => window.observedUntil === undefined) ? (
+              !hasFreshUsage && !exhausted ? (
                 <div className="space-y-1 border-t border-border pt-2 text-muted-foreground">
-                  <div>Оценка по запускам помощников в этом чате</div>
-                  {estimate.requestsPerCycle !== null ? (
+                  <div>Оценка по {estimate===primaryEstimate?"запросам":"помощникам"} в этом чате</div>
+                  {estimate.remaining!==null ? (
                     <div>
-                      Около {estimate.requestsPerCycle} за цикл · осталось ≈ {estimate.remaining}
+                      Осталось ≈ {estimate.remaining} запусков · {estimate.basis==="tokens"?"по расходу токенов":"по числу запросов"} · циклов: {estimate.cycles}
+                      {estimate.remaining<=1 ? <div className="text-warning">Высокий риск исчерпания лимита</div>:null}
                     </div>
-                  ) : null}
+                  ) : <div>{estimatedRetry?"Провайдер сообщил о лимите.":estimate.retryAt!==null?"Восстановление ещё не подтверждено.":"Недостаточно данных для прогноза."}</div>}
+                  {estimate.inFlight>0?<div>Активных запусков: {estimate.inFlight}</div>:null}
                   {estimate.recoveryMs !== null ? (
                     <div>
                       В прошлых циклах первый успех через ≈{" "}

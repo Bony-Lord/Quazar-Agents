@@ -37,6 +37,7 @@ export const refreshModelBenchmarks = Effect.fn("ModelBenchmarks.refresh")(funct
       Effect.flatMap(HttpClientResponse.filterStatusOk),
       Effect.flatMap((r) => r.text),
       Effect.timeout("12 seconds"),
+      Effect.orElseSucceed(()=>""),
     );
   const [terminal, intelligence] = yield* Effect.all(
     [get(BENCHMARK_SOURCES.coding), get(BENCHMARK_SOURCES.intelligence)],
@@ -44,7 +45,7 @@ export const refreshModelBenchmarks = Effect.fn("ModelBenchmarks.refresh")(funct
   );
   const snapshot = yield* Effect.try({
     try: () =>
-      parseBenchmarkPages(terminal, intelligence, DateTime.formatIso(DateTime.makeUnsafe(now))),
+      parseBenchmarkPages(terminal, intelligence, DateTime.formatIso(DateTime.makeUnsafe(now)),previous),
     catch: (cause) => new ModelBenchmarkParseError({ cause }),
   });
   yield* service.updateSettings({ modelBenchmarkSnapshot: snapshot });

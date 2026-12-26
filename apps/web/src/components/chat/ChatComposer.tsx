@@ -44,6 +44,7 @@ import {
   managedRuntimeModeDenial,
   ProviderDriverKind,
   ProviderInstanceId,
+  isWebChatInstance,
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
   PRIMARY_LOCAL_ENVIRONMENT_ID,
 } from "@t3tools/contracts";
@@ -275,6 +276,7 @@ import { useProviderWorkspaceSnapshotRefresh } from "./useProviderWorkspaceSnaps
 import { useComposerProviderModel } from "./useComposerProviderModel";
 import { AgentWorkProfilePicker } from "./AgentWorkProfilePicker";
 import { WebComposerSkillPicker } from "./WebComposerSkillPicker";
+import { WebChatControls } from "./WebChatControls";
 import { useComposerImageGroups } from "./useComposerImageGroups";
 import { useComposerStash } from "./useComposerStash";
 import { useComposerContextImport } from "./useComposerContextImport";
@@ -2706,7 +2708,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   };
 
   const addComposerFolders = (folders: File[]) => {
-    if (selectedInstanceId === "web-ai") {
+    if (isWebChatInstance(selectedInstanceId)) {
       toastManager.add({
         type: "info",
         title: "Прикрепите файлы из папки",
@@ -3328,7 +3330,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const canAddPromptContext = canOperateThread && !activePendingProgress;
   const [webSkillPickerTarget, setWebSkillPickerTarget] = useState<string | null>(null);
   const canAttachWebSkill =
-    canAddPromptContext && showComposerAttachAction && selectedInstanceId === "web-ai";
+    canAddPromptContext && showComposerAttachAction && isWebChatInstance(selectedInstanceId);
   const composerAttachButton =
     showComposerAttachAction || canAddPromptContext ? (
       <>
@@ -3351,7 +3353,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     (skill) => skill.enabled && skill.name === "mt-code-output",
                   );
                   insertComposerTextAtEndStable(
-                    installed || selectedInstanceId === "web-ai"
+                    installed || isWebChatInstance(selectedInstanceId)
                       ? "$mt-code-output "
                       : "Оформи результат для чата MT Code. Для интерактивного ответа добавь один блок mt-html с полным HTML, встроенными CSS и JS, доступными с клавиатуры элементами и без внешних запросов. Краткое пояснение оставь снаружи блока. ",
                     { ensureLeadingBoundary: true },
@@ -3779,6 +3781,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
               >
                 {composerAttachButton && !dictationTakesFooter ? (
                   <div className="me-2">{composerAttachButton}</div>
+                ) : null}
+                {isWebChatInstance(selectedInstanceId) && environmentId === primaryEnvironmentId &&
+                !dictationTakesFooter && !isLocalEnvironmentDisabled() ? (
+                  <WebChatControls profileId={selectedInstanceId} environmentId={environmentId} model={selectedModel} disabled={!canAddPromptContext} />
                 ) : null}
                 <div
                   data-chat-composer-actions="right"

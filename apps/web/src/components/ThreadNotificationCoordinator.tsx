@@ -24,6 +24,7 @@ import { environmentSummaries } from "../state/presentation";
 import { environmentShell } from "../state/shell";
 import { environmentThreadShells } from "../state/threads";
 import {
+  allowThreadSound,
   hasDesktopNotifications,
   hasNotificationSound,
   playNotificationSound,
@@ -154,9 +155,10 @@ export function startThreadNotifications(
               : status === "request"
                 ? "Guest request"
                 : "Input needed";
-    if (hasNotificationSound(mode)) {
+    const audible=()=>allowThreadSound(thread,getClientSettings().subagentSoundsEnabled,kind==="input");
+    if (hasNotificationSound(mode) && audible()) {
       void playNotificationSound(kind, () =>
-        hasNotificationSound(getClientSettings().notificationMode),
+        hasNotificationSound(getClientSettings().notificationMode) && audible(),
       );
     }
     if (

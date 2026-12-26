@@ -804,6 +804,9 @@ function SkillRow({ skill }: { readonly skill: PluginMarketplaceSkill }) {
       <CollapsiblePanel>
         <div className="space-y-3 border-t border-foreground/8 px-4 py-3 text-xs">
           <p className="text-pretty text-muted-foreground">{skill.description}</p>
+          {skill.safetyFindings?.map((finding,index) => <p key={index} className="break-all text-warning">
+            {finding.severity === "block" ? "Высокий риск" : "Проверить"} · {finding.file}:{finding.line} · {finding.reason}
+          </p>)}
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-medium text-foreground">Skill identifier</span>
             <code className="rounded-md bg-muted px-2 py-1 text-foreground">

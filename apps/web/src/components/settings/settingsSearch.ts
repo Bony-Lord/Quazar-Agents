@@ -896,6 +896,12 @@ export const SETTINGS_SEARCH_ITEMS = [
     desktopOnly: true,
   },
   {
+    id:"subagent-sounds",
+    title:"Звуки субагентов",
+    searchTerms:["subagent sounds notifications helpers помощники звук тихий"],
+    to:"/settings/general",
+  },
+  {
     id: "sound-notifications",
     title: "Background turn chime",
     to: "/settings/general",

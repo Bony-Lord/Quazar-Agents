@@ -6,6 +6,7 @@ import {
   type ServerProvider,
   UsageLimitSourceId,
 } from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -34,12 +35,28 @@ import {
 
 const now = Date.parse("2026-09-03T12:00:00.000Z");
 
+it("uses the tightest active matching quota, independent of order or expired windows", () => {
+  const session = { kind: "session" as const, label: "5h", usedPercent: 10, id: "shared" };
+  const windows = [
+    { ...session, id: "expired", usedPercent: 100, resetsAt: DateTime.formatIso(DateTime.makeUnsafe(now - 1)) },
+    { ...session, id: "other", usedPercent: 99, modelFamilies: ["Claude"] },
+    session,
+    { ...session, id: "only", usedPercent: 86, modelIds: ["gpt-6-astra"] },
+  ];
+  for (const order of [windows, windows.toReversed()]) {
+    const p = provider({ usageLimits: { checkedAt: DateTime.formatIso(DateTime.makeUnsafe(now)), windows: order } });
+    const policy = { sessionMaxUsedPercent: 80 };
+    expect(usageBudgetBlock(p, policy, now, "gpt-6-astra")).toMatchObject({reason:"reached",window:{id:"only"}});
+    expect(usageBudgetBlock(p, policy, now, "gpt-6-luna")).toBeUndefined();
+  }
+});
+
 it("preserves 25% session and 4% weekly remaining at both boundaries and recovers after reset", () => {
   const policy = { sessionMaxUsedPercent: 75, weeklyMaxUsedPercent: 96 };
   const report = (session: number, weekly: number) =>
     provider({
       usageLimits: {
-        checkedAt: new Date(now).toISOString(),
+        checkedAt: DateTime.formatIso(DateTime.makeUnsafe(now)),
         windows: [
           { id: "primary", kind: "session", label: "5h", usedPercent: session },
           { id: "secondary", kind: "weekly", label: "week", usedPercent: weekly },
@@ -63,21 +80,21 @@ it("preserves 25% session and 4% weekly remaining at both boundaries and recover
 it("enforces per-account ceilings, missing data and reset freshness", () => {
   const policy = { sessionMaxUsedPercent: 25, weeklyMaxUsedPercent: 4 };
   const limits = {
-    checkedAt: new Date(now).toISOString(),
+    checkedAt: DateTime.formatIso(DateTime.makeUnsafe(now)),
     windows: [
       {
         id: "primary",
         kind: "session" as const,
         label: "5h",
         usedPercent: 24,
-        resetsAt: new Date(now + 1000).toISOString(),
+        resetsAt: DateTime.formatIso(DateTime.makeUnsafe(now + 1000)),
       },
       {
         id: "secondary",
         kind: "weekly" as const,
         label: "week",
         usedPercent: 3,
-        resetsAt: new Date(now + 2000).toISOString(),
+        resetsAt: DateTime.formatIso(DateTime.makeUnsafe(now + 2000)),
       },
     ],
   };
@@ -171,7 +188,7 @@ it("displays native Codex quota only for the selected ChatGPT account and unambi
       label: "ChatGPT Plus Subscription",
       workspaceId: "personal",
     },
-    usageLimits: { checkedAt: new Date(now).toISOString(), windows: [window] },
+    usageLimits: { checkedAt: DateTime.formatIso(DateTime.makeUnsafe(now)), windows: [window] },
   });
   const managed = provider({
     instanceId: ProviderInstanceId.make("codex-connected"),
@@ -182,7 +199,7 @@ it("displays native Codex quota only for the selected ChatGPT account and unambi
       email: " POGO@example.test ",
     },
     usageLimits: {
-      checkedAt: new Date(now).toISOString(),
+      checkedAt: DateTime.formatIso(DateTime.makeUnsafe(now)),
       windows: [],
       unavailable: { reason: "unsupported" },
     },
@@ -1468,6 +1485,36 @@ describe("pooled account columns", () => {
     expect.soft(claude?.windows.map((row) => row.remainingPercent)).toEqual([40, 1, 70]);
     expect.soft(cursor?.windows.map((row) => row.remainingPercent)).toEqual([60, 0, 80]);
     expect(accounts).toEqual(snapshot);
+  });
+
+  it("keeps Codex model windows separate from account windows regardless of order", () => {
+    const modelQuota = {
+      ...weekly,
+      id: "model-week",
+      modelIds: ["gpt-model"],
+      usedPercent: 100,
+    };
+    const planQuota = { ...weekly, id: "secondary", usedPercent: 30 };
+    const expiredObservation = {
+      ...weekly,
+      id: "observed:account",
+      kind: "other",
+      observedUntil: new Date(now - 1).toISOString(),
+      usedPercent: 100,
+    } as const;
+    const accounts = [
+      {
+        ...account("a", [modelQuota, window, planQuota, expiredObservation]),
+        driver: ProviderDriverKind.make("codex"),
+      },
+      { ...account("b", [window, planQuota, modelQuota]), driver: ProviderDriverKind.make("codex") },
+    ];
+    const [pool] = collectLimitPools(accounts, now);
+    expect(pool?.windows.map((row) => [row.id, row.remainingPercent, row.members.length])).toEqual([
+      ["session", 60, 2],
+      ["weekly:model-week", 0, 2],
+      ["weekly", 70, 2],
+    ]);
   });
 
   it("keeps session columns across rows with opposite reset and usage orders", () => {

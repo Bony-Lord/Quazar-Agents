@@ -122,7 +122,11 @@ describe("updateActionFor", () => {
     expect(updateActionFor(state("available"))).toEqual({ kind: "download" });
     expect(updateActionFor(state("downloading", 41.6))).toEqual({
       kind: "downloading",
-      percent: 42,
+      percent: 41.6,
+    });
+    expect(updateActionFor(state("downloading"))).toEqual({
+      kind: "downloading",
+      percent: null,
     });
     expect(updateActionFor(state("downloaded"))).toEqual({ kind: "install" });
     for (const status of ["disabled", "idle", "checking", "up-to-date", "error"] as const) {

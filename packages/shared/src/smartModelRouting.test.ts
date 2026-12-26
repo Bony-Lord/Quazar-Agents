@@ -6,7 +6,7 @@ import {
   type ServerProvider,
 } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
-import { routingTask, routingTaskText, selectSmartModel } from "./smartModelRouting.ts";
+import { quotaForRoute,rankSmartModels,routePerformance, routingTask, routingTaskText, selectSmartModel } from "./smartModelRouting.ts";
 import { autoRouteFailureReason } from "./orchestrationV2ThreadError.ts";
 
 it("distinguishes sharing, quota and transient transport failures", () => {
@@ -95,6 +95,62 @@ const input = {
   text: "Переведи слово hello",
   now: Date.parse("2026-11-17T00:00:00Z"),
 };
+
+it("routes bounded text helpers to the signed-in web ChatGPT only for suitable briefs", () => {
+  const web = provider("web-ai", "acpRegistry", ["gemini", "chatgpt"]);
+  const request = {
+    ...input,
+    settings: { ...input.settings, providerInstances: {
+      ...input.settings.providerInstances,
+      "web-ai": {driver:web.driver, routingRole:"assistant" as const, accountTier:"unknown" as const, enabled:true},
+    }},
+    providers:[...providers,web],
+    helper: {role:"review" as const, worktree:false},
+    text:"Предложи три контрпримера к тезису о стабильности цены. Ответь текстом.",
+  };
+  expect(selectSmartModel(request)?.selection.model).toBe("chatgpt");
+  expect(selectSmartModel({...request,excludedSelections:[{instanceId:web.instanceId,model:"chatgpt"}]})?.selection.model).not.toBe("chatgpt");
+  for (const change of [
+    {helper:undefined},
+    {helper:{role:"implementation",worktree:false}},
+    {helper:{role:"research",worktree:true}},
+    {providers:[{...web,auth:{status:"unauthenticated" as const}}]},
+    {text:"Напиши тесты в файле src/index.ts и запусти их"},
+    {text:"Переведи: password=example"},
+    {text:"Review changes to the repo and verify against local files"},
+    {text:"Переведи файл из C:\\Users\\local\\docs"},
+    {text:"Сделай обзор сайта",images:true},
+  ]){
+    expect(selectSmartModel({...request,...change})?.selection.instanceId).not.toBe("web-ai");
+  }
+});
+
+it("respects unexpired long resets across models and clears them on a confirmed recovery", () => {
+  const refused = {instanceId:"free",model:"ovh-free/gpt-oss-20b",at:input.now-3600000,resetAt:input.now+3600000,failed:true,blockedReason:"usage_limit" as const};
+  expect(selectSmartModel({...input,observations:[refused]})?.selection.instanceId).toBe("codex");
+  expect(selectSmartModel({...input,observations:[refused,{instanceId:"free",model:refused.model,at:input.now-1000}]})?.selection.instanceId).toBe("free");
+});
+
+it("skips hidden profiles, quota logins and non-text models",()=>{
+  const visible = providers[1]!;
+  for (const candidate of [
+    {...visible,hidden:true},
+    provider("quota-codex","codex",["gpt-6-astra"]),
+    {...visible, models:visible.models.map(model=>({...model,supportsTextGeneration:false}))},
+  ])expect(selectSmartModel({...input,providers:[candidate]})).toBeNull();
+});
+
+it("keeps a sibling model eligible when a refusal matches a model-only window", () => {
+  const codex = providers[1]!;
+  const selection = selectSmartModel({
+    ...input,
+    providers: [{...codex,usageLimits:{checkedAt:codex.checkedAt,windows:[
+      {kind:"weekly",id:"only",label:"Model",modelIds:["gpt-6-astra"],usedPercent:100}
+    ]}}],
+    observations: [{instanceId:"codex",model:"gpt-6-astra",blocked:true,blockedReason:"usage_limit"}],
+  });
+  expect(selection?.selection.model).toBe("gpt-6.1-sol");
+});
 
 it("avoids exhausted account and model families while keeping usable models on the same gateway", () => {
   const [free, codex] = providers;
@@ -336,4 +392,66 @@ it("combines Fast and economy with stronger reasoning for a deliberate task", ()
     settings: { ...input.settings, agentWorkModes: ["fast", "economy", "thinking", "web"] },
   });
   expect(deliberate?.selection.model).toBe("gpt-6-astra");
+});
+
+it("prefers headroom over an online suggestion and permits a single uncertain route", () => {
+  const model = "ovh-free/gpt-oss-20b";
+  const first = provider("free","opencode",[model]);
+  const second = provider("second","opencode",[model]);
+  const request = {
+    ...input,providers:[first,second],
+    settings:{...input.settings,providerInstances:{...input.settings.providerInstances,second:input.settings.providerInstances.free}},
+    observations: [
+      {instanceId:"free",model,at:input.now-26*60000,blockedReason:"free_limit",failed:true},
+      {instanceId:"free",model,at:input.now-16*60000},
+      {instanceId:"free",model,at:input.now-15*60000},
+      {instanceId:"free",model,at:input.now-14*60000,blockedReason:"free_limit",failed:true},
+      {instanceId:"free",model,at:input.now-3*60000},
+    ],
+    advice:{task:"quick", complexity:"simple",preferredSelection:{instanceId:first.instanceId,model},reason:"preferred"}
+  } as const;
+  expect(selectSmartModel(request)?.selection.instanceId).toBe("second");
+  expect(selectSmartModel({...request,providers:[first]})?.reason).toContain("≈ 1");
+  const measured = {...first,usageLimits:{checkedAt:first.checkedAt, windows:[{id:"current",label:"Current",kind:"session" as const,usedPercent:3}]}};
+  expect(selectSmartModel({...request,providers:[measured,second]})?.selection.instanceId).toBe("free");
+});
+
+it("keeps an explicit Codex model on Codex and checks combined screen and tool needs", () => {
+  const anti = provider("antigravity","antigravity",["claude-sonnet"]);
+  const settings = {...input.settings,providerInstances:{...input.settings.providerInstances,antigravity:{driver:anti.driver,enabled:true,accountTier:"subscription" as const}}};
+  expect(selectSmartModel({...input,settings,providers:[anti],requested:{instanceId:providers[1]!.instanceId,model:"gpt-6-astra"}})).toBeNull();
+  const vision = provider("free","opencode",["vision-mini"]);
+  expect(selectSmartModel({...input,providers:[vision],images:true,text:"Нажми кнопку в окне приложения"})).toBeNull();
+  expect(routingTask("Разберись, почему после миграции падает сборка, почини и прогони проверки",false)).toBe("code");
+  expect(routingTask("Compare the tradeoffs and derive a rigorous proof",false)).toBe("reasoning");
+  expect(routingTaskText("теперь доделай",["Почини сборку сервера"])).toContain("сборку");
+});
+
+it("charges launches to the common gateway even if each request changes the model",()=>{
+ const provider=providers[0]!;
+ const samples=[
+  {instanceId:"free",model:"ovh-free/a",at:input.now-1200000,failed:true,blockedReason:"free_limit"},
+  {instanceId:"free",model:"ovh-free/a",at:input.now-900000},
+  {instanceId:"free",model:"ovh-free/b",at:input.now-870000},
+  {instanceId:"free",model:"ovh-free/c",at:input.now-860000},
+  {instanceId:"free",model:"ovh-free/a",at:input.now-800000,failed:true,blockedReason:"free_limit",resetAt:input.now+900000},
+  {instanceId:"free",model:"ovh-free/b",at:input.now-210000},
+  {instanceId:"free",model:"ovh-free/c",at:input.now-150000,active:true},
+  {instanceId:"free",model:"other/a",at:input.now-60000},
+ ] as const;
+ expect(quotaForRoute(samples,"ovh-free/z",input.now,{provider,source:provider})).toMatchObject({cycles:1,remaining:1,inFlight:1,retryAt:null});
+ expect(quotaForRoute(samples,"other/a",input.now,{provider,source:provider}).remaining).toBeNull();
+ expect(rankSmartModels({...input,providers:[provider],observations:samples}).candidates).toHaveLength(2);
+});
+
+it("uses the median of comparable measured work, keeps model and task identities and avoids an expensive outlier",()=>{
+ const first="ovh-free/first",second="ovh-free/second";
+ const history=[...([900,200,170,26000].map(tokens=>({instanceId:"free",model:second,tokens,task:"quick" as const}))),
+   ...[12000,11000,15000].map(tokens=>({instanceId:"free",model:first,tokens,task:"quick" as const})),
+   {instanceId:"free",model:second,tokens:50000,task:"code" as const}];
+ expect(routePerformance(history.filter(x=>x.model===second),"quick")?.tokens).toBe(900);
+ expect(routePerformance(history,"code")).toBeUndefined();
+ const result=selectSmartModel({...input,providers:[provider("free","opencode",[first,second])],observations:history});
+ expect(result?.selection.model).toBe(second);
+ expect(result?.reason).toContain("900 токенов");
 });

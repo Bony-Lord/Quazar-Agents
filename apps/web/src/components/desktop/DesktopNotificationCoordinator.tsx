@@ -8,6 +8,7 @@ import type { BackgroundPolicySnapshot, EnvironmentId } from "@t3tools/contracts
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useReducer, useRef } from "react";
+import { allowThreadSound } from "../../threadNotifications";
 import { projectThreadAwarenessV2, type AgentAwarenessState } from "@t3tools/shared/agentAwareness";
 import * as Option from "effect/Option";
 import { AsyncResult } from "effect/reactivity";
@@ -328,6 +329,8 @@ export function DesktopNotificationCoordinator() {
         }
 
         const target = scopeThreadRef(transition.state.environmentId, transition.state.threadId);
+        const silent=()=>!getClientSettings().desktopNotifications.soundEnabled ||
+          !allowThreadSound(readThreadShell(target),getClientSettings().subagentSoundsEnabled,transition.event!=="completion");
         const transitionIsCurrent = () => {
           const currentThread = readThreadShell(target);
           if (currentThread === null) {
@@ -416,7 +419,7 @@ export function DesktopNotificationCoordinator() {
               ? { completionPreview }
               : {}),
             showContext: deliverySettings.showContext,
-            silent: !deliverySettings.soundEnabled,
+            silent: silent(),
           });
           return;
         }
@@ -454,7 +457,7 @@ export function DesktopNotificationCoordinator() {
                   ? { completionPreview }
                   : {}),
                 showContext: deliverySettings.showContext,
-                silent: !deliverySettings.soundEnabled,
+                silent: silent(),
               },
               { onActivated: activateTarget },
             );

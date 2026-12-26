@@ -1,7 +1,18 @@
 import {
   buildGatewayConnectionPlan,
+  DIRECT_CHAT_ENDPOINTS,
+  FREE_CHAT_SERVICES,
+  type FreeChatService,
+  type ProviderInstanceConfig,
+  ProviderDriverKind,
+  isAnonymousFreeModel,
+  SAMP_MODELS,
   gatewayModelIds,
   gatewayPreset,
+  gatewayAccountId,
+  isFreeOpenRouterModel,
+  REMOTE_GATEWAYS,
+  resolveGatewayPresetEndpoint,
   type GatewayConnectInput,
   type CustomModelSetting,
   ProviderInstanceId,
@@ -16,20 +27,27 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as HttpClient from "effect/http/HttpClient";
+import * as HttpBody from "effect/http/HttpBody";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { ServerSettingsService } from "../serverSettings.ts";
 import { ServerConfig } from "../config.ts";
 
-const price = Schema.Union([Schema.String, Schema.Number]);
+const modelMetadata = Schema.Record(Schema.String,Schema.Unknown);
 const remoteModel = Schema.Struct({
   id: Schema.String,
   name: Schema.optionalKey(Schema.String),
-  pricing: Schema.optionalKey(
-    Schema.Struct({ prompt: Schema.optionalKey(price), completion: Schema.optionalKey(price) }),
-  ),
+  pricing: Schema.optionalKey(modelMetadata),
+  isFree: Schema.optionalKey(Schema.Boolean),
+  cost: Schema.optionalKey(modelMetadata),
+  api: Schema.optionalKey(modelMetadata),
+  modalities: Schema.optionalKey(Schema.Struct({
+    input:Schema.optionalKey(Schema.Array(Schema.String)),
+    output:Schema.optionalKey(Schema.Array(Schema.String)),
+  })),
   architecture: Schema.optionalKey(
-    Schema.Struct({ output_modalities: Schema.optionalKey(Schema.Array(Schema.String)) }),
+    Schema.Struct({ input_modalities: Schema.optionalKey(Schema.Array(Schema.String)),output_modalities: Schema.optionalKey(Schema.Array(Schema.String)) }),
   ),
   output_modalities: Schema.optionalKey(Schema.Array(Schema.String)),
   context_length: Schema.optionalKey(Schema.Number),
@@ -43,7 +61,11 @@ type NativeProvider = {
 type NativeConfig = { provider: Record<string, NativeProvider>; [key: string]: unknown };
 const decodeJson = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Unknown));
 const encodeJson = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
-const decodeModels = Schema.decodeUnknownEffect(Schema.Struct({ data: Schema.Array(remoteModel) }));
+// A single vendor-specific row must not invalidate an otherwise usable catalog.
+const decodeModel=Schema.decodeUnknownOption(remoteModel);
+const decodeModels = (input:unknown) => Schema.decodeUnknownEffect(Schema.Struct({data:Schema.Array(Schema.Unknown)}))(input).pipe(
+  Effect.map(({data})=>({data:data.flatMap(row=>Option.toArray(decodeModel(row)))})),
+);
 const decodeProviderModels = Schema.decodeUnknownEffect(
   Schema.Struct({ models: Schema.Array(remoteModel) }),
 );
@@ -61,20 +83,141 @@ const decodeConnections = Schema.decodeUnknownEffect(
 );
 const gatewayWrites = Semaphore.makeUnsafe(1);
 
-export function freeTextCatalog(models: readonly RemoteModel[]) {
-  const isZero = (price: unknown) =>
-    (typeof price === "number" || (typeof price === "string" && price.trim() !== "")) &&
-    Number(price) === 0;
-  return models.filter(
-    (model) =>
-      typeof model.id === "string" &&
-      isZero(model.pricing?.prompt) &&
-      isZero(model.pricing?.completion) &&
-      (model.architecture?.output_modalities ?? model.output_modalities ?? ["text"]).every(
-        (kind) => kind === "text",
-      ),
-  );
+function textCatalog(models: readonly RemoteModel[]) {
+  const seen = new Set<string>();
+  return models.filter((model) => {
+    const modalities = model.architecture?.output_modalities ?? model.output_modalities ?? model.modalities?.output ?? ["text"];
+    const inputs = model.architecture?.input_modalities ?? model.modalities?.input;
+    if(inputs && !inputs.includes("text")) return false;
+    if (gatewayModelIds([model.id])[0] !== model.id || seen.has(model.id) ||
+        /(?:^|[-./_])(?:embed(?:ding|dings)?|rerank(?:er)?|whisper|tts|moderation|imagen|dall-e)(?:$|[-./_])/iu.test(model.id) ||
+        !modalities.length || !modalities.every((kind)=>kind==="text")) return false;
+    seen.add(model.id);
+    return true;
+  });
 }
+
+const isZero = (price: unknown) =>
+  price === 0 || (typeof price === "string" && /^0(?:\.0+)?$/u.test(price.trim()));
+
+export function freeTextCatalog(models: readonly RemoteModel[]) {
+  return textCatalog(models).filter(({pricing,isFree})=>isFree!==false && pricing && isZero(pricing.prompt) &&
+    isZero(pricing.completion) && Object.values(pricing).every(value => value === null || isZero(value)));
+}
+
+const isObject = (value:unknown):value is Record<string,unknown> =>
+  typeof value==="object" && value!==null && !Array.isArray(value);
+
+function allZero(value:unknown,depth=0):boolean {
+  if(isZero(value)) return true;
+  if(depth>4 || !isObject(value)) return false;
+  const entries=Object.values(value);
+  return entries.length>0 && entries.every(child=>allZero(child,depth+1));
+}
+
+function freeZenText(model:RemoteModel) {
+  const text=model.cost?.text;
+  return isAnonymousFreeModel("zen",model.id) && isObject(text) && isObject(text.input) &&
+    isObject(text.output) && isZero(text.input.price) && isZero(text.output.price) &&
+    allZero(model.cost) && model.isFree!==false && (!model.pricing || freeTextCatalog([model]).length===1);
+}
+
+export function anonymousTextCatalog(service:FreeChatService,models:readonly RemoteModel[]) {
+  if(service==="kilo") return freeTextCatalog(models).filter(model=>model.isFree===true && isAnonymousFreeModel(service,model.id));
+  return textCatalog(models).filter(model=>{
+    const route=model.api?.["chat-completions"];
+    return freeZenText(model) && isObject(route) && route.base_url===DIRECT_CHAT_ENDPOINTS.zen;
+  });
+}
+
+const readCatalog = Effect.fn("FreeModelCatalog.readCatalog")(function*(baseUrl:string, key?:string){
+  const http=yield* HttpClient.HttpClient;
+  return yield* http.get(baseUrl+"/models",key ? {headers:{Authorization:"Bearer "+key}} : {}).pipe(
+    Effect.provideService(FetchHttpClient.RequestInit,{redirect:"error"}),
+    Effect.flatMap(HttpClientResponse.filterStatusOk),
+    Effect.flatMap((response)=>response.json),
+    Effect.flatMap(decodeModels),
+    Effect.map(({data})=>data),
+    Effect.timeout("15 seconds"),
+  );
+});
+const freeOpenRouter = () => readCatalog(REMOTE_GATEWAYS["openrouter-free"].url).pipe(
+  Effect.map((models)=>freeTextCatalog(models).filter(({id})=>isFreeOpenRouterModel(id))),
+);
+
+const freeServices = Object.keys(FREE_CHAT_SERVICES) as FreeChatService[];
+const decodeProbe = Schema.decodeUnknownOption(Schema.Struct({
+  choices: Schema.Array(Schema.Struct({ message: Schema.Struct({ content: Schema.String }) })),
+}));
+
+/** Only on the explicit install action. One synthetic request per free service,
+ * no prompts from the workspace and no credentials, even on a redirect. */
+const probeFreeService = Effect.fn("FreeModelCatalog.probeFreeService")(function*(service:FreeChatService,model:string) {
+  const http = yield* HttpClient.HttpClient;
+  const response = yield* http.post(DIRECT_CHAT_ENDPOINTS[service]+"/chat/completions",{
+    body:HttpBody.text(yield* encodeJson({model,stream:false,max_tokens:32,messages:[{role:"user",content:"Say OK."}]}),"application/json"),
+  }).pipe(
+    Effect.provideService(FetchHttpClient.RequestInit,{redirect:"error",credentials:"omit"}),
+    Effect.flatMap(HttpClientResponse.filterStatusOk),
+    Effect.flatMap(result=>result.json),
+    Effect.timeout("15 seconds"),
+  );
+  const decoded=decodeProbe(response);
+  return Option.isSome(decoded) && Boolean(decoded.value.choices[0]?.message.content.trim());
+});
+
+const discoverFree = (service:FreeChatService)=>readCatalog(DIRECT_CHAT_ENDPOINTS[service]).pipe(
+  Effect.map(rows=>anonymousTextCatalog(service,rows).map(row=>row.id)),
+);
+
+function directService(instance:ProviderInstanceConfig | undefined) {
+  if(instance?.driver!=="acpRegistry" || !isObject(instance.config))return undefined;
+  const api=instance.config.directChat;
+  if (!isObject(api)) return undefined;
+  if (api.service==="openrouter-free" && (!api.baseUrl || api.baseUrl===REMOTE_GATEWAYS["openrouter-free"].url)) return "openrouter-free";
+  return freeServices.find(id=>api.service===id && (!api.baseUrl || api.baseUrl===DIRECT_CHAT_ENDPOINTS[id]));
+}
+
+export const installFreeModels=Effect.fn("FreeModelCatalog.install")(function*(){
+  const settingsService=yield* ServerSettingsService;
+  const config=yield* ServerConfig;
+  const before=yield* settingsService.getSettings;
+  const results=yield* Effect.forEach(freeServices,service=>Effect.gen(function*(){
+    const spec=FREE_CHAT_SERVICES[service];
+    const instanceId=ProviderInstanceId.make(spec.id);
+    const previous=before.providerInstances[instanceId];
+    // Never resurrect disabled profiles or overwrite an unrelated provider.
+    if(previous && (directService(previous)!==service || !previous.enabled || previous.hidden || previous.freeAccountPaused))return undefined;
+    const ids=yield* discoverFree(service);
+    const probe=ids.includes(spec.probe)?spec.probe:ids[0];
+    if(!probe || !(yield* probeFreeService(service,probe)))return undefined;
+    return {service,instanceId,models:[probe,...ids.filter(id=>id!==probe)]};
+  }).pipe(Effect.catch(()=>Effect.undefined)),{concurrency:2});
+
+  let connected=0;
+  for(const entry of results){
+    if(!entry)continue;
+    const {service,instanceId,models}=entry;
+    const previous=(yield* settingsService.getSettings).providerInstances[instanceId];
+    if(previous && (directService(previous)!==service || !previous.enabled || previous.hidden || previous.freeAccountPaused))continue;
+    if(!previous && before.providerInstances[instanceId])continue;
+    const {label}=FREE_CHAT_SERVICES[service];
+    const instance:ProviderInstanceConfig= previous ? {
+      ...previous,config:{...(previous.config as Record<string,unknown>),customModels:models},
+    } : {
+      driver:ProviderDriverKind.make("acpRegistry"), enabled:true,
+      displayName:label+" · Free",providerGroup:label,accountTier:"free",routingRole:"assistant",
+      config:{source:"local",directChat:{service,baseUrl:DIRECT_CHAT_ENDPOINTS[service]},customModels:models},
+    };
+    yield* settingsService.updateProviderInstance({operation:"upsert",instanceId,instance});
+    connected++;
+  }
+  if(!connected) return yield* new ServerSettingsError({
+    settingsPath:config.settingsPath,operation:"connect-gateway",
+    detail:"Нет доступных бесплатных сервисов. Проверьте отключённые аккаунты, доступ к сети и лимиты. Ваши подключения сохранены.",
+  });
+  return yield* settingsService.getSettings;
+});
 
 export const connectGatewayPreset = Effect.fn("FreeModelCatalog.connectGatewayPreset")(function* (
   input: GatewayConnectInput,
@@ -85,7 +228,7 @@ export const connectGatewayPreset = Effect.fn("FreeModelCatalog.connectGatewayPr
   const path = yield* Path.Path;
   const settings = yield* service.getSettings;
   const preset = gatewayPreset(input.presetId);
-  const instanceId = ProviderInstanceId.make(preset.providerInstanceId);
+  const instanceId = gatewayAccountId(input);
   const current = settings.providerInstances[instanceId];
   const failure = (detail: string) =>
     new ServerSettingsError({
@@ -103,7 +246,8 @@ export const connectGatewayPreset = Effect.fn("FreeModelCatalog.connectGatewayPr
   }
 
   const gatewayDir = path.join(config.stateDir, "gateways");
-  let configPath = path.join(gatewayDir, "local-openai.json");
+  let configPath = path.join(gatewayDir, instanceId+".json");
+  let models: string | readonly string[] | undefined=input.models?.trim() || (input.serviceId==="samp" ? SAMP_MODELS : undefined);
   let agent: { commandPath: string; commandArgs: string[] } | undefined;
   if (input.presetId === "omniroute") {
     const workspace = path.join(yield* HostProcess.HomeDirectory, ".mt", "tools", "workspace");
@@ -118,11 +262,33 @@ export const connectGatewayPreset = Effect.fn("FreeModelCatalog.connectGatewayPr
       return yield* failure("OmniRoute and its MT Code agent must be installed on this computer.");
     }
     agent = { commandPath: node, commandArgs: [script] };
-  } else if (gatewayModelIds(input.models ?? []).length === 0) {
-    return yield* failure("Enter at least one model ID advertised by the local endpoint.");
+  } else if (input.presetId === "gigacode") {
+    const cli = yield* resolveCommandPath("gigacode").pipe(Effect.orElseSucceed(()=>null));
+    if (!cli) return yield* failure("GigaCode CLI не найден. Установите CLI и войдите через gigacode на этом компьютере.");
+    agent = {commandPath:cli,commandArgs:["--acp"]};
+  } else if(input.presetId !== "gigachat"){
+    const serviceId = input.serviceId ?? "custom";
+    const remote = input.presetId === "remote-openai-compatible";
+    const service = REMOTE_GATEWAYS[serviceId];
+    const endpoint = resolveGatewayPresetEndpoint(input.presetId,input.baseUrl?.trim() || (remote?service.url:undefined));
+    if(!endpoint.ok) return yield* failure(endpoint.error);
+    if(remote && service.url && endpoint.endpoint.baseUrl !== service.url)
+      return yield* failure("Адрес выбранного сервиса нельзя менять.");
+    const key=input.apiKey?.trim();
+    if(remote && (!key || /[\s\x00-\x1f{}"]/u.test(key))) return yield* failure("Введите ключ выбранного сервиса.");
+    if (!models || serviceId==="openrouter-free") {
+      if(remote && serviceId === "custom") return yield* failure("Укажите ID моделей своего сервера.");
+      const catalog=yield* (serviceId==="openrouter-free" ? freeOpenRouter() :
+        readCatalog(endpoint.endpoint.baseUrl,remote?key:undefined).pipe(Effect.map(textCatalog))).pipe(
+          Effect.mapError(()=>failure("Не удалось получить каталог. Проверьте доступ и адрес API или укажите модели вручную.")));
+      const requested=new Set(gatewayModelIds(input.models??""));
+      models=catalog.filter(({id})=>!input.models?.trim() || requested.has(id)).slice(0,512).map(({id})=>id);
+      if(!models.length || (requested.size && models.length!==requested.size))
+        return yield* failure("В доступном каталоге нет подходящих текстовых моделей.");
+    }
   }
 
-  const result = buildGatewayConnectionPlan({ ...input, configPath, ...(agent ? { agent } : {}) });
+  const result = buildGatewayConnectionPlan({ ...input,...(models ? {models}:{}),configPath, ...(agent ? { agent } : {}) });
   if (!result.ok) return yield* failure(result.error);
   const { plan } = result;
   if (current && current.driver !== plan.providerInstance.driver) {
@@ -131,7 +297,8 @@ export const connectGatewayPreset = Effect.fn("FreeModelCatalog.connectGatewayPr
   const save = upsert({
     ...current,
     ...plan.providerInstance,
-    providerGroup: preset.label,
+    providerGroup: input.serviceId && input.serviceId!=="custom" ? REMOTE_GATEWAYS[input.serviceId].label : preset.label,
+    ...(current?.routingRole ? {routingRole:current.routingRole}:{}),
   });
   const configFile = plan.configFile;
   if (!configFile) return yield* save;
@@ -175,11 +342,34 @@ export const syncFreeModelCatalogs = Effect.fn("FreeModelCatalog.sync")(function
     fs.readFileString(filename).pipe(Effect.flatMap(decodeJson));
   const get = (url: string, headers: Record<string, string> = {}) =>
     http.get(url, { headers }).pipe(
+      Effect.provideService(FetchHttpClient.RequestInit,{redirect:"error"}),
       Effect.flatMap(HttpClientResponse.filterStatusOk),
       Effect.flatMap((response) => response.json),
       Effect.timeout("20 seconds"),
     );
-  for (const id of ["kilo-free", "opencode-free", "omniroute-free"]) {
+  const openRouterCatalog=yield* Effect.cached(freeOpenRouter());
+  const anonymousCatalogs={
+    kilo:yield* Effect.cached(discoverFree("kilo")),
+    zen:yield* Effect.cached(discoverFree("zen")),
+  };
+  for (const [id,instance] of Object.entries(settings.providerInstances)) {
+    const source=directService(instance);
+    if(!source || !instance.enabled || instance.accountTier!=="free" || instance.hidden || instance.freeAccountPaused) continue;
+    const instanceId=ProviderInstanceId.make(id);
+    const catalog=source==="openrouter-free" ? openRouterCatalog.pipe(Effect.map(models=>models.map(m=>m.id))) : anonymousCatalogs[source];
+    const models=yield* catalog.pipe(Effect.orElseSucceed(()=>[] as string[]));
+    if(!models.length){failed.push(id);continue;}
+    const latest=(yield* service.getSettings).providerInstances[instanceId];
+    if(!latest?.enabled || latest.hidden || latest.freeAccountPaused || latest.accountTier!=="free" || directService(latest)!==source)continue;
+    const config=latest.config as Record<string,unknown>;
+    const old=config.customModels;
+    if(Array.isArray(old) && models.length===old.length && models.every((model,index)=>model===old[index]))continue;
+    yield* service.updateProviderInstance({operation:"upsert",instanceId,instance:{
+      ...latest,config:{...config,customModels:models},
+    }});
+  }
+  const openRouterIds=Object.keys(settings.providerInstances).filter(id=>/^openrouter-free(?:-[a-z0-9-]+)?$/u.test(id));
+  for (const id of ["kilo-free", "opencode-free", "omniroute-free", ...openRouterIds]) {
     const instanceId = ProviderInstanceId.make(id);
     const instance = settings.providerInstances[instanceId];
     const gatewayChat =
@@ -233,7 +423,13 @@ export const syncFreeModelCatalogs = Effect.fn("FreeModelCatalog.sync")(function
           customModels.push(known.get(slug) ?? { slug, name: model.name ?? model.id });
         }
       };
-      if (id === "kilo-free") {
+      if (id.startsWith("openrouter-free")) {
+        const options=native.provider?.["remote-openai"]?.options as {baseURL?:string}|undefined;
+        if(instance.accountTier!=="free" || options?.baseURL!==REMOTE_GATEWAYS["openrouter-free"].url) return;
+        const catalog=yield* openRouterCatalog;
+        if(!catalog.length)return yield* Effect.fail("No verified OpenRouter Free models");
+        replace("remote-openai",catalog);
+      } else if (id === "kilo-free") {
         const result = yield* get("https://api.kilo.ai/api/openrouter/models").pipe(
           Effect.flatMap(decodeModels),
         );
@@ -244,9 +440,7 @@ export const syncFreeModelCatalogs = Effect.fn("FreeModelCatalog.sync")(function
         );
         replace(
           "opencode",
-          (result.data ?? []).filter(
-            (model: RemoteModel) => model.id === "big-pickle" || model.id.endsWith("-free"),
-          ),
+          textCatalog(result.data).filter(freeZenText),
         );
         customModels.push(...existing.filter((model) => !model.slug.startsWith("opencode/")));
       } else {
@@ -274,7 +468,7 @@ export const syncFreeModelCatalogs = Effect.fn("FreeModelCatalog.sync")(function
               `http://127.0.0.1:20128/api/providers/${encodeURIComponent(cloudflare.id)}/models`,
               { cookie: cookie.trim() },
             ).pipe(Effect.flatMap(decodeProviderModels));
-            for (const model of discovered.models ?? []) {
+            for (const model of freeTextCatalog(discovered.models ?? [])) {
               if (
                 typeof model.id === "string" &&
                 !models.some((entry) => entry.id === `cfp/${model.id}`)
@@ -285,12 +479,6 @@ export const syncFreeModelCatalogs = Effect.fn("FreeModelCatalog.sync")(function
             Effect.catch(() =>
               Effect.sync(() => {
                 failed.push("Cloudflare");
-                for (const [id, model] of Object.entries(
-                  native.provider?.omniroute?.models ?? {},
-                )) {
-                  if (id.startsWith("cfp/"))
-                    models.push({ id, ...(model.name ? { name: model.name } : {}) });
-                }
               }),
             ),
           );
@@ -363,7 +551,7 @@ export const syncFreeModelCatalogs = Effect.fn("FreeModelCatalog.sync")(function
           Effect.andThen(
             Effect.logWarning("Free model catalog kept its previous entries", {
               instanceId,
-              cause: String(cause),
+              reason: cause instanceof Error ? cause.name : "catalog-unavailable",
             }),
           ),
         ),

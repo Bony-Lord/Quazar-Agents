@@ -4046,6 +4046,9 @@ describe("CodexAdapterV2 post-settle continuation", () => {
 
   it.effect.each([
     "recover",
+    "http-400-recover",
+    "http-400-exhaust",
+    "http-400-stop",
     "completion-only",
     "completion-with-error",
     "exhaust",
@@ -4057,13 +4060,20 @@ describe("CodexAdapterV2 post-settle continuation", () => {
     "new-run",
     "steer",
     "start-fails",
-  ] as const)("handles terminal Codex capacity failures when retries %s", (outcome) =>
+  ] as const)("handles terminal Codex failures when retries %s", (outcome) =>
     Effect.gen(function* () {
       const scenario = `capacity-${outcome}`;
       const nativeThreadId = `native-${scenario}`;
       const nativeTurnId = (attempt: number) => `${nativeThreadId}-${attempt}`;
       const prompt = "Continue the task.";
-      const capacityError = {
+      const opaque400 = outcome.startsWith("http-400-");
+      const capacityError = opaque400 ? {
+        message: JSON.stringify({
+          status: 400,
+          error: { message: "Bad Request", type: null, code: null, param: null },
+        }),
+        codexErrorInfo: "other",
+      } : {
         message: "Selected model is at capacity. Please try a different model.",
         codexErrorInfo:
           outcome === "completion-with-error"
@@ -4111,7 +4121,8 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           : failureEntries(0)),
       );
       if (outcome === "completion-only") entries.push(...failureEntries(0).slice(1));
-      const retries = outcome === "stop" ? 0 : 1;
+      const stopBeforeRetry = outcome === "stop" || outcome === "http-400-stop";
+      const retries = stopBeforeRetry ? 0 : 1;
       const steeredText = "Use the smaller change.";
       for (let attempt = 1; attempt <= retries; attempt++) {
         const start = codexReplayPreamble({
@@ -4203,9 +4214,10 @@ describe("CodexAdapterV2 post-settle continuation", () => {
             }
           }
         }
-        if (outcome === "exhaust") entries.push(...failureEntries(attempt));
+        if (outcome === "exhaust" || outcome === "http-400-exhaust") entries.push(...failureEntries(attempt));
         if (
           outcome === "recover" ||
+          outcome === "http-400-recover" ||
           outcome === "completion-only" ||
           outcome === "completion-with-error" ||
           outcome === "started-first" ||
@@ -4303,7 +4315,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           retryDelayMs: Math.min(2_000 * 2 ** (attempt - 1), 30_000),
         });
         assert.isEmpty(harness.terminalEvents());
-        if (outcome === "stop") {
+        if (stopBeforeRetry) {
           yield* harness.runtime.interruptTurn({
             providerThread: harness.providerThread,
             providerTurnId,
@@ -4361,17 +4373,23 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       assert.equal(
         terminal?.status,
         outcome === "recover" ||
+          outcome === "http-400-recover" ||
           outcome === "completion-only" ||
           outcome === "completion-with-error" ||
           outcome === "steer" ||
           outcome === "started-first" ||
           outcome === "completed-first"
           ? "completed"
-          : outcome === "stop" || outcome === "stop-continued" || outcome === "stop-starting"
+          : stopBeforeRetry || outcome === "stop-continued" || outcome === "stop-starting"
             ? "interrupted"
             : "failed",
       );
       assert.lengthOf(starts, 1 + retries);
+      if (opaque400 && retries) assert.deepEqual((starts[1] as { input: unknown }).input, []);
+      if (outcome === "http-400-exhaust") {
+        assert.equal(terminal?.status === "failed" && terminal.failure.code, "codex_http_400");
+        assert.equal(terminal?.threadDisposition, "reusable");
+      }
       assert.lengthOf(harness.terminalEvents(), 1);
       assert.lengthOf(
         harness.events.filter(
@@ -4741,16 +4759,16 @@ describe("CodexAdapterV2 post-settle continuation", () => {
     ),
   );
 
-  it.effect("marks an opaque HTTP 400 for reconnection without resending the turn", () =>
+  it.effect("does not continue a concrete HTTP 400 validation error", () =>
     Effect.gen(function* () {
-      const scenario = "codex-opaque-http-400";
+      const scenario = "codex-validation-http-400";
       const nativeThreadId = "native-http-400-thread";
       const nativeTurnId = "native-http-400-turn";
       const prompt = "Continue.";
       const error = {
         message: JSON.stringify({
           status: 400,
-          error: { message: "Bad Request", type: null, code: null, param: null },
+          error: { message: "Bad Request", type: null, code: null, param: "model" },
         }),
         codexErrorInfo: "other",
       };
@@ -4798,8 +4816,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       const terminal = harness.terminalEvents()[0];
       assert.equal(terminal?.status, "failed");
       if (terminal?.status !== "failed") return;
-      assert.equal(terminal.failure.code, "codex_http_400");
-      assert.isFalse(terminal.failure.retryable);
+      assert.notEqual(terminal.failure.code, "codex_http_400");
       assert.equal(terminal.threadDisposition, "reusable");
       assert.lengthOf(starts, 1);
     }).pipe(

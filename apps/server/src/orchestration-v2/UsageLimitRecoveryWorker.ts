@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
 import * as Option from "effect/Option";
+import { resolveAgentWorkModes } from "@t3tools/shared/agentWorkProfiles";
 import { availableAccountForModel } from "@t3tools/shared/providerAccountControl";
 import { isSmartModel, selectSmartModel } from "@t3tools/shared/smartModelRouting";
 import { resolveProjectProviderInstanceEnabled } from "@t3tools/contracts";
@@ -126,15 +127,22 @@ const makeSweep = Effect.gen(function* () {
     if (yield* due.isIdle(nowMs)) return;
     const readVersion = yield* due.version;
     const preferences = yield* settings.getSettings;
+    const persistentByDefault = resolveAgentWorkModes(preferences).includes("persistent");
+    const hasPersistentProject = Object.values(preferences.projectSettingsOverrides ?? {}).some(
+      (override) => override.agentWorkModes?.includes("persistent"),
+    );
+    const persistenceEnabled = persistentByDefault || hasPersistentProject;
+    const canSwitchAccounts = preferences.autoSwitchLimitedAccounts || persistenceEnabled;
     const candidates = yield* projections.getLimitRecoveryCandidates({
       now,
       autoResume: preferences.autoResumeLimitedThreads || preferences.autoSwitchLimitedAccounts,
-      autoSwitchAccounts: preferences.autoSwitchLimitedAccounts,
+      autoSwitchAccounts: canSwitchAccounts,
       snooze: preferences.snoozeLimitedThreads,
     });
     let acted = false;
     for (const thread of candidates) {
-      if (preferences.autoSwitchLimitedAccounts && Option.isSome(providerRegistry)) {
+      const persistent = resolveAgentWorkModes(preferences, thread.projectId).includes("persistent");
+      if ((preferences.autoSwitchLimitedAccounts || persistent) && Option.isSome(providerRegistry)) {
         const shell = yield* projections.getThreadShell(thread.id);
         if (
           shell?.status === "failed" &&
@@ -156,27 +164,28 @@ const makeSweep = Effect.gen(function* () {
           excluded.add(shell.modelSelection.instanceId);
           if (attempted.size > 1000) attempted.delete(attempted.keys().next().value!);
           attempted.set(thread.id, excluded);
-          const target =
-            isSmartModel(shell.modelSelection.model) && excluded.size >= 4
-              ? undefined
-              : isSmartModel(shell.modelSelection.model)
-                ? selectSmartModel({
-                    requested: shell.modelSelection,
-                    providers: providers.filter((provider) => !excluded.has(provider.instanceId)),
-                    settings: preferences,
-                    projectId: shell.projectId,
-                    text: shell.title,
-                    now: nowMs,
-                  })?.selection
-                : current &&
-                  availableAccountForModel(
-                    current,
-                    providers,
-                    preferences.providerInstances,
-                    shell.modelSelection.model,
-                    nowMs,
-                    excluded,
-                  );
+          const automatic = isSmartModel(shell.modelSelection.model);
+          const alternateAccount = !automatic && current
+            ? availableAccountForModel(
+                current,
+                providers,
+                preferences.providerInstances,
+                shell.modelSelection.model,
+                nowMs,
+                excluded,
+                { settings: preferences, projectId: shell.projectId },
+              )
+            : undefined;
+          const target = automatic && excluded.size < 4
+            ? selectSmartModel({
+                requested: shell.modelSelection,
+                providers: providers.filter((provider) => !excluded.has(provider.instanceId)),
+                settings: preferences,
+                projectId: shell.projectId,
+                text: shell.title,
+                now: nowMs,
+              })?.selection
+            : alternateAccount && { ...shell.modelSelection, instanceId: alternateAccount.instanceId };
           if (
             target &&
             resolveProjectProviderInstanceEnabled(preferences, shell.projectId, target.instanceId)
@@ -190,7 +199,7 @@ const makeSweep = Effect.gen(function* () {
                 messageId: MessageId.make(identity),
                 threadId: thread.id,
                 manualContinuationOfRunId: shell.latestRunId,
-                modelSelection: { ...shell.modelSelection, instanceId: target.instanceId },
+                modelSelection: target,
                 text: "Continue where you left off using the selected saved account. Check the latest tool results before repeating any action.",
                 attachments: [],
                 dispatchMode: { type: "start_immediately" },
@@ -212,7 +221,7 @@ const makeSweep = Effect.gen(function* () {
       }
       const command = limitRecoveryCommand(
         thread,
-        preferences.autoResumeLimitedThreads,
+        preferences.autoResumeLimitedThreads || persistent,
         nowMs,
         preferences.snoozeLimitedThreads,
       );

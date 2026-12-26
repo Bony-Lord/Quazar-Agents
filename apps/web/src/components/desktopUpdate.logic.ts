@@ -114,7 +114,7 @@ export function getDesktopUpdateButtonTooltip(state: DesktopUpdateState): string
   }
   if (state.status === "downloading") {
     const progress =
-      typeof state.downloadPercent === "number" ? ` (${Math.floor(state.downloadPercent)}%)` : "";
+      typeof state.downloadPercent === "number" ? ` (${state.downloadPercent.toFixed(1)}%)` : "";
     return `Downloading update${progress}`;
   }
   if (state.status === "downloaded") {

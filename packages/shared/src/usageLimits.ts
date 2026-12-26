@@ -29,6 +29,28 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
+export function activeUsageWindow(window: ServerProviderUsageWindow, now: number): boolean {
+  return (
+    (!window.observedUntil || Date.parse(window.observedUntil) > now) &&
+    (!window.resetsAt || !Number.isFinite(Date.parse(window.resetsAt)) || Date.parse(window.resetsAt) > now)
+  );
+}
+
+export function modelUsageWindows(provider: ServerProvider | undefined, model: string, now: number) {
+  return provider?.usageLimits?.windows.filter(
+    (window) => activeUsageWindow(window, now) && usageWindowApplies(window, model),
+  ) ?? [];
+}
+
+export function freshUsageWindows(provider: ServerProvider | undefined, model: string, now: number) {
+  const limits=provider?.usageLimits;
+  if (!limits || limits.unavailable) return [];
+  const age=now-Date.parse(limits.checkedAt);
+  return age>=0 && age<10*MINUTE
+    ? modelUsageWindows(provider, model, now).filter(window=>window.observedUntil===undefined)
+    : [];
+}
+
 export function usageBudgetBlock(
   provider: ServerProvider | undefined,
   policy: ProviderInstanceConfig["usagePolicy"],
@@ -41,16 +63,17 @@ export function usageBudgetBlock(
   ] as const) {
     if (maximum === undefined) continue;
     const limits = provider?.usageLimits;
-    const window = limits?.windows.find(
-      (entry) =>
-        entry.kind === kind &&
-        (!model || !entry.modelIds || entry.modelIds.includes(model)) &&
-        (!model || !entry.providerIds || entry.providerIds.includes(model.split("/")[0] ?? "")),
-    );
+    const window = limits?.windows
+      .filter((entry) => entry.kind === kind && activeUsageWindow(entry, now) &&
+        (model ? usageWindowApplies(entry, model) : !entry.modelIds && !entry.modelFamilies && !entry.providerIds))
+      .reduce<ServerProviderUsageWindow | undefined>(
+        (tightest, entry) => !tightest || entry.usedPercent > tightest.usedPercent ? entry : tightest,
+        undefined,
+      );
     const fresh =
       limits &&
       Number.isFinite(Date.parse(limits.checkedAt)) &&
-      now - Date.parse(limits.checkedAt) < 10 * MINUTE;
+      now >= Date.parse(limits.checkedAt) && now - Date.parse(limits.checkedAt) < 10 * MINUTE;
     if (
       !window ||
       limits?.unavailable ||
@@ -83,14 +106,8 @@ export function accountUsageBudgetBlock(
   model?: string,
 ) {
   if (!provider) return undefined;
-  const email = provider.auth.email?.trim().toLowerCase();
-  const accounts = providers.filter(
-    (candidate) =>
-      candidate.instanceId === provider.instanceId ||
-      (email &&
-        candidate.driver === provider.driver &&
-        candidate.auth.email?.trim().toLowerCase() === email),
-  );
+  const ids = usageAccountIds(providers,provider);
+  const accounts = providers.filter((candidate)=>ids.has(candidate.instanceId));
   const policies = accounts.flatMap(
     (candidate) => settings.providerInstances[candidate.instanceId]?.usagePolicy ?? [],
   );
@@ -131,11 +148,8 @@ export function exhaustedUsageWindow(
   const exhausted = windows.filter(
     (window) =>
       (window.usedPercent ?? 0) >= 100 &&
-      (window.observedUntil === undefined || Date.parse(window.observedUntil) > now) &&
-      (model === undefined || usageWindowApplies(window, model)) &&
-      (!window.resetsAt ||
-        !Number.isFinite(Date.parse(window.resetsAt)) ||
-        Date.parse(window.resetsAt) > now),
+      activeUsageWindow(window, now) &&
+      (model === undefined || usageWindowApplies(window, model)),
   );
   if (model === undefined) return exhausted[0];
   const observed = exhausted.find((window) => window.observedUntil !== undefined);
@@ -202,7 +216,7 @@ export function usageLimitHasRecovered(input: {
     Date.parse(limits.checkedAt) <= Date.parse(input.stoppedAt)
   )
     return false;
-  const applicable = limits.windows.some((window) => usageWindowApplies(window, input.model));
+  const applicable = limits.windows.some((window) => activeUsageWindow(window, input.now) && usageWindowApplies(window, input.model));
   return (
     applicable &&
     exhaustedUsageWindow(input.provider ?? undefined, input.now, input.model) === undefined
@@ -326,6 +340,7 @@ export type LimitPresentations = ReadonlyMap<
     readonly entry: { readonly target: { readonly label: string } };
     readonly serverConfig: {
       readonly providers: readonly ServerProvider[];
+      readonly settings?: Pick<ServerSettings, "providerInstances">;
       readonly usageLimitSources?: UsageLimitSourceSnapshots | undefined;
     } | null;
   }
@@ -400,6 +415,12 @@ function accountKeyResolver(reports: Iterable<AccountReport>) {
     if (!known) return key;
     return known.size === 1 ? `${key}:${[...known][0]}` : null;
   };
+}
+
+export function usageAccountIds(providers:readonly ServerProvider[], provider:ServerProvider) {
+  const resolveKey = accountKeyResolver(providers.map(nativeReport));
+  const key=resolveKey(nativeReport(provider));
+  return new Set<string>(providers.filter((other)=>other.instanceId===provider.instanceId || (key!==null && resolveKey(nativeReport(other))===key)).map((other)=>other.instanceId));
 }
 
 /** A managed connection can display native Codex quota for the same signed-in account. */
@@ -792,9 +813,15 @@ function planCapacity(account: LimitAccount, kind: ServerProviderUsageWindow["ki
   return undefined;
 }
 
-// Codex ids name slots, so pool by kind; other drivers' ids identify distinct allowances.
+function isAccountUsageWindow(window: ServerProviderUsageWindow): boolean {
+  return !window.modelIds && !window.modelFamilies && !window.providerIds;
+}
+
+// Codex plan IDs name slots; scoped allowances keep their own IDs.
 function poolKey(driver: ServerProvider["driver"], window: ServerProviderUsageWindow): string {
-  return driver === "codex" ? window.kind : `${window.kind}:${window.id}`;
+  return driver === "codex" && isAccountUsageWindow(window) && !window.observedUntil
+    ? window.kind
+    : `${window.kind}:${window.id}`;
 }
 
 function poolMember(account: LimitAccount, reported: ServerProviderUsageWindow, now: number) {
@@ -805,7 +832,9 @@ function poolMember(account: LimitAccount, reported: ServerProviderUsageWindow, 
             window.usedPercent >= 100 &&
             (account.driver === "claudeAgent"
               ? window.id === "seven_day"
-              : account.driver === "codex" && window.kind === "weekly"),
+              : account.driver === "codex" &&
+                window.kind === "weekly" &&
+                isAccountUsageWindow(window)),
         )
       : undefined;
   if (!spentWeekly) return { account, window: reported, refillPercent: reported.usedPercent };
@@ -845,6 +874,7 @@ function poolWindows(accounts: readonly LimitAccount[], now: number): readonly L
   const byKey = new Map<string, LimitPoolMember[]>();
   for (const account of accounts) {
     for (const reported of account.limits.windows) {
+      if (reported.observedUntil && !activeUsageWindow(reported, now)) continue;
       const member = poolMember(account, reported, now);
       const { window } = member;
       const pooled = poolKey(account.driver, window);

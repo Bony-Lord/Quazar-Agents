@@ -584,6 +584,26 @@ const driverLayer = TestProviderHost.layer({ runBackgroundWork: false }).pipe(
 );
 
 it.layer(driverLayer, { excludeTestServices: true })("AcpRegistryDriver", (it) => {
+  it.effect("lists direct API models without a local executable, registry probe or implicit default", () =>
+    Effect.gen(function* () {
+      const instance = yield* AcpRegistryDriver.create({
+        instanceId: identity.instanceId,
+        displayName: "SAMP",
+        enabled: true,
+        environment: [{name:"MT_GATEWAY_API_KEY",value:"test-only",sensitive:true}],
+        config: decodeSettings({source:"local",directChat:{service:"samp"},customModels:["qwen4-35b-a3b","qwen3-max"]}),
+      }).pipe(Effect.provideService(AcpRegistrySupport.AcpRegistryCatalog, {
+        ...catalogWithInspection({status:"unconfigured"}),
+        inspect:()=>Effect.die("unexpected registry probe"),
+        resolve:()=>Effect.die("unexpected child process"),
+      }));
+      const snapshot=yield* instance.snapshot.refresh;
+      expect(snapshot.models.map(model=>model.slug)).toEqual(["qwen4-35b-a3b","qwen3-max"]);
+      expect(snapshot.status).toBe("ready");
+      expect(snapshot.auth.status).toBe("unknown");
+      expect(JSON.stringify(snapshot)).not.toContain("test-only");
+    }),
+  );
   it.effect("drops cached and session-reported models when its caches are invalidated", () =>
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;

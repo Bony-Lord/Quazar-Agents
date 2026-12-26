@@ -37,6 +37,7 @@ import {
 } from "react";
 
 import { ensureLocalApi } from "../../localApi";
+import {accountLabels,groupAccounts,groupingChoices,type AccountGrouping} from "./accountGrouping";
 import { usePrimarySettings } from "../../hooks/useSettings";
 import { cn } from "../../lib/utils";
 import { formatUpcomingTimestamp } from "../../timestampFormat";
@@ -537,7 +538,7 @@ function PoolBar({
               index={position + 1}
               showAccountName={pool.columns.length > 1}
             />
-          ) : pool.kind === "monthly" && member.account.limits.zeroSpendCap ? (
+          ) : (
             <div
               key={member.account.key}
               style={{ gridColumn: position + 1, gridRow: 1 }}
@@ -547,9 +548,13 @@ function PoolBar({
                 account={member.account}
                 className="hidden min-w-0 truncate @2xl/pool:inline-flex"
               />
-              $0 cap
+              <span className="truncate">
+                {pool.kind === "monthly" && member.account.limits.zeroSpendCap
+                  ? "$0 cap"
+                  : "No data"}
+              </span>
             </div>
-          ) : null,
+          ),
         )}
       </div>
     </div>
@@ -569,7 +574,7 @@ function PoolWindowCard({
   readonly label?: string | null | undefined;
   readonly description?: string | undefined;
 }) {
-  const nextRefill = pool.resets.find((reset) => reset.restoresPercent > 0);
+  const nextRefill = pool.resets.find((reset) => reset.at > now && reset.restoresPercent > 0);
   return (
     <div className="grid items-center gap-x-6 gap-y-3 rounded-lg border border-border/60 p-4 md:grid-cols-[11rem_minmax(0,1fr)]">
       <div className="flex flex-col gap-1">
@@ -578,17 +583,23 @@ function PoolWindowCard({
         ) : null}
         <span className="flex items-baseline gap-2">
           <span className="text-3xl font-semibold text-foreground tabular-nums">
+            {pool.columns.length > 1 ? "≈" : ""}
             {pool.remainingPercent}%
           </span>
           <span className="inline-flex items-center gap-2 text-sm text-muted-foreground">
-            <span>left</span>
+            <span>{pool.columns.length > 1 ? "estimated left" : "left"}</span>
             {pool.pace ? <PaceIcon pace={pool.pace} /> : null}
           </span>
         </span>
         {nextRefill && pool.columns.length > 1 ? (
-          <span className="text-xs font-medium text-foreground tabular-nums">
-            ↻ +{nextRefill.restoresPercent}%
-          </span>
+          <div className="flex min-w-0 flex-col text-xs text-muted-foreground">
+            <AccountName account={nextRefill.member.account} className="min-w-0 truncate" />
+            <span className="tabular-nums">
+              +{nextRefill.restoresPercent}% of pool
+              {" · "}
+              {formatResetsIn(nextRefill.member.window, now)}
+            </span>
+          </div>
         ) : null}
       </div>
       <PoolBar pool={pool} color={color} now={now} />
@@ -638,6 +649,9 @@ type AccountLimitRow = {
   readonly environmentLabel: string;
   readonly profile: ServerProvider;
   readonly source: ServerProvider;
+  readonly subscription:string;
+  readonly connection:string;
+  readonly provider:string;
 };
 
 function accountLimitRows(
@@ -666,7 +680,11 @@ function accountLimitRows(
     for (const { profile, source } of resolved) {
       if (aliases.has(profile.instanceId)) continue;
       const group = groups.get(profile.driver) ?? [];
-      group.push({ environmentId, environmentLabel: entry.target.label, profile, source });
+      const instance=serverConfig?.settings?.providerInstances[profile.instanceId];
+      group.push({ environmentId, environmentLabel: entry.target.label, profile, source,
+        ...accountLabels(profile,instance,source),
+        provider:instance?.providerGroup ?? providerClients.get(profile.driver)?.label ?? String(profile.driver),
+      });
       groups.set(profile.driver, group);
     }
   }
@@ -701,7 +719,7 @@ function AccountLimitList({
 }) {
   return (
     <ul className="divide-y divide-border/60 border-t px-3.5">
-      {accounts.map(({ environmentId, environmentLabel, profile, source }) => {
+      {accounts.map(({ environmentId, environmentLabel, profile, source,subscription,connection, provider }) => {
         const limits = source.usageLimits;
         const windows =
           profile.enabled && limits && !limits.unavailable
@@ -716,6 +734,8 @@ function AccountLimitList({
           <li key={`${environmentId}:${profile.instanceId}`} className="space-y-2 py-3">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
               <span className="min-w-0 break-words text-sm font-medium">{name}</span>
+              <span className="rounded-md bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">{subscription}</span>
+              <span className="text-xs text-muted-foreground">{provider} · {connection}</span>
               {showEnvironment ? (
                 <span className="text-xs text-muted-foreground">{environmentLabel}</span>
               ) : null}
@@ -770,27 +790,34 @@ function AllProviderLimits({
   readonly presentations: Parameters<typeof collectLimitAccounts>[0];
   readonly now: number;
 }) {
-  const groups = accountLimitRows(presentations, true);
+  const [by,setBy]=useState<AccountGrouping>("subscription");
+  const [query,setQuery]=useState("");
+  const [enabledOnly,setEnabledOnly]=useState(false);
+  const rows=[...accountLimitRows(presentations, true).values()].flat();
+  const groups=groupAccounts(rows.filter(row=>!enabledOnly||row.profile.enabled),by,
+    row=>({provider:row.provider,subscription:row.subscription,connection:row.connection,
+    search:[resolveProviderInstanceDisplayName(row.profile),row.profile.auth.email,row.environmentLabel].join(" ")}),query);
   return (
     <LimitDisclosure label="Показать лимиты всех провайдеров">
-      {[...groups].map(([driver, accounts]) => (
-        <section key={driver} className="border-t border-border/60">
-          <h2 className="flex items-center gap-2 px-3.5 py-3 text-sm font-medium">
-            <ProviderInstanceIcon
-              driverKind={driver}
-              displayName={providerClients.get(driver)?.label ?? driver}
-              indicatorBackground="var(--background)"
-              className="size-5"
-              iconClassName="size-4 text-foreground/80"
-            />
-            {providerClients.get(driver)?.label ?? driver}
-          </h2>
+      <div className="flex flex-wrap items-center gap-2 border-t border-border/60 px-3.5 py-3">
+        <input type="search" aria-label="Поиск аккаунтов" placeholder="Аккаунт, тариф или провайдер" value={query} onChange={event=>setQuery(event.target.value)} className="h-8 min-w-0 flex-1 basis-52 rounded-md border bg-background px-2 text-sm" />
+        <select aria-label="Группировать лимиты" className="h-8 rounded-md border bg-background px-2 text-sm" value={by} onChange={event=>setBy(event.target.value as AccountGrouping)}>
+          {Object.entries(groupingChoices).map(([id,label])=><option key={id} value={id}>{label}</option>)}
+        </select>
+        <label className="flex items-center gap-1 text-xs"><input type="checkbox" checked={enabledOnly} onChange={event=>setEnabledOnly(event.target.checked)} />Только включённые</label>
+      </div>
+      {!groups.length ? <p className="px-3.5 pb-3 text-sm text-muted-foreground">Нет подходящих аккаунтов</p>:null}
+      {groups.map(([label, accounts]) => (
+        <details open key={by+label} className="border-t border-border/60">
+          <summary className="cursor-pointer bg-muted/30 px-3.5 py-2 text-sm font-medium">
+            {label} <span className="ms-1 text-xs text-muted-foreground">{accounts.length}</span>
+          </summary>
           <AccountLimitList
             accounts={accounts}
             now={now}
             showEnvironment={presentations.size > 1}
           />
-        </section>
+        </details>
       ))}
     </LimitDisclosure>
   );
@@ -859,6 +886,9 @@ export function UsageLimitsPooled({
   );
   return (
     <div className="flex flex-col gap-8">
+      {[...allPresentations.values()].some((entry) => entry.serverConfig?.providers.length) ? (
+        <AllProviderLimits presentations={allPresentations} now={now} />
+      ) : null}
       {pools.length === 0 && notices.length === 0 && externalLinks.length === 0 ? (
         <p className="text-sm text-muted-foreground">
           No provider on the selected environments reports subscription limits.
@@ -886,9 +916,6 @@ export function UsageLimitsPooled({
           />
         </section>
       ))}
-      {[...allPresentations.values()].some((entry) => entry.serverConfig?.providers.length) ? (
-        <AllProviderLimits presentations={allPresentations} now={now} />
-      ) : null}
       <Popover handle={segmentPopover} actionsRef={segmentPopoverActions}>
         {({ payload }) =>
           payload ? (

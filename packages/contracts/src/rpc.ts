@@ -979,7 +979,8 @@ const WsServerUpdateSettingsRpc = Rpc.make(WS_METHODS.serverUpdateSettings, {
   payload: Schema.Struct({
     patch: ClientServerSettingsPatch,
     providerInstanceMutation: Schema.optionalKey(ProviderInstanceMutation),
-    refreshFreeModels: Schema.optionalKey(Schema.Boolean),
+    installFreeModels: Schema.optionalKey(Schema.Boolean),
+  refreshFreeModels: Schema.optionalKey(Schema.Boolean),
     gatewayConnection: Schema.optionalKey(GatewayConnectInput),
   }),
   success: ServerSettings,

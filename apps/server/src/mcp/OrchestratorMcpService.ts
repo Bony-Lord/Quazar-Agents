@@ -2797,6 +2797,7 @@ const make = Effect.gen(function* () {
         ) {
           const instanceIds = yield* loadOrchestrationCapableInstanceIds();
           const routingInput = {
+            helper: {role:input.role,worktree:input.isolation==="worktree"},
             requested: { ...parent.thread.modelSelection, model: "mt-auto/economy" },
             providers: providers
               .filter(
@@ -2823,7 +2824,7 @@ const make = Effect.gen(function* () {
           } as const;
           // Rotate away from the last helper only while an alternative remains eligible.
           const routed =
-            selectSmartModel({ ...routingInput, excludedSelections: recentHelpers }) ??
+            selectSmartModel({ ...routingInput, excludedSelections: recentHelpers.slice(0,1) }) ??
             selectSmartModel(routingInput);
           if (!routed)
             return yield* failure(

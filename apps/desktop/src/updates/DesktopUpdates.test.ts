@@ -812,6 +812,28 @@ describe("DesktopUpdates", () => {
     ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
   });
 
+  it.effect("publishes download progress at the precision the interface shows", () => {
+    const harness = makeHarness();
+
+    return Effect.scoped(
+      Effect.gen(function* () {
+        const updates = yield* DesktopUpdates.DesktopUpdates;
+        yield* updates.configure;
+
+        harness.emit("download-progress", { percent: 40 });
+        yield* flushCallbacks;
+        harness.emit("download-progress", { percent: 40.5 });
+        yield* flushCallbacks;
+        assert.equal((yield* updates.getState).downloadPercent, 40.5);
+
+        // A value the interface would print identically needs no second push.
+        harness.emit("download-progress", { percent: 40.51 });
+        yield* flushCallbacks;
+        assert.equal((yield* updates.getState).downloadPercent, 40.5);
+      }),
+    ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
+  });
+
   it.effect("restores download state and permits retry after interruption", () =>
     Effect.gen(function* () {
       const actionStarted = yield* Deferred.make<void>();

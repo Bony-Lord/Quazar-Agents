@@ -557,6 +557,7 @@ type SidebarThreadRowProps = {
   snoozeSupported: boolean;
   pinningSupported: boolean;
   isPinned: boolean;
+  insertSide?: "before" | "after" | undefined;
   sortable?: SortableThreadRowBag | undefined;
   dropVerb: SidebarDropVerb | null;
   dragOverPinned: boolean;
@@ -1257,6 +1258,8 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
                     : "flex h-9 items-center gap-2.5 overflow-visible px-2.5",
                   // Lines titles up with the folder name, past its chevron and icon.
                   inFolder && "ps-9",
+                  props.insertSide === "before" && "shadow-[inset_0_2px_var(--primary)]",
+                  props.insertSide === "after" && "shadow-[inset_0_-2px_var(--primary)]",
                 )}
                 onClick={handleClick}
                 onDoubleClick={handleDoubleClick}

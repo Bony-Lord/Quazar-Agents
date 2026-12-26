@@ -66,6 +66,7 @@ import {
   getPrimaryPasteEnabled,
   getWindowFullscreenState,
   openExternal,
+  webChat,
   openPrivateExternal,
   listExternalBrowsers,
   readMedia,
@@ -183,6 +184,7 @@ export const installDesktopIpcHandlers = Effect.fn("desktop.ipc.installHandlers"
   yield* ipc.handle(setTheme);
   yield* ipc.handle(showContextMenu);
   yield* ipc.handle(openExternal);
+  yield* ipc.handle(webChat);
   yield* ipc.handle(openPrivateExternal);
   yield* ipc.handle(listExternalBrowsers);
   yield* ipc.handle(computerUsePause);

@@ -5,6 +5,8 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
 import { runConfiguredWebAssistant, sites } from "./web-assistant-runner.mjs";
+import { webModels, webRoot } from "./web-assistant-layout.mjs";
+import { openWebStudio } from "./web-assistant-studio.mjs";
 import { repairWebAssistant } from "./web-assistant-repair.mjs";
 import { delegate } from "./economical-router.mjs";
 import { readWebIssue, recordWebIssue, resolveWebIssue } from "./web-assistant-issues.mjs";
@@ -24,7 +26,18 @@ const definitions = plainGateway
       ).map(([id, model]) => [`omniroute/${id}`, { name: model.name ?? id }]),
     )
   : sites;
-const models = Object.entries(definitions).map(([modelId, site]) => ({ modelId, name: site.name }));
+async function catalog() {
+  return plainGateway
+    ? Object.entries(definitions).map(([modelId, site]) => ({modelId, name:site.name, site:modelId}))
+    : webModels(sites);
+}
+async function sessionModels(session) {
+  const entries = await catalog();
+  return {
+    currentModelId: session.modelId ?? session.site,
+    availableModels: entries.map(({modelId,name})=>({modelId,name})),
+  };
+}
 const sessions = new Map();
 const write = (frame) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...frame }) + "\n");
 
@@ -66,14 +79,7 @@ async function withPromptAttachments(blocks, signal, run) {
   }
 }
 
-const sessionsRoot = NodePath.join(
-  NodeOS.homedir(),
-  ".mt",
-  "tools",
-  "workspace",
-  "web-ai",
-  "sessions",
-);
+const sessionsRoot = NodePath.join(webRoot, "sessions");
 const issuesRoot = NodePath.dirname(sessionsRoot);
 const notify = (sessionId, text) =>
   write({
@@ -89,6 +95,8 @@ async function saveSession(sessionId, session) {
     NodePath.join(sessionsRoot, sessionId + ".json"),
     JSON.stringify({
       site: session.site,
+      modelId: session.modelId,
+      model: session.model,
       previous: session.previous,
       cwd: session.cwd,
       conversationUrl: session.conversationUrl,
@@ -110,12 +118,13 @@ async function dispatch({ method, params = {} }) {
   }
   if (method === "session/new") {
     const sessionId = NodeCrypto.randomUUID();
-    const currentModelId = plainGateway
-      ? models[0].modelId
-      : (process.env.MT_WEB_AI_DEFAULT ?? "gemini");
-    sessions.set(sessionId, { site: currentModelId, previous: "", cwd: params.cwd, active: null });
-    await saveSession(sessionId, sessions.get(sessionId));
-    return { sessionId, models: { currentModelId, availableModels: models } };
+    const models=await catalog();
+    const selected = models.find(entry=>entry.modelId === (process.env.MT_WEB_AI_DEFAULT ?? "chatgpt")) ?? models[0];
+    if (!selected) throw Error("Нет доступных моделей.");
+    const session={site:selected.site, modelId:selected.modelId,model:selected.model,previous:"",cwd:params.cwd,active:null};
+    sessions.set(sessionId, session);
+    await saveSession(sessionId, session);
+    return {sessionId, models:await sessionModels(session)};
   }
   const { sessionId } = params;
   if (method === "session/load") {
@@ -125,18 +134,21 @@ async function dispatch({ method, params = {} }) {
     );
     if (!Object.hasOwn(definitions, saved.site)) throw Error("Модель чата недоступна.");
     sessions.set(sessionId, { ...saved, cwd: params.cwd ?? saved.cwd, active: null });
-    return { models: { currentModelId: saved.site, availableModels: models } };
+    return { models: await sessionModels(saved) };
   }
   const session = sessions.get(sessionId);
   if (!session) throw Error("Веб-сессия недоступна. Открой новый веб-чат.");
   if (method === "session/set_model") {
-    if (session.active || !Object.hasOwn(definitions, params.modelId))
+    const selected=(await catalog()).find(entry=>entry.modelId===params.modelId);
+    if (session.active || !selected)
       throw Error("Веб-модель недоступна.");
-    if (session.site !== params.modelId) {
+    if (session.site !== selected.site) {
       session.previous = "";
       session.conversationUrl = undefined;
     }
-    session.site = params.modelId;
+    session.site = selected.site;
+    session.modelId=selected.modelId;
+    session.model=selected.model;
     await saveSession(sessionId, session);
     return {};
   }
@@ -146,7 +158,7 @@ async function dispatch({ method, params = {} }) {
   }
   if (method !== "session/prompt") throw Error(`Метод ACP недоступен: ${method}`);
   if (session.active) throw Error("Предыдущий веб-запрос ещё выполняется.");
-  const text = userMessage(params.prompt?.[0]);
+  const text=(params.prompt??[]).filter(block=>block.type==="text").map(userMessage).join("\n");
   const files = (params.prompt ?? []).filter((block) => block.type === "resource_link");
   if (
     (params.prompt ?? []).some((block) => block.type !== "text" && block.type !== "resource_link")
@@ -159,6 +171,16 @@ async function dispatch({ method, params = {} }) {
   const controller = new AbortController();
   session.active = controller;
   try {
+    if (!plainGateway && files.length === 0 && /^@(web|layout|models)$/iu.test(text.trim())) {
+      const command=text.trim().toLowerCase();
+      if(command!=="@models") {
+        notify(sessionId,"Открываю окно сайта. После входа или разметки закройте его, чтобы продолжить в MT.\n\n");
+        await openWebStudio(session.site,{expanded:command==="@layout",conversationUrl:session.conversationUrl,signal:controller.signal});
+      }
+      const models=(await catalog()).filter(entry=>entry.site===session.site && entry.model);
+      notify(sessionId,models.length ? "Модели сайта\n"+models.map(entry=>"• "+entry.model).join("\n") : "Список моделей пока не размечен. Используйте @layout для настройки.");
+      return {stopReason:"end_turn"};
+    }
     const pendingIssue = plainGateway ? null : await readWebIssue(issuesRoot, session.site);
     if (pendingIssue?.status === "open") {
       notify(
@@ -198,16 +220,13 @@ async function dispatch({ method, params = {} }) {
       : await withPromptAttachments(files, controller.signal, (attachments) =>
           runConfiguredWebAssistant(session.site, input, {
             signal: controller.signal,
+            model: session.model,
             conversationUrl: session.conversationUrl,
             attachments,
           }),
         ).catch((error) => ({ status: "needs_help", stage: "setup", reason: error.message }));
     const diagnosticRoot = NodePath.join(
-      NodeOS.homedir(),
-      ".mt",
-      "tools",
-      "workspace",
-      "web-ai",
+      webRoot,
       plainGateway
         ? `gateway-${NodeCrypto.createHash("sha256").update(session.site).digest("hex").slice(0, 20)}`
         : session.site,
@@ -236,7 +255,7 @@ async function dispatch({ method, params = {} }) {
       result.status === "completed"
         ? result.answer
         : `Чат ${definitions[session.site].name} остановился на этапе ${result.stage}. ${result.reason}${result.submitMayHaveHappened ? " Запрос мог быть отправлен. Проверь чат на сайте перед повтором." : result.attachmentTransferMayHaveStarted ? " Сайт мог начать загрузку вложений." : ""}`;
-    notify(sessionId, answer);
+    notify(sessionId, result.siteError ? answer + "\n\n" + result.siteError : answer);
     if (result.status === "completed") {
       if (!plainGateway) await resolveWebIssue(issuesRoot, session.site);
       session.conversationUrl = result.conversationUrl;
@@ -244,6 +263,10 @@ async function dispatch({ method, params = {} }) {
       await saveSession(sessionId, session);
     } else if (!plainGateway && !controller.signal.aborted) {
       await recordWebIssue(issuesRoot, session.site, result);
+      if (result.mapped) {
+        notify(sessionId, "\n\nОткройте @web для проверки входа или @layout для исправления разметки.");
+        return {stopReason:"end_turn"};
+      }
       if (
         result.submitMayHaveHappened ||
         result.attachmentTransferMayHaveStarted ||

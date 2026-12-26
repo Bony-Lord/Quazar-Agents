@@ -187,6 +187,7 @@ export type ProjectionRecoveryKind =
 export type ProjectionLimitRecoveryCandidate = Pick<
   OrchestrationV2ThreadShell,
   | "id"
+  | "projectId"
   | "status"
   | "lastErrorClass"
   | "latestRunId"
@@ -4702,6 +4703,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
             )
             AND json_extract(t.payload_json, '$.archivedAt') IS NULL
             AND json_extract(t.payload_json, '$.settledOverride') IS NOT 'settled'
+            AND json_extract(item.payload_json, '$.failure.code') IS NOT 'content_filter'
             AND (json_extract(item.payload_json, '$.failure.class') = 'usage_limit'
               OR (${booleanInt(options.autoSwitchAccounts === true)}
                 AND json_extract(t.payload_json, '$.modelSelection.model') LIKE 'mt-auto%'
@@ -4765,6 +4767,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
             continue;
           candidates.push({
             id: thread.id,
+            projectId: thread.projectId,
             status: "failed",
             lastErrorClass: summary.lastErrorClass,
             usageLimitResetAt: summary.usageLimitResetAt,

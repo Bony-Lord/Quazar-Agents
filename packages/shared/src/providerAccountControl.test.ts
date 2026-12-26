@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
+import * as DateTime from "effect/DateTime";
 import {
   ProviderDriverKind,
   ProviderInstanceId,
@@ -16,20 +17,20 @@ it("switches only to a different verified saved account with fresh allowance and
     installed: true,
     status: "ready",
     version: null,
-    checkedAt: new Date(now).toISOString(),
+    checkedAt: DateTime.formatIso(DateTime.makeUnsafe(now)),
     auth: { status: "authenticated", email: `${id}@example.com` },
     models: [{ slug: "gpt-test", name: "Test", isCustom: false, capabilities: null }],
     skills: [],
     slashCommands: [],
     usageLimits: {
-      checkedAt: new Date(now).toISOString(),
+      checkedAt: DateTime.formatIso(DateTime.makeUnsafe(now)),
       windows: [
         {
           id: "session",
           label: "5 hours",
           kind: "session",
           usedPercent: used,
-          resetsAt: new Date(now + 3600000).toISOString(),
+          resetsAt: DateTime.formatIso(DateTime.makeUnsafe(now + 3600000)),
         },
       ],
     },
@@ -43,6 +44,14 @@ it("switches only to a different verified saved account with fresh allowance and
       { driver: current.driver, accountTier: "subscription" as const },
     ]),
   );
+  const alternate = provider("c", 30);
+  for (const candidate of [
+    {...available,usageLimits:{...available.usageLimits!,zeroSpendCap:true}},
+    {...available,usageLimits:{...available.usageLimits!,windows:[{...available.usageLimits!.windows[0]!,resetsAt:DateTime.formatIso(DateTime.makeUnsafe(now-1))}]}},
+  ]) {
+    expect(availableAccountForModel(current,[candidate,alternate],instances,"gpt-test",now)?.instanceId).toBe("c");
+  }
+  expect(availableAccountForModel(current,[available,alternate],{...instances,b:{...instances.b!,routingRole:"excluded"}},"gpt-test",now)?.instanceId).toBe("c");
   const managed = {
     ...available,
     auth: { ...available.auth, subscriptionSharing: true },
@@ -122,7 +131,7 @@ describe("free account pause", () => {
     expect(paused[0]?.next.config).toBe(instances.free?.config);
     expect(paused[0]?.next.enabled).toBe(false);
     expect(instances.free?.enabled).toBeUndefined();
-    const next = { ...instances, free: paused[0]!.next };
+    const next: Record<string,ProviderInstanceConfig> = { ...instances, free: paused[0]!.next };
     const resumed = freeAccountUpdates(next, driver, false);
     expect(resumed.map((update) => update.instanceId)).toEqual(["free"]);
     expect(resumed[0]?.next).toEqual(instances.free && { ...instances.free, enabled: true });

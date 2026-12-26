@@ -265,6 +265,12 @@ describe("settings mutation authorization", () => {
           refreshFreeModels: true,
         }).pipe(Effect.flip),
       ).toMatchObject({ requiredPermission: AuthFilesystemWriteScope });
+      expect(
+        yield* client[WS_METHODS.serverUpdateSettings]({
+          patch: {},
+          installFreeModels: true,
+        }).pipe(Effect.flip),
+      ).toMatchObject({ requiredPermission: AuthFilesystemWriteScope });
       // Removing a secret provider clears settings fields that read from it.
       expect(
         yield* client[WS_METHODS.serverUpdateSettings]({

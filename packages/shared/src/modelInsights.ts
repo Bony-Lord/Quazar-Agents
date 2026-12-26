@@ -1,3 +1,5 @@
+
+import { isWebChatInstance } from "@t3tools/contracts";
 import type { ModelBenchmarkSnapshot } from "./modelBenchmarks.ts";
 import { BENCHMARK_SOURCES, DEFAULT_MODEL_BENCHMARKS, modelBenchmark } from "./modelBenchmarks.ts";
 
@@ -17,7 +19,7 @@ export function modelInsights(input: {
         "Авто выбирает конкретную модель перед запуском. При усложнении агент может передать задачу следующей модели.",
     };
   const local = accountTier === "local" || slug.startsWith("ollama-local/");
-  const web = instanceId === "web-ai";
+  const web = isWebChatInstance(instanceId);
   const snapshot = input.snapshot ?? DEFAULT_MODEL_BENCHMARKS;
   const measured = modelBenchmark(slug, driver, snapshot);
   const tags = [
@@ -41,12 +43,12 @@ export function modelInsights(input: {
   if (!measured.coding && /coder|code|qwen|deepseek/i.test(slug)) tags.push("Профиль: код");
   const evidence = [
     measured.coding
-      ? `Terminal-Bench ${snapshot.terminalVersion}: ${measured.coding.score}%, ${measured.coding.harness}, effort=${measured.coding.effort}. ${BENCHMARK_SOURCES.coding}`
+      ? `Terminal-Bench ${snapshot.terminalVersion}: ${measured.coding.score}%, ${measured.coding.harness}, effort=${measured.coding.effort}, проверено ${(snapshot.codingCheckedAt??snapshot.checkedAt).slice(0,10)}. ${BENCHMARK_SOURCES.coding}`
       : "Сопоставимого результата Terminal-Bench для этой версии нет.",
     measured.intelligence
-      ? `AA Intelligence Index: ${measured.intelligence.score}, лучший опубликованный режим. ${BENCHMARK_SOURCES.intelligence}`
+      ? `AA Intelligence Index: ${measured.intelligence.score}, лучший опубликованный режим, проверено ${(snapshot.intelligenceCheckedAt??snapshot.checkedAt).slice(0,10)}. ${BENCHMARK_SOURCES.intelligence}`
       : "Сопоставимого AA Intelligence Index нет.",
-    `Проверено ${snapshot.checkedAt.slice(0, 10)}. Результаты зависят от режима, инструментов и поставщика. «Профиль» означает предположение по семейству, а не измеренный балл.`,
+    `Результаты зависят от режима, инструментов и поставщика. «Профиль» означает предположение по семейству, а не измеренный балл.`,
     web ? "Веб-адаптер передаёт текст и код; интерфейс сайта открывается отдельно." : "",
   ]
     .filter(Boolean)

@@ -1,3 +1,5 @@
+
+import { isWebChatInstance } from "@t3tools/contracts";
 import { GlobeIcon, NetworkIcon } from "lucide-react";
 import qwenLogo from "../../assets/model-logos/qwen-color.svg";
 import { type CSSProperties, memo } from "react";
@@ -141,7 +143,7 @@ export const ProviderInstanceIcon = memo(function ProviderInstanceIcon(props: {
         <NetworkIcon className={cn("size-5 shrink-0", iconClassName)} aria-hidden />
       ) : isQwen ? (
         <img src={qwenLogo} alt="" className={cn("size-5 shrink-0", iconClassName)} />
-      ) : props.instanceId === "web-ai" ? (
+      ) : isWebChatInstance(props.instanceId) ? (
         <GlobeIcon className={cn("size-5 shrink-0", iconClassName)} aria-hidden />
       ) : isAcpRegistry ? (
         <AcpRegistryAgentIcon

@@ -57,6 +57,18 @@ function completedRun(
 }
 
 describe("detectNewTurnCompletions", () => {
+  it("keeps background helpers quiet without losing main completions or replaying muted turns",()=>{
+    const parent=ThreadId.make("main");
+    const run=completedRun("done","2026-08-15T07:01:00Z","2026-08-15T07:03:00Z");
+    const main=createMockThread(parent,{latestRun:run});
+    const child=createMockThread("helper",{latestRun:run,lineage:{parentThreadId:parent,rootThreadId:parent,relationshipToParent:"subagent"}});
+    const key=(thread:EnvironmentThreadShell)=>scopedThreadKey(scopeThreadRef(thread.environmentId,thread.id));
+    const previous={[key(main)]:"running",[key(child)]:"running"};
+    const muted=detectNewTurnCompletions([main,child],previous,false);
+    expect(muted.completedThreadKeys).toEqual([key(main)]);
+    expect(detectNewTurnCompletions([child],muted.nextCompletions,true).hasNewCompletion).toBe(false);
+    expect(detectNewTurnCompletions([child],previous,true).hasNewCompletion).toBe(true);
+  });
   it("does not trigger chime on initial snapshot or environment hydration of settled threads", () => {
     const thread = createMockThread("thread-1", {
       runtime: runtime("idle", null, "2026-08-15T07:02:00.000Z"),

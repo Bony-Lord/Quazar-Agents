@@ -267,6 +267,7 @@ export const make = Effect.gen(function* () {
       worktreesDirectory: true,
       threadRestartContinuation: true,
       projectSettingsOverrides: true,
+      directChatApi: true,
       projectProviderInstanceOverrides: true,
       threadSnooze: true,
       threadForceStop: true,

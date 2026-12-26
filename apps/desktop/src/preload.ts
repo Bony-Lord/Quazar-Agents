@@ -287,6 +287,7 @@ contextBridge.exposeInMainWorld("desktopBridge", {
   cancelProviderAuthCallback: (url: string) =>
     ipcRenderer.invoke(IpcChannels.CANCEL_PROVIDER_AUTH_CALLBACK_CHANNEL, url),
   openExternal: (url: string) => ipcRenderer.invoke(IpcChannels.OPEN_EXTERNAL_CHANNEL, url),
+  webChat: (input) => ipcRenderer.invoke(IpcChannels.WEB_CHAT_CHANNEL, input),
   openPrivateExternal: (url: string) =>
     ipcRenderer.invoke(IpcChannels.OPEN_PRIVATE_EXTERNAL_CHANNEL, url),
   listExternalBrowsers: () =>

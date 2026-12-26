@@ -6,6 +6,7 @@ export const PICK_THEME_FILES_CHANNEL = "desktop:pick-theme-files";
 export const SET_THEME_CHANNEL = "desktop:set-theme";
 export const CONTEXT_MENU_CHANNEL = "desktop:context-menu";
 export const OPEN_EXTERNAL_CHANNEL = "desktop:open-external";
+export const WEB_CHAT_CHANNEL = "desktop:web-chat";
 export const OPEN_PRIVATE_EXTERNAL_CHANNEL = "desktop:open-private-external";
 export const LIST_EXTERNAL_BROWSERS_CHANNEL = "desktop:list-external-browsers";
 export const COMPUTER_USE_PAUSE_CHANNEL = "desktop:computer-use-pause";

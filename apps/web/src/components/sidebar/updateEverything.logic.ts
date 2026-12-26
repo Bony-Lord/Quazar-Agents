@@ -494,7 +494,7 @@ export function describeUpdateCapsule(
   if (local?.status === "downloading") {
     return {
       tone: "default",
-      label: `Downloading${local.percent === null ? "" : ` ${Math.floor(local.percent)}%`}`,
+      label: `Downloading${local.percent === null ? "" : ` ${local.percent.toFixed(1)}%`}`,
       action: null,
     };
   }

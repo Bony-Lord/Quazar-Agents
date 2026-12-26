@@ -17,6 +17,8 @@ import { resolveCodexHomeLayout } from "../provider/Drivers/CodexHomeLayout.ts";
 import { deriveProviderInstanceConfigMap } from "../provider/ProviderInstanceRegistryHydration.ts";
 import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
 import { ServerSettingsService } from "../serverSettings.ts";
+import { inspectSkillDirectory } from "./SkillSafety.ts";
+import { SKILL_MAX_BYTES } from "@t3tools/shared/skillSafety";
 
 const decodeCodexSettings = Schema.decodeUnknownOption(CodexSettings);
 const decodeClaudeSettings = Schema.decodeUnknownOption(ClaudeSettings);
@@ -39,8 +41,12 @@ export const readSkillInstallations = Effect.fn("SkillInventory.readSkillInstall
     const fileSystem = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const installations = yield* Effect.forEach(input.skills, (skill) =>
-      fileSystem.readFileString(skill.path).pipe(
-        Effect.map((content) => ({
+      fileSystem.lstat(skill.path).pipe(
+        Effect.flatMap((info) => info.type === "File" && Number(info.size) <= SKILL_MAX_BYTES
+          ? fileSystem.readFileString(skill.path)
+          : Effect.succeed("")),
+        Effect.flatMap((content) => inspectSkillDirectory(skill.path,content).pipe(Effect.map((findings) => ({
+          safetyFindings: content ? findings : [{severity:"review" as const, file:"SKILL.md",line:1,reason:"Файл пуст, слишком велик или является ссылкой"}],
           providerInstanceId: ProviderInstanceId.make(input.instanceId),
           harness: input.instance.driver,
           harnessDisplayName: harnessDisplayName(input.instance, input.fallbackDisplayName),
@@ -49,7 +55,7 @@ export const readSkillInstallations = Effect.fn("SkillInventory.readSkillInstall
           directoryPath: path.dirname(skill.path),
           skillFilePath: skill.path,
           content,
-        })),
+        })))),
         Effect.option,
       ),
     );

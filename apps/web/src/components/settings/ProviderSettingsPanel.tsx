@@ -1,17 +1,18 @@
 import { SettingsGroup } from "./SettingsGroup";
+import {accountLabels,groupAccounts,groupingChoices,type AccountGrouping} from "../usage/accountGrouping";
+import {providerUsageDisplaySource} from "@t3tools/shared/usageLimits";
+import { WebChatControls } from "../chat/WebChatControls";
+import { webSites } from "../chat/modelCatalogBrand";
 import { RefreshIcon } from "~/components/ui/refresh-icon";
 import { CodexUsageSignInDialog } from "./CodexUsageSignInDialog";
 import { freeAccountUpdates } from "@t3tools/shared/providerAccountControl";
-import { scopeProjectRef } from "@t3tools/client-runtime/environment";
-import { useNewThreadHandler } from "../../hooks/useHandleNewThread";
-import { readProjects } from "../../state/entities";
+import { GatewaySettings } from "./GatewaySettings";
 import {
+  isWebChatInstance,
   AuthSettingsWriteScope,
   AuthProvidersManageScope,
   AuthOrchestrationReadScope,
   AuthFilesystemWriteScope,
-  LOCAL_OPENAI_COMPATIBLE_BASE_URL,
-  type GatewayConnectInput,
 } from "@t3tools/contracts";
 import { useEnvironmentScope, readEnvironmentScope } from "../../state/session";
 import { useAtomValue } from "@effect/atom-react";
@@ -62,7 +63,7 @@ import {
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { ensureLocalApi } from "../../localApi";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
-import { cn } from "../../lib/utils";
+import { cn,randomUUID } from "../../lib/utils";
 import { resolveAppModelSelectionState } from "../../modelSelection";
 import {
   useEnvironments,
@@ -219,69 +220,6 @@ function ProviderSharedBinaryPath({
         </form>
       }
     />
-  );
-}
-
-function LocalGatewaySettings({
-  canConnect,
-  connecting,
-  onConnect,
-}: {
-  readonly canConnect: boolean;
-  readonly connecting: boolean;
-  readonly onConnect: (input: GatewayConnectInput) => void;
-}) {
-  const [url, setUrl] = useState(LOCAL_OPENAI_COMPATIBLE_BASE_URL);
-  const [models, setModels] = useState("");
-  const disabled = !canConnect || connecting;
-  return (
-    <SettingsSection title="Локальные шлюзы">
-      <SettingsRow
-        title="OmniRoute"
-        description="Подключает уже установленный шлюз и его каталог моделей."
-        control={
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={disabled}
-            onClick={() => onConnect({ presetId: "omniroute" })}
-          >
-            Подключить OmniRoute
-          </Button>
-        }
-      />
-      <SettingsRow
-        title="OpenAI-совместимый API"
-        description="Подключает локальный сервер моделей через OpenCode."
-        control={
-          <div className="flex w-full flex-col gap-2 sm:w-64">
-            <Input
-              aria-label="Адрес локального API"
-              value={url}
-              disabled={disabled}
-              onChange={(event) => setUrl(event.target.value)}
-            />
-            <Input
-              aria-label="Идентификаторы моделей"
-              value={models}
-              disabled={disabled}
-              placeholder="model-a, model-b"
-              onChange={(event) => setModels(event.target.value)}
-            />
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={disabled || !url.trim() || !models.trim()}
-              onClick={() =>
-                onConnect({ presetId: "local-openai-compatible", baseUrl: url, models })
-              }
-            >
-              Подключить локальный API
-            </Button>
-          </div>
-        }
-      />
-    </SettingsSection>
   );
 }
 
@@ -675,12 +613,6 @@ function AccessGatedProviderSettings({
 }
 
 const NO_PROJECT_IDS: readonly ProjectId[] = [];
-const FREE_HELPER_SETUP_PROMPT =
-  "Помоги настроить в MT Code несколько бесплатных моделей для вспомогательных задач. " +
-  "Сначала проверь текущие провайдеры и доступные модели через API MT Code. " +
-  "Предложи бесплатные и локальные варианты без платных API, покупки кредитов и ключей в чате. " +
-  "Покажи план установки и настройки, сохрани выбранную основную модель и настройки проектов. " +
-  "После подключения проверь, какие модели действительно отвечают, и назначь рабочим моделям роль помощников.";
 const NO_FAVORITES: UnifiedSettings["favorites"] = [];
 
 export function EnvironmentProviderSettings({
@@ -711,19 +643,18 @@ export function EnvironmentProviderSettings({
   const canWriteSettings = useEnvironmentScope(environmentId, AuthSettingsWriteScope);
   const canRefreshProviders = useEnvironmentScope(environmentId, AuthOrchestrationReadScope);
   const updateSettings = useUpdateEnvironmentSettings(environmentId);
-  const syncFreeCatalog = useAtomCommand(serverEnvironment.updateSettings, { reportFailure: true });
+  const supportsDirectApi=useAtomValue(serverEnvironment.configValueAtom(environmentId),
+    config=>config?.environment.capabilities.directChatApi===true);
   const canWriteGatewayFiles = useEnvironmentScope(environmentId, AuthFilesystemWriteScope);
-  const [connectingGateway, setConnectingGateway] = useState(false);
-  const [isSyncingFreeCatalog, setIsSyncingFreeCatalog] = useState(false);
+  const canManageProviders = useEnvironmentScope(environmentId, AuthProvidersManageScope);
+  const [connectingWeb, setConnectingWeb] = useState(false);
+
+  const [accountGrouping,setAccountGrouping]=useState<AccountGrouping>("provider");
+  const [accountSearch,setAccountSearch]=useState("");
   const updateModelPreferences = useUpdateEnvironmentModelPreferences(environmentId);
   const toggleModelFavorite = useToggleEnvironmentModelFavorite(environmentId);
   const persistProviderInstance = usePersistEnvironmentProviderInstanceMutation(environmentId);
   const serverProviders = useAtomValue(providersIgnoringCheckedAtAtom(environmentId));
-  const openSetupDraft = useNewThreadHandler();
-  const hasReadyModel = serverProviders.some(
-    (provider) => provider.enabled && provider.status === "ready" &&
-      provider.auth.status === "authenticated" && provider.models.some((model) => !model.isLegacy),
-  );
   // Hide overrides on older servers that silently ignore providerInstances patches.
   const supportsProjectProviderOverrides = useAtomValue(
     serverEnvironment.configValueAtom(environmentId),
@@ -991,6 +922,17 @@ export function EnvironmentProviderSettings({
     }
     return PROVIDER_DISPLAY_NAMES[row.driver] ?? providerInstanceName({ driver: row.driver });
   };
+  const groupedDisplay=accountGrouping!=="provider" || Boolean(accountSearch.trim());
+  const lookup = new Map(serverProviders.map(provider=>[provider.instanceId,provider]));
+  const displayedAccounts=groupedDisplay ? groupAccounts(rows,accountGrouping,(row)=>{
+    const profile=lookup.get(row.instanceId);
+    const source=providerUsageDisplaySource(profile,serverProviders);
+    return {
+      ...accountLabels(profile,row.explicitInstance,source),
+      provider:groupLabel(rowGroup(row),row),
+      search:[profile?.auth.email,profile?.displayName,row.explicitInstance?.displayName,row.driver,row.instanceId].join(" "),
+    };
+  },accountSearch) : [];
   const hasPausedFreeAccounts =
     selectedRow !== null &&
     Object.values(settings.providerInstances).some(
@@ -1152,13 +1094,65 @@ export function EnvironmentProviderSettings({
     setAccountDriver(undefined);
     setIsAddInstanceDialogOpen(true);
   });
+  const webAccounts=rows.filter(row=>isWebChatInstance(row.instanceId) && row.driver==="acpRegistry");
+  const activeWebId=selectedRow && isWebChatInstance(selectedRow.instanceId)
+    ?selectedRow.instanceId:webAccounts[0]?.instanceId??ProviderInstanceId.make("web-ai");
+  const activeWebInstance=settings.providerInstances[activeWebId];
   const openAddAccount = (driver: ProviderDriverKind) => {
+    if(isWebChatInstance(selectedRow?.instanceId)){
+      void connectWeb(true);
+      return;
+    }
     if (driver === "codex") {
       setIsAddCodexAccountOpen(true);
       return;
     }
     setAccountDriver(driver);
     setIsAddInstanceDialogOpen(true);
+  };
+  const connectWeb = async (another=false) => {
+    const webId=another?ProviderInstanceId.make("web-ai-"+randomUUID()):activeWebId;
+    const webInstance=settings.providerInstances[webId];
+    if (connectingWeb || !canManageProviders || readOnly || !window.desktopBridge?.webChat) return;
+    setConnectingWeb(true);
+    try {
+      const { script, runtime, error } = await window.desktopBridge.webChat({ site: "chatgpt", mode: "setup" });
+      if (!script || !runtime) throw Error(error ?? "Компонент веб-чатов недоступен.");
+      const prior = webInstance?.config;
+      if (webInstance && (webInstance.driver !== "acpRegistry" || !prior || typeof prior !== "object" ||
+          !("commandArgs" in prior) || !Array.isArray(prior.commandArgs) ||
+          !String(prior.commandArgs[0]).endsWith("web-assistant-acp.mjs"))) {
+        throw Error("Имя web-ai уже занято другим подключением.");
+      }
+      const next = {
+        driver: ProviderDriverKind.make("acpRegistry"),
+        displayName: another?"Веб-чаты · "+(webAccounts.length+1):"Веб-чаты",
+        providerGroup:"Веб-чаты",
+        routingRole: "assistant" as const,
+        accountTier: "unknown" as const,
+        ...webInstance,
+        enabled: true,
+        hidden: false,
+        environment: [
+          ...(webInstance?.environment ?? []).filter(entry => !["ELECTRON_RUN_AS_NODE","MT_WEB_AI_PROFILE","MT_CHAT_PROVIDER"].includes(entry.name)),
+          {name:"ELECTRON_RUN_AS_NODE", value:"1", sensitive:false},
+          {name:"MT_WEB_AI_PROFILE",value:webId,sensitive:false},
+        ],
+        config: {
+          customModels: Object.keys(webSites),
+          ...(prior && typeof prior === "object" ? prior : {}),
+          source: "local", commandPath: runtime, commandArgs: [script],
+        },
+      };
+      const saved = await persistProviderInstance({operation: webInstance ? "upsert" : "create", instanceId:webId, instance:next});
+      if (saved._tag==="Failure") throw squashAtomCommandFailure(saved);
+      setSelectedInstanceId(webId);
+      const refreshed = await refreshServerProviders({environmentId,input:{instanceId:webId,refreshModels:true}});
+      if (refreshed._tag==="Failure") throw squashAtomCommandFailure(refreshed);
+      toastManager.add({type:"success",title:"Веб-чаты подключены",description:"Выберите сайт и откройте разметку."});
+    } catch (cause) {
+      toastManager.add({type:"error",title:"Не удалось подключить веб-чаты",description:cause instanceof Error?cause.message:"Проверьте доступ к провайдерам."});
+    } finally {setConnectingWeb(false);}
   };
   const [removingProvider, setRemovingProvider] = useState(false);
   const removeProvider = async () => {
@@ -1497,7 +1491,19 @@ export function EnvironmentProviderSettings({
               className="@min-[48rem]/providers:min-h-0 @min-[48rem]/providers:flex-1"
             >
               <div className="divide-y divide-border/50">
-                {[...providerGroups].map(([groupId, members]) => (
+                <div className="space-y-2 px-2.5 py-2">
+                  <Input type="search" aria-label="Найти аккаунт" placeholder="Поиск аккаунтов" value={accountSearch} onChange={event=>setAccountSearch(event.target.value)} />
+                  <select className="h-8 w-full rounded-md border bg-background px-2 text-xs" aria-label="Группировка аккаунтов" value={accountGrouping} onChange={event=>setAccountGrouping(event.target.value as AccountGrouping)}>
+                    {Object.entries(groupingChoices).map(([id,label])=><option key={id} value={id}>{label}</option>)}
+                  </select>
+                </div>
+                {groupedDisplay && !displayedAccounts.length ? <div className="px-3 py-2 text-xs text-muted-foreground">Нет подходящих аккаунтов</div>:null}
+                {groupedDisplay ? displayedAccounts.map(([label,accounts])=>(
+                  <details open key={accountGrouping+label}>
+                    <summary className="cursor-pointer bg-muted/20 px-3 py-2 text-xs font-medium">{label} · {accounts.length}</summary>
+                    <div className="ml-3 border-l border-border/60">{accounts.map(row=>renderProviderInstance(row,"list"))}</div>
+                  </details>
+                )) : [...providerGroups].map(([groupId, members]) => (
                   <div key={groupId}>
                     <button
                       type="button"
@@ -1723,69 +1729,31 @@ export function EnvironmentProviderSettings({
         </SettingsGroup>
       </SettingsSection>
 
-      {isLocalGatewayEnvironment && hasReadyModel && !readOnly ? (
-        <SettingsSection title="Бесплатные помощники">
-          <SettingsRow
-            title="Подключить дополнительные модели"
-            description="Откройте черновик с запросом на настройку бесплатных и локальных моделей для вспомогательных задач."
-            control={
-              <Button size="sm" variant="outline" onClick={() => {
-                const projects = readProjects();
-                const project = projects.find((candidate) => candidate.environmentId === environmentId &&
-                  candidate.archivedAt == null && projectIds.includes(candidate.id)) ??
-                  projects.find((candidate) => candidate.environmentId === environmentId && candidate.archivedAt == null);
-                if (!project) {
-                  toastManager.add({ type: "info", title: "Добавьте проект, чтобы открыть черновик." });
-                  return;
-                }
-                void openSetupDraft(scopeProjectRef(environmentId, project.id), { prompt: FREE_HELPER_SETUP_PROMPT, envMode: "local" }).catch(() => {
-                  toastManager.add({ type: "error", title: "Не удалось открыть черновик настройки." });
-                });
-              }}>
-                Открыть черновик
-              </Button>
-            }
-          />
-        </SettingsSection>
-      ) : null}
-
-      {isLocalGatewayEnvironment ? (
-        <LocalGatewaySettings
-          canConnect={!readOnly && canWriteSettings && canWriteGatewayFiles}
-          connecting={connectingGateway}
-          onConnect={(gatewayConnection) => {
-            setConnectingGateway(true);
-            void syncFreeCatalog({
-              environmentId,
-              input: { patch: {}, gatewayConnection },
-            }).finally(() => setConnectingGateway(false));
-          }}
+      <SettingsSection title="Автовыбор модели">
+        <SettingsRow
+          title="Анализ задачи"
+          description="Офлайн MT учитывает задачу, историю запусков и квоты. В онлайн-режиме MT передаёт фрагмент задачи и краткий список моделей выбранному сервису. Kilo получает до 300 символов, OmniRoute — до 3500. Для конфиденциальных задач используйте офлайн."
+          control={
+            <select
+              aria-label="Анализ задачи"
+              className="h-8 rounded border border-border bg-background px-2 text-sm"
+              disabled={readOnly || !canWriteSettings}
+              value={settings.autoRoutingAdvisor??"offline"}
+              onChange={(event)=>updateSettings({autoRoutingAdvisor:event.target.value==="online"?"online":event.target.value==="online-free"?"online-free":"offline"})}
+            >
+              <option value="offline">Офлайн</option>
+              <option value="online-free" disabled={!settings.providerInstances[ProviderInstanceId.make("mt-free-kilo")]?.enabled}>Онлайн · Kilo Free</option>
+              <option value="online">Онлайн · OmniRoute</option>
+            </select>
+          }
         />
-      ) : null}
-
+      </SettingsSection>
+      {supportsDirectApi && <GatewaySettings key={environmentId} environmentId={environmentId}
+        accounts={settings.providerInstances} local={isLocalGatewayEnvironment}
+        canConnect={canAddProvider && canWriteSettings && canWriteGatewayFiles && canManageProviders}/>}
       {isLocalGatewayEnvironment &&
       settings.providerInstances[ProviderInstanceId.make("omniroute-free")] ? (
         <SettingsSection title="OmniRoute">
-          <SettingsRow
-            title="Бесплатные модели"
-            description="Обновляет подключённые текстовые модели OmniRoute, Kilo и OpenCode."
-            control={
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={readOnly || !canWriteSettings || isSyncingFreeCatalog}
-                onClick={() => {
-                  setIsSyncingFreeCatalog(true);
-                  void syncFreeCatalog({
-                    environmentId,
-                    input: { patch: {}, refreshFreeModels: true },
-                  }).finally(() => setIsSyncingFreeCatalog(false));
-                }}
-              >
-                {isSyncingFreeCatalog ? "Обновляем…" : "Обновить модели"}
-              </Button>
-            }
-          />
           <SettingsRow
             title="Модели и аккаунты"
             description="Каталог бесплатных маршрутов и подключение аккаунтов. Шлюз запускается при обращении."
@@ -1823,9 +1791,24 @@ export function EnvironmentProviderSettings({
         </SettingsSection>
       ) : null}
 
-      {isLocalGatewayEnvironment &&
-      settings.providerInstances[ProviderInstanceId.make("web-ai")] ? (
+      {isLocalGatewayEnvironment && window.desktopBridge?.webChat ? (
         <SettingsSection title="Веб-провайдеры">
+          <SettingsRow
+            title="Веб-чаты в MT"
+            description="Подключите встроенный адаптер. Он использует отдельный профиль браузера для каждого сайта. Войдите в него один раз, разметьте элементы и закройте окно для фоновых ответов."
+            control={<Button size="sm" variant="outline" disabled={connectingWeb || !canManageProviders || readOnly || !canAddProvider}
+              onClick={()=>void connectWeb()}>{connectingWeb?"Подключение…":activeWebInstance?"Обновить подключение":"Подключить"}</Button>}
+          />
+            {webAccounts.length>0?<SettingsRow title="Аккаунт веб-чата" description="У каждого профиля свои входы, диалоги и разметка сайтов."
+              control={<div className="flex flex-wrap gap-2">
+                <select aria-label="Аккаунт веб-чата" className="h-8 max-w-48 rounded border border-border bg-background px-2 text-sm" disabled={connectingWeb} value={activeWebId} onChange={event=>setSelectedInstanceId(ProviderInstanceId.make(event.target.value))}>
+                  {webAccounts.map(row=><option key={row.instanceId} value={row.instanceId}>{row.explicitInstance?.displayName??row.instanceId}</option>)}
+                </select>
+                <Button size="sm" variant="outline" disabled={connectingWeb || !canManageProviders || !canAddProvider || readOnly} onClick={()=>void connectWeb(true)}>Добавить аккаунт</Button>
+              </div>}/>:null}
+            <SettingsRow title="Окно сайта" description="В чате доступны команды @web, @layout и @models."
+            control={<WebChatControls key={activeWebId} profileId={activeWebId} environmentId={environmentId} disabled={readOnly || !canManageProviders || connectingWeb}/>}
+          />
           <SettingsRow
             title="Помощник веб-чатов"
             description="Исправляет адаптер сайта при ошибке. Для неверного результата отправь @assistant и опиши ожидаемый ответ."
@@ -1871,18 +1854,6 @@ export function EnvironmentProviderSettings({
                     )),
                   )}
               </select>
-            }
-          />
-          <SettingsRow
-            title="Войти на сайты"
-            control={
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => void ensureLocalApi().shell.openExternal("https://chat.qwen.ai/")}
-              >
-                Открыть Qwen Web
-              </Button>
             }
           />
         </SettingsSection>

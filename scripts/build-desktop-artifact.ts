@@ -1139,6 +1139,10 @@ export const ALTERNATE_APP_ICON_FILES = [
 
 export const DESKTOP_EXTRA_RESOURCES = [
   {
+    from: "apps/desktop/prod-resources/mt-web-assistant",
+    to: "mt-web-assistant",
+  },
+  {
     from: "apps/desktop/prod-resources/cursor-sdk",
     to: "node_modules/@cursor",
   },
@@ -4162,6 +4166,46 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
   // electron-builder is filtering out stageResourcesDir directory in the AppImage for production
   const stageProdResourcesDir = path.join(stageAppDir, "apps/desktop/prod-resources");
   yield* fs.copy(stageResourcesDir, stageProdResourcesDir);
+
+  // The ACP process is launched by Node outside Electron and cannot resolve app.asar.
+  const webAssistantDir = path.join(stageProdResourcesDir, "mt-web-assistant");
+  yield* fs.makeDirectory(webAssistantDir, { recursive: true });
+  for (const name of [
+    "web-assistant-acp.mjs",
+    "web-assistant-runner.mjs",
+    "web-assistant-repair.mjs",
+    "web-assistant-issues.mjs",
+    "web-assistant-layout.mjs",
+    "web-assistant-studio.mjs",
+    "economical-router.mjs",
+  ]) {
+    yield* fs.copyFile(path.join(repoRoot, "scripts", "lib", name), path.join(webAssistantDir, name));
+  }
+
+  // The assistant launches an installed browser through the CommonJS API. It does not
+  // ship Playwright's CLI, browser installers, report UIs, or TypeScript definitions.
+  const playwrightSource = yield* fs.realPath(
+    path.join(repoRoot, "apps/desktop/node_modules/playwright-core"),
+  );
+  const playwrightTarget = path.join(webAssistantDir, "playwright-core");
+  yield* fs.makeDirectory(path.join(playwrightTarget, "lib"), { recursive: true });
+  for (const name of [
+    "package.json",
+    "index.js",
+    "browsers.json",
+    "LICENSE",
+    "NOTICE",
+    "ThirdPartyNotices.txt",
+    "lib/bootstrap.js",
+    "lib/coreBundle.js",
+    "lib/utilsBundle.js",
+    "lib/utilsBundle.js.LICENSE",
+    "lib/webp_codec.wasm",
+    "lib/webp_codec.LICENSE",
+    ...(options.platform === "linux" ? ["lib/xdg-open"] : []),
+  ]) {
+    yield* fs.copyFile(path.join(playwrightSource, name), path.join(playwrightTarget, name));
+  }
 
   const configuredMacPasskeySigning =
     options.platform === "mac" && options.signed

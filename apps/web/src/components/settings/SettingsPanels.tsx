@@ -635,6 +635,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       ? ["Delete confirmation"]
       : []),
     ...(settings.confirmQuit !== DEFAULT_UNIFIED_SETTINGS.confirmQuit ? ["Quit shortcut"] : []),
+    ...(settings.subagentSoundsEnabled !== DEFAULT_UNIFIED_SETTINGS.subagentSoundsEnabled ? ["Subagent sounds"] : []),
     ...(settings.soundNotificationsEnabled !== DEFAULT_UNIFIED_SETTINGS.soundNotificationsEnabled
       ? ["Background turn chime"]
       : []),
@@ -756,6 +757,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       confirmThreadDelete: DEFAULT_UNIFIED_SETTINGS.confirmThreadDelete,
       confirmThreadUnpin: DEFAULT_UNIFIED_SETTINGS.confirmThreadUnpin,
       confirmQuit: DEFAULT_UNIFIED_SETTINGS.confirmQuit,
+      subagentSoundsEnabled: DEFAULT_UNIFIED_SETTINGS.subagentSoundsEnabled,
       soundNotificationsEnabled: DEFAULT_UNIFIED_SETTINGS.soundNotificationsEnabled,
       textGenerationModelSelection: DEFAULT_UNIFIED_SETTINGS.textGenerationModelSelection,
       threadTitleInstructions: DEFAULT_UNIFIED_SETTINGS.threadTitleInstructions,
@@ -891,6 +893,12 @@ export function GeneralSettingsPanel() {
               aria-label={gt("In-app notifications")}
             />
           }
+        />
+        <SettingsRow {...searchableSetting("subagent-sounds")}
+          description="Если выключено, помощники работают без звуков. Запросы на подтверждение и уведомления остаются видны."
+          control={<Switch checked={settings.subagentSoundsEnabled}
+            onCheckedChange={checked=>updateSettings({subagentSoundsEnabled:Boolean(checked)})}
+            aria-label="Звуки субагентов"/>}
         />
         <SettingsRow
           {...searchableSetting("sound-notifications")}

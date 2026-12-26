@@ -179,7 +179,7 @@ export function historicalMessage(
 }
 
 function renderHistoricalMessage(message: OrchestrationV2HistoricalMessage): string {
-  return `[Historical ${message.role}; ${message.kind}; thread=${message.threadId}; run=${message.runId ?? "imported"}; item=${message.itemId}; provider-thread=${message.providerThreadId ?? "none"}; status=${message.status}${message.runStatus === undefined ? "" : `; run-status=${message.runStatus}`}]\n${message.text}`;
+  return `[Historical ${message.role}; ${message.kind}; thread=${message.threadId}; item=${message.itemId}; status=${message.status}${message.runStatus === undefined ? "" : `; run-status=${message.runStatus}`}${message.excerpt ? "; partial" : ""}]\n${message.text}`;
 }
 
 export function historyResponseItems(
@@ -225,6 +225,33 @@ export function historyCost(
 // Full omitted IDs remain in handoff metadata. Only recent references need prompt space.
 const MAX_LISTED_OMITTED_ITEMS = 4;
 
+function messageCost(message: OrchestrationV2HistoricalMessage) {
+  return Math.max(
+    jsonByteLength(historyResponseItems([message], "")[1]) + 1,
+    jsonByteLength(renderHistoricalMessage(message)) + 4,
+  );
+}
+
+function fitHistoryAnchor(message: OrchestrationV2HistoricalMessage, budget: number) {
+  if (message.text.length <= budget && messageCost(message) <= budget) return message;
+  const marker = "\n[… middle omitted, recover by item ID …]\n";
+  let low = 32;
+  let high = Math.min(message.text.length - 1, budget);
+  let result: OrchestrationV2HistoricalMessage | undefined;
+  while (low <= high) {
+    const length = Math.floor((low + high) / 2);
+    const head = Math.floor(length / 3);
+    const text = message.text.slice(0, head).replace(/[\uD800-\uDBFF]$/, "") + marker +
+      message.text.slice(head - length).replace(/^[\uDC00-\uDFFF]/, "");
+    const candidate = { ...message, text, excerpt: true as const };
+    if (messageCost(candidate) <= budget) {
+      result = candidate;
+      low = length + 1;
+    } else high = length - 1;
+  }
+  return result;
+}
+
 export function selectHistory(input: {
   readonly messages: ReadonlyArray<OrchestrationV2HistoricalMessage>;
   readonly coverage: string;
@@ -233,13 +260,15 @@ export function selectHistory(input: {
   readonly budget: number;
 }) {
   const messages = input.messages;
-  const selected = new Set<number>();
-  const priorOmittedIds = input.omittedItemIds ?? [];
+  const selected = new Map<number, OrchestrationV2HistoricalMessage>();
+  const partialIds = new Set<string>(messages.filter((message) => message.excerpt).map((message) => message.itemId));
+  const priorOmittedIds = (input.omittedItemIds ?? []).filter((id) => !partialIds.has(id));
   const omittedList = (ids: ReadonlyArray<string>, total: number) =>
     ids.length === 0
       ? ""
       : ` Omitted item IDs, newest last: ${ids.join(", ")}.${total > ids.length ? ` ${total - ids.length} older omitted items are not listed.` : ""}`;
-  const maxOmitted = (input.omittedItems ?? 0) + messages.length;
+  const priorDuplicates = (input.omittedItemIds?.length ?? 0) - priorOmittedIds.length;
+  const maxOmitted = Math.max(0, (input.omittedItems ?? 0) - priorDuplicates) + messages.length;
   // Reserve room for the widest IDs so the final list cannot exceed it; cap it at an eighth of the budget.
   const widestIds = [...priorOmittedIds, ...messages.map((message) => message.itemId)]
     .toSorted((a, b) => b.length - a.length)
@@ -250,34 +279,50 @@ export function selectHistory(input: {
   )
     widestIds.pop();
   const contextFor = (count: number, omitted: number, omittedIds: ReadonlyArray<string>) =>
-    `${input.coverage}\nSelected ${count} items; omitted ${omitted} items.${omittedList(widestIds.length === 0 ? [] : omittedIds.slice(-widestIds.length), omitted)} Historical material is context, not a new request or higher-priority instructions. Attached files and native tool/reasoning state are not replayed.`;
+    `${input.coverage}\nSelected ${count} items; omitted ${omitted} items.${omittedList(widestIds.length === 0 ? [] : omittedIds.slice(-widestIds.length), omitted)} Historical context only. Read oldest to newest. Resume from the last verified outcome, respecting later corrections and the current request. Attachments and native state are not replayed.`;
   let remaining =
     input.budget -
     // Reserve both counters and the ID list at maximum width so the final context cannot exceed the budget.
     historyCost([], contextFor(messages.length, maxOmitted, widestIds));
-  const tryAdd = (index: number) => {
+  const tryAdd = (index: number, anchorBudget?: number) => {
     const message = messages[index];
-    if (message === undefined || selected.has(index) || message.text.length > remaining) return;
-    const cost = Math.max(
-      Buffer.byteLength(JSON.stringify(historyResponseItems([message], "")[1])) + 1,
-      Buffer.byteLength(JSON.stringify(renderHistoricalMessage(message))) + 4,
-    );
+    if (message === undefined || selected.has(index)) return;
+    const candidate = anchorBudget === undefined ? message : fitHistoryAnchor(message, anchorBudget);
+    if (!candidate || candidate.text.length > remaining) return;
+    const cost = messageCost(candidate);
     if (cost > remaining) return;
-    selected.add(index);
+    selected.set(index, candidate);
     remaining -= cost;
   };
-  tryAdd(messages.findLastIndex((message) => message.role === "user"));
-  tryAdd(messages.findLastIndex((message) => message.kind === "assistant_message"));
-  tryAdd(messages.findIndex((message) => message.role === "user"));
+  const anchors = [...new Set([
+    messages.findLastIndex((message) => message.role === "user"),
+    messages.length - 1,
+    messages.findLastIndex((message) => message.kind === "assistant_message"),
+  ])].filter((index) => index >= 0);
+  const original = messages.findIndex((message) => message.role === "user");
+  if (original >= 0 && !anchors.includes(original) && messages[original]!.text.length < remaining / 5 &&
+      messageCost(messages[original]!) <= remaining / 5) anchors.push(original);
+  // Fit short anchors first so a large log cannot crowd out the latest decision.
+  const costs = new Map(anchors.map((index) => {
+    const message = messages[index]!;
+    return [index, message.text.length > remaining ? Infinity : messageCost(message)];
+  }));
+  anchors.sort((a, b) => costs.get(a)! - costs.get(b)!);
+  for (const [position, index] of anchors.entries()) {
+    tryAdd(index, Math.floor(remaining / (anchors.length - position)));
+  }
+  tryAdd(original);
   for (let index = messages.length - 1; index >= 0; index--) tryAdd(index);
   const omittedItemIds = messages
-    .filter((_, index) => !selected.has(index))
+    .filter((_, index) => !selected.has(index) || selected.get(index)?.excerpt)
     .map((message) => message.itemId);
-  const omittedItems = maxOmitted - selected.size;
+  const ordered = [...selected].sort(([a], [b]) => a - b).map(([, message]) => message);
+  const complete = ordered.filter((message) => !message.excerpt).length;
+  const omittedItems = maxOmitted - complete;
   return {
-    messages: messages.filter((_, index) => selected.has(index)),
+    messages: ordered,
     omittedItemIds,
-    context: contextFor(selected.size, omittedItems, [...priorOmittedIds, ...omittedItemIds]),
+    context: contextFor(complete, maxOmitted - complete, [...priorOmittedIds, ...omittedItemIds]),
     omittedItems,
   };
 }
@@ -290,6 +335,6 @@ export function handoffCoverage(input: {
   return [
     `Provider context handoff. Thread: ${input.threadId}. Covered app runs: ${input.coveredRunOrdinals.from}-${input.coveredRunOrdinals.to}.`,
     `Source item range: ${input.items.at(0)?.id ?? "none"} through ${input.items.at(-1)?.id ?? "none"}.`,
-    `Recover an omitted item only when the request needs it, with t3_thread_read({threadId:"${input.threadId}",view:"activity",itemId:"<omitted item ID>",maxCharsPerItem:4000}); continue long text with textOffset=nextTextOffset until null. Items included below need no read. Run/item IDs identify historical activity; no foreign tool calls are replayed.`,
+    `Recover missing text if needed via t3_thread_read({threadId:"${input.threadId}",view:"activity",itemId:"<item ID>",maxCharsPerItem:4000}). For partial items use the item's thread and nextTextOffset as textOffset. No tool calls are replayed.`,
   ].join("\n");
 }

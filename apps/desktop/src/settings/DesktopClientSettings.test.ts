@@ -73,6 +73,7 @@ const clientSettings: ClientSettings = {
   boringSidebarMultilineRows: false,
   threadDetailsUsageEnabled: false,
   threadDetailsItems: {},
+  subagentSoundsEnabled:false,
   soundNotificationsEnabled: true,
   tabsEnabled: true,
   sidebarWorkingShelfEnabled: false,

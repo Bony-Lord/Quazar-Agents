@@ -30,3 +30,29 @@ it("distinguishes local deployment, free access and unknown model strengths", ()
   expect(auto.tags).toContain("Все провайдеры");
   expect(auto.tags).not.toContain("Подписка");
 });
+
+it("extracts the streamed Terminal-Bench board and keeps the best result per matching agent",()=>{
+  const rows=["Codex","Other","Codex","CLI","CLI","CLI"].map((label,index)=>({
+    leaderboard_id:"tb",status:"display",
+    metadata:{model_display:{label:index<3?"Model A":"Model "+index},agent_display:{label},reasoning_effort:"high"},
+    metrics:{accuracy:[55,97,61,44,43,35][index]},
+  }));
+  const record=JSON.stringify({leaderboard:{title:"Terminal-Bench 4.1",package:"terminal-bench/terminal-bench",id:"tb"},
+    rows:[...rows,{...rows[0],status:"hidden"},{...rows[0],leaderboard_id:"other"},{...rows[0],metrics:{accuracy:101}}]});
+  const html=["1:"+record.slice(0,200),record.slice(200)+"\n"].map(chunk=>
+    "<script>self.__next_f.push("+JSON.stringify([1,chunk])+")</script>").join("");
+  const aa="<table><tr><th>Model</th><th>Artificial Analysis Intelligence Index</th></tr>"+
+    Array.from({length:6},(_,i)=>"<tr><td>Model "+i+"</td><td>"+(10+i)+"</td></tr>").join("")+"</table>";
+  const current=parseBenchmarkPages(html,aa,"2026-12-10");
+  expect(current.coding).toHaveLength(6);
+  expect(modelBenchmark("model-a","codex",current).coding?.score).toBe(61);
+  expect(modelBenchmark("model-a","other",current).coding?.score).toBe(97);
+  const updated=parseBenchmarkPages("",aa,"2026-12-12",current);
+  expect(updated.coding).toEqual(current.coding);
+  expect(updated.codingCheckedAt).toBe("2026-12-10");
+  expect(updated.intelligenceCheckedAt).toBe("2026-12-12");
+  const third=parseBenchmarkPages(html,aa.replace("Intelligence Index","Cost"),"2026-12-13",updated);
+  expect(third.intelligenceCheckedAt).toBe("2026-12-12");
+  expect(third.codingCheckedAt).toBe("2026-12-13");
+  expect(()=>parseBenchmarkPages("",aa.replace("Intelligence Index","Cost"),"2026-12-14",third)).toThrow();
+});

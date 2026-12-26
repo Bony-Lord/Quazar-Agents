@@ -94,6 +94,23 @@ const handoff: OrchestrationV2ContextHandoff = {
 };
 
 describe("handoff budget", () => {
+  it("preserves the latest correction and outcome even when both exceed the handoff budget", () => {
+    const candidates = [
+      message("original", "user", "Work on the original project"),
+      message("stale", "assistant", "Old state"),
+      message("correction", "user", "Начало " + "界🧪".repeat(9000) + " теперь только B"),
+      message("latest", "assistant", "Applied B " + "🧪".repeat(9000) + " next run tests"),
+      { ...message("exit", "assistant", "test failed"), kind: "command_execution" },
+    ];
+    const result = selectHistory({ messages: candidates, coverage: "History", budget: 4000 });
+    const transcript = result.messages.map((entry) => entry.text).join("\n");
+    assert.include(transcript, "теперь только B");
+    assert.include(transcript, "next run tests");
+    assert.include(transcript, "test failed");
+    assert.isTrue(transcript.isWellFormed());
+    assert.isAtMost(historyCost(result.messages, result.context), 4000);
+    assert.deepEqual(result.messages.slice(-3).map((entry) => entry.itemId), ["correction", "latest", "exit"]);
+  });
   it("keeps old preview handoffs readable and delivery history off the wire", () => {
     const projected = projectContextHandoffForWire({
       ...handoff,
@@ -480,10 +497,7 @@ describe("handoff delivery", () => {
         alreadyDeliveredItemIds: new Set(),
         inject: (value) => {
           assert.include(value.context, "omitted 2 items");
-          assert.notInclude(
-            value.messages.map((item) => item.itemId),
-            oversized.itemId,
-          );
+          assert.isTrue(value.messages.find((item) => item.itemId === oversized.itemId)?.excerpt);
           return Effect.succeed(native);
         },
         persist: (value) =>

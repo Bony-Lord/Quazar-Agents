@@ -12,6 +12,7 @@ export function WorkspaceEmptyDetail(props: {
   readonly tab?: WorkspaceTab | "settings";
   readonly onStartNewTask?: () => void;
   readonly onAddConnection?: () => void;
+  readonly onOpenLocalChat?: () => void;
 }) {
   const pullRequests = props.tab === "pullRequests";
   const settings = props.tab === "settings";
@@ -41,6 +42,25 @@ export function WorkspaceEmptyDetail(props: {
                 />
               }
             />
+            {props.onOpenLocalChat ? (
+              <View className="mt-3 items-center">
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Chat without a PC"
+                  onPress={props.onOpenLocalChat}
+                  className="flex-row items-center gap-2 rounded-full bg-secondary px-5 py-3 active:opacity-70"
+                >
+                  <SymbolView
+                    name="bubble.left.and.bubble.right"
+                    size={18}
+                    tintColorClassName="accent-secondary-foreground"
+                  />
+                  <Text className="text-base font-t3-medium text-secondary-foreground">
+                    Chat without a PC
+                  </Text>
+                </Pressable>
+              </View>
+            ) : null}
           </View>
         ) : (
           <View className="max-w-[360px] items-center gap-3">

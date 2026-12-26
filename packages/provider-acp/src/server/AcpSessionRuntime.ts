@@ -96,6 +96,8 @@ export interface AcpSpawnInput {
 
 export interface AcpSessionRuntimeOptions {
   readonly spawn: AcpSpawnInput;
+  /** A trusted built-in text adapter may provide a scoped client instead of launching a CLI. */
+  readonly inProcessClient?: (options:EffectAcpClient.AcpClientOptions)=>Layer.Layer<EffectAcpClient.AcpClient>;
   readonly cwd: string;
   readonly resumeSessionId?: string;
   readonly resumeMethod?: "load" | "resume";
@@ -1390,6 +1392,7 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
       ),
     );
 
+  const processTransport = Effect.gen(function*(){
   const spawnCommand =
     options.spawn.shell === false
       ? { command: options.spawn.command, args: options.spawn.args, shell: false }
@@ -1676,8 +1679,18 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
     Effect.forkIn(runtimeScope),
   );
 
+    return {
+      client:(clientOptions:EffectAcpClient.AcpClientOptions)=>EffectAcpClient.layerChildProcess(child,clientOptions),
+      kill:child.kill({forceKillAfter:"1 second"}).pipe(Effect.ignore),
+      terminateProcessGroup,
+    };
+  });
+  const transport=options.inProcessClient
+    ? {client:options.inProcessClient,kill:Scope.close(runtimeScope,Exit.void).pipe(Effect.forkDetach,Effect.asVoid),terminateProcessGroup:Effect.void}
+    : yield* processTransport;
+  if(options.inProcessClient)yield* Deferred.succeed(stderrDrained,undefined);
   const acpContext = yield* Layer.build(
-    EffectAcpClient.layerChildProcess(child, {
+    transport.client({
       ...(options.transformStdout ? { transformStdout: options.transformStdout } : {}),
       ...(options.transformSessionUpdate
         ? { transformSessionUpdate: options.transformSessionUpdate }
@@ -2388,7 +2401,7 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
     error: EffectAcpErrors.AcpError,
   ) {
     yield* recordTermination(error);
-    yield* child.kill({ forceKillAfter: "1 second" }).pipe(Effect.ignore);
+    yield* transport.kill;
   });
 
   const joinPrompt = (
@@ -2738,7 +2751,7 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
       options.cancelBehavior === "wait-for-prompt" || options.interruptPromptOnCancel === false
         ? promptDispatchSemaphore.withPermit(cancel)
         : cancel,
-    ...(options.ownDetachedProcessGroup === true ? { terminateProcessGroup } : {}),
+    ...(options.ownDetachedProcessGroup === true ? { terminateProcessGroup: transport.terminateProcessGroup } : {}),
     // A session's mode is its `category: "mode"` config option. ACP v1 agents
     // that only advertise `modes` (gemini-cli) take `session/set_mode`
     // instead, which ACP v2 removed.

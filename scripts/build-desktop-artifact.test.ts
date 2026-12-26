@@ -2007,6 +2007,10 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
     // repo, so a repo-relative matcher copies nothing and fails silently.
     assert.deepStrictEqual(DESKTOP_EXTRA_RESOURCES, [
       {
+        from: "apps/desktop/prod-resources/mt-web-assistant",
+        to: "mt-web-assistant",
+      },
+      {
         from: "apps/desktop/prod-resources/cursor-sdk",
         to: "node_modules/@cursor",
       },
