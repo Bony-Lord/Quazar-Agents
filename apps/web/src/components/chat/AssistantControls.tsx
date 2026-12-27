@@ -20,6 +20,7 @@ import {
 import { type Dispatch, type SetStateAction, useRef, useState } from "react";
 import { useEnvironmentSettings } from "../../hooks/useSettings";
 import { newMessageId } from "../../lib/utils";
+import { resolveAgentWorkModes } from "@t3tools/shared/agentWorkProfiles";
 import {
   useEnvironmentSpeechInput,
   useVoiceTranscriptionDestination,
@@ -57,7 +58,12 @@ export default function AssistantControls({
 }: Props) {
   const { threadId, environmentId } = threadRef;
   const primary = usePrimaryEnvironment();
-  const desktopEnabled = useEnvironmentSettings(environmentId, (s) => s.desktopControl.enabled);
+  const { desktopEnabled, mtAssistantActive } = useEnvironmentSettings(environmentId, (s) => ({
+    desktopEnabled: s.desktopControl.enabled,
+    mtAssistantActive: resolveAgentWorkModes(s, projection.thread.projectId).includes(
+      "mt-assistant",
+    ),
+  }));
   const local =
     primary?.environmentId === environmentId && !!window.desktopBridge?.computerUsePause;
   const send = useOrchestrationCommand(threadEnvironment.startTurn, { reportFailure: false });
@@ -65,7 +71,7 @@ export default function AssistantControls({
     reportFailure: false,
   });
   const inputRef = useRef<HTMLTextAreaElement>(null);
-  const [control, setControl] = useState(false);
+  const [control, setControl] = useState(() => mtAssistantActive && desktopEnabled);
   const { paused, changing: changingPause, failure, changePause } = useComputerUsePause(local);
   const [sending, setSending] = useAtom(sendingAtom(scopedThreadKey(threadRef)));
   const [stopping, setStopping] = useState(false);
@@ -143,7 +149,7 @@ export default function AssistantControls({
             messageId: newMessageId(),
             role: "user",
             attachments: [],
-            text: assistantGuidance(original, desktop, ru),
+            text: assistantGuidance(original, desktop, ru, mtAssistantActive),
           },
           runtimeMode: projection.thread.runtimeMode,
           interactionMode: projection.thread.interactionMode,
@@ -191,7 +197,13 @@ export default function AssistantControls({
     : ru
       ? "Диктовать"
       : "Dictate";
-  const guideLabel = ru ? "Управление ПК" : "Desktop control";
+  const guideLabel = mtAssistantActive
+    ? ru
+      ? "Работать в MT Code"
+      : "Work in MT Code"
+    : ru
+      ? "Управление ПК"
+      : "Desktop control";
   return (
     <div data-work-part="guide">
       <div className="flex items-center justify-between gap-2">
@@ -218,6 +230,7 @@ export default function AssistantControls({
           setText(value);
           inputRef.current?.focus();
         }}
+        onActiveChange={(active) => setControl(active && desktopEnabled)}
       />
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
         {desktopEnabled && projection.thread.interactionMode !== "plan" ? (

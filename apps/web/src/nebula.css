@@ -7,6 +7,69 @@
   background-blend-mode: normal, screen, normal, normal;
 }
 
+[data-sky-swatch] {
+  --halo: #81c9fa;
+  --night: #081426;
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 2rem;
+  overflow: hidden;
+  border-radius: 0.3rem;
+  background:
+    url("./assets/nebula/mt-stars.webp") 40% 60% / 350px auto,
+    linear-gradient(155deg, #020609 12%, var(--night) 44%, #050a11);
+}
+[data-sky-swatch]::before {
+  content: "";
+  position: absolute;
+  top: 17%;
+  left: 47%;
+  height: 72%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at 86% 78%,
+    #04080e 32%,
+    var(--night) 59%,
+    var(--halo) 83%,
+    #fff
+  );
+  box-shadow: -2px -1px 9px color-mix(in srgb, var(--halo), transparent 62%);
+}
+[data-sky-swatch="orbit"]::after {
+  content: "";
+  position: absolute;
+  top: 38%;
+  left: calc(47% - 13px);
+  width: 49px;
+  height: 11px;
+  border: 2px solid #97cfea96;
+  border-top-color: transparent;
+  border-radius: 100%;
+  transform: rotate(-23deg);
+}
+[data-sky-swatch="auto"]::before {
+  left: 20%;
+  top: 19%;
+  height: 55%;
+  box-shadow:
+    23px -3px 0 -4px #80ccb8,
+    13px 10px 0 -5px #db9061;
+}
+[data-sky-swatch="tide"] {
+  --night: #0c403c;
+  --halo: #67ecd7;
+}
+[data-sky-swatch="copper"] {
+  --night: #45251c;
+  --halo: #ffb26a;
+}
+[data-sky-swatch="veil"] {
+  --night: #23375b;
+  --halo: #d3eaff;
+}
+
 /* Keep the sky behind both the banner and scroll viewport. The compositor
    must never change the area measured by the timeline or handle input. */
 @media (forced-colors: none) and (prefers-contrast: no-preference) {
@@ -76,7 +139,7 @@
     }
     [data-nebula][data-rendering]::before,
     [data-nebula][data-rendering]
-      :is([data-orbit="planet"], [data-orbit="near"], [data-orbit="far"]) {
+      :is([data-orbit="planet"], [data-orbit="voyage"], [data-orbit="near"], [data-orbit="far"]) {
       display: none;
     }
     [data-nebula] :is([data-orbit="near"], [data-orbit="far"]) {
@@ -110,6 +173,83 @@
     [data-orbit] {
       position: absolute;
       display: block;
+    }
+
+    [data-surface],
+    [data-orbit="voyage"] {
+      position: absolute;
+      inset: 0;
+    }
+    [data-world] {
+      position: absolute;
+      left: 0;
+      top: 0;
+      display: none;
+      aspect-ratio: 1;
+      opacity: 0.76;
+      --edge: #cbecff;
+      --sun: #8db9dc;
+      --ocean: #152840;
+      --air: #6592d13d;
+    }
+    [data-world="0"] {
+      aspect-ratio: 28 / 19;
+      background: url("./assets/nebula/mt-planet.webp") center / contain no-repeat;
+    }
+    [data-world="1"] {
+      --edge: #b2fff1;
+      --sun: #37c6b6;
+      --ocean: #144340;
+      --air: #51cee335;
+    }
+    [data-world="2"] {
+      --edge: #fff3da;
+      --sun: #e48c57;
+      --ocean: #522b22;
+      --air: #ffb4632e;
+    }
+    [data-world="3"] {
+      --edge: #f0fcff;
+      --sun: #b3d4f7;
+      --ocean: #233355;
+    }
+    [data-world="4"] {
+      --edge: #ffe4c5;
+      --sun: #ce9762;
+      --ocean: #161519;
+      --air: #ffa06838;
+    }
+    [data-world]:not([data-world="0"]) {
+      border-radius: 50%;
+      background:
+        radial-gradient(circle at 79% 78%, #050910 27%, #060c12ea 45%, transparent 78%),
+        url("./assets/nebula/mt-bands.webp") center / auto 100%,
+        radial-gradient(circle at 72% 72%, var(--ocean) 50%, var(--sun) 73%, var(--edge) 80%);
+      background-blend-mode: normal, soft-light, normal;
+      box-shadow:
+        -0.1em -0.08em 0.3em var(--edge),
+        -1em -0.7em 3em var(--air);
+    }
+    [data-scene="1"]::before,
+    [data-scene="1"] [data-orbit="planet"] {
+      filter: hue-rotate(-30deg);
+    }
+    [data-scene="2"]::before,
+    [data-scene="2"] [data-orbit="planet"] {
+      filter: sepia(0.84) saturate(1.7);
+    }
+    [data-scene="3"]::before,
+    [data-scene="3"] [data-orbit="planet"] {
+      filter: saturate(0.6) brightness(1.2);
+    }
+    [data-nebula]::before {
+      background-position-y: calc(var(--sky-scroll, 0px) * 0.041);
+    }
+    [data-nebula] [data-orbit="far"] {
+      background-position-y: calc(97px + var(--sky-scroll, 0px) * 0.119);
+    }
+    [data-nebula] [data-orbit="near"] {
+      background-position-y: calc(var(--sky-scroll, 0px) * 0.225);
     }
 
     [data-orbit="planet"] {
@@ -183,11 +323,6 @@
     }
 
     @container (max-width: 34rem) {
-      [data-sky="chat"] [data-orbit="planet"] {
-        width: min(90cqw, 74cqh);
-        top: 0;
-        right: -22%;
-      }
       [data-sky="draft"] [data-orbit="planet"] {
         left: 54%;
         width: min(95cqw, 54cqh, var(--sky-headroom, 42cqh) * 1.45);
@@ -209,7 +344,7 @@
     &:not([data-rendering]) [data-orbit="near"] {
       animation-duration: 94s;
     }
-    [data-orbit="planet"] {
+    :is([data-orbit="planet"], [data-orbit="voyage"]) {
       animation: mt-orbit 47s ease-in-out infinite alternate;
     }
     [data-orbit="stars"] {

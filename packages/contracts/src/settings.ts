@@ -176,6 +176,7 @@ const DEFAULT_APPEARANCE_CONTRAST: AppearanceContrast = 100;
 export const MIN_PANEL_ANIMATION_DURATION_MS = 0;
 export const MAX_PANEL_ANIMATION_DURATION_MS = 400;
 const NebulaEffects = Schema.Literals(["cinematic", "still", "off"]);
+const NebulaScene = Schema.Literals(["auto", "orbit", "tide", "copper", "veil"]);
 export const PanelAnimationDurationMs = Schema.Int.check(
   Schema.isBetween({
     minimum: MIN_PANEL_ANIMATION_DURATION_MS,
@@ -541,6 +542,7 @@ export const ClientSettingsSchema = Schema.Struct({
   externalTerminal: ExternalTerminalId.pipe(
     Schema.withDecodingDefault(Effect.succeed("system" as const)),
   ),
+  nebulaScene: NebulaScene.pipe(Schema.withDecodingDefault(Effect.succeed("auto" as const))),
   nebulaEffects: NebulaEffects.pipe(
     Schema.withDecodingDefault(Effect.succeed("cinematic" as const)),
   ),
@@ -2472,6 +2474,7 @@ export const ClientSettingsPatch = Schema.Struct({
   loadBalancingWeights: Schema.optionalKey(LoadBalancingWeights),
   externalTerminal: Schema.optionalKey(ExternalTerminalId),
   nebulaEffects: Schema.optionalKey(NebulaEffects),
+  nebulaScene: Schema.optionalKey(NebulaScene),
   appearanceContrast: Schema.optionalKey(AppearanceContrast),
   panelAnimationDurationMs: Schema.optionalKey(PanelAnimationDurationMs),
   browserDefaultViewport: Schema.optionalKey(PreviewViewportSetting),

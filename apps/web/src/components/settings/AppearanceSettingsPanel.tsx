@@ -48,6 +48,14 @@ import { PanelAnimationsPreview } from "./PanelAnimationsPreview";
 import { TypographySection } from "./TypographySettings";
 import { ThreadDetailsItemsRow } from "./ThreadDetailsItemsRow";
 
+const SPACE_SKIES = [
+  { value: "auto", ru: "По чатам", en: "Per chat" },
+  { value: "orbit", ru: "Орбита", en: "Orbit" },
+  { value: "tide", ru: "Прилив", en: "Tide" },
+  { value: "copper", ru: "Медь", en: "Copper" },
+  { value: "veil", ru: "Вуаль", en: "Veil" },
+] as const;
+
 const SPACE_SCENES = [
   { value: "cinematic", icon: OrbitIcon, ru: "Живой", en: "Live" },
   { value: "still", icon: ImageIcon, ru: "Статичный", en: "Still" },
@@ -181,43 +189,80 @@ export function AppearanceSettingsPanel() {
               (appearanceMode === "space" ||
                 theme === "mt-nebula" ||
                 themeHalves?.dark === "mt-nebula") && (
-                <SettingsRow
-                  data-space-scene-settings=""
-                  title={ru ? "Фон чата" : "Chat background"}
-                  description={
-                    reducedMotion && settings.nebulaEffects === "cinematic"
-                      ? ru
-                        ? "Система ограничивает движение. Небо останется неподвижным."
-                        : "Your system limits motion, so the sky stays still."
-                      : ru
-                        ? "Цвета и оформление сохраняются при любом фоне."
-                        : "All three options keep the Space colors and controls."
-                  }
-                  control={
-                    <fieldset
-                      aria-label={ru ? "Фон чата в MT Nebula" : "MT Nebula chat background"}
-                      className="flex min-w-0 flex-wrap gap-1 rounded-xl border border-border/70 bg-background/70 p-1"
-                    >
-                      {SPACE_SCENES.map(({ value, icon: Icon, ...label }) => (
-                        <label
-                          key={value}
-                          className="relative flex min-h-8 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-medium whitespace-nowrap text-muted-foreground hover:bg-accent/40 has-checked:bg-accent has-checked:text-accent-foreground has-focus-visible:outline-2 has-focus-visible:outline-ring"
+                <>
+                  <SettingsRow
+                    data-space-scene-settings=""
+                    title={ru ? "Фон чата" : "Chat background"}
+                    description={
+                      reducedMotion && settings.nebulaEffects === "cinematic"
+                        ? ru
+                          ? "Система ограничивает движение. Небо останется неподвижным."
+                          : "Your system limits motion, so the sky stays still."
+                        : ru
+                          ? "Цвета и оформление сохраняются при любом фоне."
+                          : "All three options keep the Space colors and controls."
+                    }
+                    control={
+                      <fieldset
+                        aria-label={ru ? "Фон чата в MT Nebula" : "MT Nebula chat background"}
+                        className="flex min-w-0 flex-wrap gap-1 rounded-xl border border-border/70 bg-background/70 p-1"
+                      >
+                        {SPACE_SCENES.map(({ value, icon: Icon, ...label }) => (
+                          <label
+                            key={value}
+                            className="relative flex min-h-8 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-medium whitespace-nowrap text-muted-foreground hover:bg-accent/40 has-checked:bg-accent has-checked:text-accent-foreground has-focus-visible:outline-2 has-focus-visible:outline-ring"
+                          >
+                            <input
+                              type="radio"
+                              name="nebulaEffects"
+                              className="sr-only"
+                              value={value}
+                              checked={settings.nebulaEffects === value}
+                              onChange={() => void updateSettings({ nebulaEffects: value })}
+                            />
+                            <Icon className="size-3.5" aria-hidden="true" />
+                            {ru ? label.ru : label.en}
+                          </label>
+                        ))}
+                      </fieldset>
+                    }
+                  />
+                  {settings.nebulaEffects !== "off" && (
+                    <SettingsRow
+                      data-space-preset-settings=""
+                      title={ru ? "Небо и планеты" : "Sky and planets"}
+                      description={
+                        ru
+                          ? "Выберите палитру или оставьте каждому чату своё небо. В живом режиме при прокрутке появляются новые планеты."
+                          : "Choose a palette or give each chat its own sky. In Live mode, scroll to discover new planets."
+                      }
+                      control={
+                        <fieldset
+                          aria-label={ru ? "Небо и планеты" : "Sky and planets"}
+                          className="flex min-w-0 flex-wrap gap-1.5"
                         >
-                          <input
-                            type="radio"
-                            name="nebulaEffects"
-                            className="sr-only"
-                            value={value}
-                            checked={settings.nebulaEffects === value}
-                            onChange={() => void updateSettings({ nebulaEffects: value })}
-                          />
-                          <Icon className="size-3.5" aria-hidden="true" />
-                          {ru ? label.ru : label.en}
-                        </label>
-                      ))}
-                    </fieldset>
-                  }
-                />
+                          {SPACE_SKIES.map(({ value, ru: russian, en }) => (
+                            <label
+                              key={value}
+                              className="flex min-w-14 flex-1 cursor-pointer flex-col items-center gap-1 rounded-lg border border-border/70 p-1 text-2xs whitespace-nowrap text-muted-foreground hover:bg-accent/40 has-checked:border-ring has-checked:bg-accent/60 has-checked:text-foreground has-focus-visible:outline-2 has-focus-visible:outline-ring"
+                            >
+                              <input
+                                type="radio"
+                                name="nebulaScene"
+                                className="sr-only"
+                                value={value}
+                                checked={(settings.nebulaScene ?? "auto") === value}
+                                onChange={() => void updateSettings({ nebulaScene: value })}
+                              />
+                              <span aria-hidden="true" data-sky-swatch={value} />
+                              {ru ? russian : en}
+                            </label>
+                          ))}
+                        </fieldset>
+                      }
+                    />
+                  )}
+                </>
               )
             }
           />

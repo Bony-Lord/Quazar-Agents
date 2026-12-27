@@ -735,6 +735,20 @@ describe("ClientSettings glass opacity", () => {
   });
 });
 
+describe("ClientSettings space scenes", () => {
+  it("preserves the motion preference when picking a sky and supports older profiles", () => {
+    expect(decodeClientSettings({ nebulaEffects: "still" }).nebulaScene).toBe("auto");
+    for (const nebulaScene of ["auto", "orbit", "tide", "copper", "veil"]) {
+      expect(decodeClientSettingsPatch({ nebulaScene })).toEqual({ nebulaScene });
+      expect(decodeClientSettings({ nebulaScene, nebulaEffects: "off" })).toMatchObject({
+        nebulaScene,
+        nebulaEffects: "off",
+      });
+    }
+    expect(() => decodeClientSettingsPatch({ nebulaScene: "external-url" })).toThrow();
+  });
+});
+
 describe("ClientSettings appearance contrast", () => {
   it("defaults to the theme's original contrast", () => {
     expect(decodeClientSettings({}).appearanceContrast).toBe(100);

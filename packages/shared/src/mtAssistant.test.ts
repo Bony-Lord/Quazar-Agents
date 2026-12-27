@@ -70,6 +70,19 @@ describe("MT Code Assistant", () => {
     for (const key of Object.keys(assistantToggles))
       expect(parseAssistantSuggestion(JSON.stringify({ changes: { [key]: true } }))).not.toBeNull();
   });
+  it("describes MT Code as the target app without granting an unbounded bypass", () => {
+    const guide = mtAssistantInstructions(
+      {
+        ...DEFAULT_SERVER_SETTINGS,
+        desktopControl: { ...DEFAULT_SERVER_SETTINGS.desktopControl, enabled: true },
+      },
+      "windows",
+      false,
+    );
+    expect(guide).toContain("Do not refuse only because entering MT Code is needed");
+    expect(guide).toContain("Never bypass OS permissions");
+    expect(guide).toContain("computer-use");
+  });
   it.each([
     "[]",
     "null",

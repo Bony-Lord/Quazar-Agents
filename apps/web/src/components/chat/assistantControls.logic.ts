@@ -66,14 +66,34 @@ export function assistantActivity(items: readonly Action[], ru: boolean) {
   return list.reverse();
 }
 
-export function assistantGuidance(text: string, desktop: boolean, ru: boolean): string {
+export function assistantGuidance(
+  text: string,
+  desktop: boolean,
+  ru: boolean,
+  mtAssistant = false,
+): string {
   const message = text.trim();
-  if (!desktop || !message) return message;
-  return (
-    message +
-    "\n\n" +
-    (ru
-      ? "Управление ПК. В рамках разрешений используй инструменты приложения и идентификаторы элементов. Проверяй результат действий, делай снимки только при необходимости. При паузе прекрати ввод. Не меняй VPN и не выполняй внешних действий без моего поручения."
-      : "Desktop control. Respect permissions and prefer app tools and element IDs. Verify actions, capture only when needed and stop input when paused. Leave the VPN alone and take external actions only when I ask.")
+  if (!message) return "";
+  const guidance: string[] = [];
+  if (mtAssistant) {
+    guidance.push(
+      ru
+        ? "Режим MT Code Assistant. Считай окном назначения приложение MT Code. Сначала прочитай его состояние и текущие настройки, затем помоги настроить приложение через разрешённые инструменты. Не отказывай только потому, что нужно войти в окно MT Code. Если возможность или разрешение отсутствует, назови конкретный блокер и продолжи доступными шагами. Не обходи системные разрешения, учётные данные, защитные диалоги или VPN."
+        : "MT Code Assistant mode. Treat the MT Code app as the target window. Read its current state and settings first, then configure it with allowed tools. Do not refuse only because entering the MT Code window is needed. If a capability or permission is missing, name the exact blocker and continue with available steps. Never bypass OS permissions, credentials, security prompts or VPN controls.",
+    );
+  }
+  if (desktop) {
+    guidance.push(
+      ru
+        ? "Управление ПК. В рамках разрешений используй инструменты приложения и идентификаторы элементов. Проверяй результат действий, делай снимки только при необходимости. При паузе прекрати ввод."
+        : "Desktop control. Respect permissions and prefer app tools and element IDs. Verify actions, capture only when needed and stop input when paused.",
+    );
+  }
+  if (!guidance.length) return message;
+  guidance.push(
+    ru
+      ? "Не меняй VPN и не выполняй внешних действий без моего поручения."
+      : "Leave the VPN alone and take external actions only when I ask.",
   );
+  return message + "\n\n" + guidance.join("\n");
 }

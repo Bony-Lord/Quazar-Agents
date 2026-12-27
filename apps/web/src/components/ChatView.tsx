@@ -3752,7 +3752,12 @@ export default function ChatView(props: ChatViewProps) {
             onDrop={workspaceFileDropHandlers.onDrop}
           >
             {space && (
-              <NebulaScene mode={settings.nebulaEffects ?? "cinematic"} draft={isDraftHeroState} />
+              <NebulaScene
+                mode={settings.nebulaEffects ?? "cinematic"}
+                draft={isDraftHeroState}
+                scene={settings.nebulaScene ?? "auto"}
+                threadKey={displayedTimelineKey}
+              />
             )}
             <ThreadFind onClose={focusComposerStable} />
             {isWorkspaceFileDragActive ? <WorkspaceFileDropOverlay /> : null}

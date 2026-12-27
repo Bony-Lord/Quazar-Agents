@@ -288,3 +288,26 @@ it("MT mode preserves existing modes and prepares a local example without starti
   expect(f.save).toHaveBeenCalledWith({ agentWorkModes: ["persistent"] }, expect.anything());
   f.setupMode = false;
 });
+
+it("MT mode enables the MT Code window path and adds app-specific guidance", async () => {
+  setup();
+  f.setupMode = true;
+  using _bridge = stubGlobal("desktopBridge", {});
+  await using view = await render(<Harness busy={false} />);
+  const control = view.getByRole("checkbox", { name: "Работать в MT Code" });
+  await expect.element(control).toBeChecked();
+  await view.getByRole("textbox").fill("настрой MT Code");
+  await view.getByRole("button", { name: "Отправить" }).click();
+  expect(f.command).toHaveBeenCalledWith(
+    expect.objectContaining({
+      input: expect.objectContaining({
+        message: expect.objectContaining({
+          text: expect.stringContaining("Режим MT Code Assistant"),
+        }),
+      }),
+    }),
+  );
+  const call = f.command.mock.calls[0]?.[0] as { input: { message: { text: string } } } | undefined;
+  expect(call?.input.message.text).toContain("Не отказывай");
+  f.setupMode = false;
+});

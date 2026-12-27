@@ -11,12 +11,14 @@ export function MtAssistantSwitch({
   ru,
   disabled,
   onDraft,
+  onActiveChange,
 }: {
   environmentId: EnvironmentId;
   projectId: ProjectId | null;
   ru: boolean;
   disabled: boolean;
   onDraft: (text: string) => void;
+  onActiveChange?: (active: boolean) => void;
 }) {
   const modes = useEnvironmentSettings(environmentId, (settings) =>
     resolveAgentWorkModes(settings, projectId),
@@ -38,7 +40,10 @@ export function MtAssistantSwitch({
         ? { projectSettingsOverrides: { [projectId]: { agentWorkModes } } }
         : { agentWorkModes },
       {
-        onSaved: () => setSaving(false),
+        onSaved: () => {
+          setSaving(false);
+          onActiveChange?.(!active);
+        },
         onFailed: () => {
           setSaving(false);
           setFailed(true);
@@ -77,8 +82,8 @@ export function MtAssistantSwitch({
             ? "Для этой среды. "
             : "For this environment. "}
         {ru
-          ? "Настройка приложения через чат без доступа к экрану."
-          : "Configure the app in chat without screen access."}
+          ? "Помогает понять и настроить MT Code. При включённом Computer Use может работать в окне MT Code после проверки разрешений."
+          : "Understand and configure MT Code. With Computer Use enabled, it can work in the MT Code window after checking permissions."}
       </div>
       {failed ? (
         <span role="alert">{ru ? "Не удалось сохранить режим." : "Could not save this mode."}</span>

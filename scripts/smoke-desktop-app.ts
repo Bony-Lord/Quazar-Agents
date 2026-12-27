@@ -828,13 +828,21 @@ try {
         .first()
         .click({ modifiers: ["Shift"] });
       await page.getByText(THREAD_MESSAGE).waitFor({ state: "hidden" });
+      // Creating a fresh thread can leave the composer permissions popover open in
+      // the packaged client. Close transient overlays before opening the model picker
+      // so a portal from the permissions menu cannot intercept the click.
+      await page.keyboard.press("Escape");
+      const permissionsPopover = page.locator(
+        '[data-composer-permissions-trigger="true"][aria-expanded="true"]:visible',
+      );
+      await permissionsPopover.waitFor({ state: "hidden", timeout: 5000 }).catch(() => undefined);
       const picker = page.locator('[data-chat-provider-model-picker="true"]:visible').last();
       await picker.click();
       const menu = page.locator('[data-model-picker-content="true"]:visible');
       await menu.locator("input").first().fill(directModel);
       await menu.getByRole("option").filter({ hasText: directModel }).click({ timeout: 10_000 });
       await picker.filter({ hasText: directModel }).waitFor({ timeout: 5000 });
-      if (await menu.isVisible()) await picker.click();
+      if (await menu.isVisible()) await page.keyboard.press("Escape");
       await menu.waitFor({ state: "hidden", timeout: 5000 });
       const editor = page.getByTestId("composer-editor").filter({ visible: true }).last();
       const selectAssistant = async (enabled: boolean) => {
