@@ -1,0 +1,194 @@
+name: Personal Linux Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: SemVer version to build (for example, 0.2.0)
+        required: true
+        default: "0.2.0"
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  T3CODE_DESKTOP_DISTRO: munim
+  T3CODE_DESKTOP_UPDATE_REPOSITORY: Bony-Lord/mtcode
+
+jobs:
+  build-linux-x64:
+    if: github.repository == 'Bony-Lord/mtcode'
+    name: Build Linux x64 desktop artifacts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Validate SemVer version
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          semver_re='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-((0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*)(\.(0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*))*))?(\+([0-9a-zA-Z-]+(\.[0-9a-zA-Z-]+)*))?$'
+          if ! [[ "${VERSION:-}" =~ $semver_re ]]; then
+            echo "::error::version must be valid SemVer 2.0.0 (for example, 0.2.0); got '${VERSION:-}'"
+            exit 1
+          fi
+
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+
+      - name: Prepare public build environment
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp .env.example .env
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: stable
+          targets: x86_64-unknown-linux-gnu
+
+      - name: Install Linux build dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential \
+            patchelf \
+            python3 \
+            libsecret-1-dev \
+            pkg-config \
+            imagemagick \
+            libgtk-3-0t64 \
+            libnss3 \
+            libasound2t64 \
+            libgbm1 \
+            libatspi2.0-0t64 \
+            libnotify4 \
+            libxss1 \
+            libxtst6 \
+            xdg-utils \
+            xauth \
+            xvfb \
+            unzip \
+            xz-utils
+
+      - name: Setup Vite+ and workspace dependencies
+        uses: ./.github/actions/setup-ci-deps
+        with:
+          install-args: --filter=@t3tools/desktop... --filter=t3... --filter=@t3tools/scripts...
+          save-pnpm-store: "false"
+
+      - name: Build Linux x64 artifacts
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          unset T3CODE_DESKTOP_UPDATE_URL T3CODE_DESKTOP_SIGNED
+          vp run dist:desktop:artifact \
+            --platform linux \
+            --target AppImage \
+            --arch x64 \
+            --build-version "$VERSION" \
+            --verbose
+
+      - name: Validate and stage artifacts
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          appimage="release/MT-Code-${VERSION}-x86_64.AppImage"
+          deb="release/MT-Code-${VERSION}-amd64.deb"
+          feed="release/latest-linux.yml"
+
+          for file in "$appimage" "$deb" "$feed"; do
+            if [[ ! -s "$file" ]]; then
+              echo "::error::Missing or empty build artifact: $file"
+              ls -la release || true
+              exit 1
+            fi
+          done
+
+          found="$(awk '/^version:/ { print $2; exit }' "$feed" | tr -d "\"'")"
+          if [[ "$found" != "$VERSION" ]]; then
+            echo "::error::latest-linux.yml reports version '$found', expected '$VERSION'"
+            exit 1
+          fi
+
+          for name in "MT-Code-${VERSION}-x86_64.AppImage" "MT-Code-${VERSION}-amd64.deb"; do
+            if ! grep -qF "url: $name" "$feed"; then
+              echo "::error::latest-linux.yml does not list $name"
+              exit 1
+            fi
+          done
+
+          scratch="$RUNNER_TEMP/mtcode-linux"
+          mkdir -p "$scratch"
+          dpkg-deb -x "$deb" "$scratch/deb"
+          chmod +x "$appimage"
+          (cd "$scratch" && "$GITHUB_WORKSPACE/$appimage" --appimage-extract >/dev/null)
+
+          package_type="$(find "$scratch/deb" -path '*/resources/package-type' -print -quit)"
+          if [[ -z "$package_type" || "$(cat "$package_type")" != "deb" ]]; then
+            echo "::error::The .deb has no resources/package-type = deb marker"
+            exit 1
+          fi
+
+          mkdir -p dist-artifacts
+          cp "$appimage" "$deb" "$feed" dist-artifacts/
+
+      - name: Test both packages and a local API chat under Xvfb
+        shell: bash
+        run: |
+          set -euo pipefail
+          for package in squashfs-root deb; do
+            root="$RUNNER_TEMP/mtcode-linux/$package"
+            updater="$(find "$root" -path '*/resources/app-update.yml' -type f -print -quit)"
+            if [[ -z "$updater" ]]; then
+              echo "::error::$package is missing app-update.yml"
+              exit 1
+            fi
+            resources="$(dirname "$updater")"
+            for expected in "provider: github" "owner: Bony-Lord" "repo: mtcode"; do
+              grep -qFx "$expected" "$updater" || { echo "::error::$package is missing $expected"; exit 1; }
+            done
+            test -x "$resources/browser-secret/t3-browser-secret"
+            test -x "$resources/../mtcode"
+            xvfb-run -a node scripts/smoke-desktop-app.ts \
+              --executable "$resources/../mtcode" \
+              --fixture-db scripts/fixtures/desktop-launch/mt-statev2.sqlite \
+              --artifacts-dir "$RUNNER_TEMP/desktop-launch-check/$package" \
+              --check-direct-chat --check-account-menu
+          done
+
+      - name: Upload launch diagnostics
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mt-code-linux-launch-check
+          path: ${{ runner.temp }}/desktop-launch-check
+          if-no-files-found: ignore
+          retention-days: 3
+
+      - name: Upload Linux artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mt-code-linux-x64
+          path: |
+            dist-artifacts/MT-Code-${{ inputs.version }}-x86_64.AppImage
+            dist-artifacts/MT-Code-${{ inputs.version }}-amd64.deb
+            dist-artifacts/latest-linux.yml
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
