@@ -1,3 +1,4 @@
+import { uiText } from "~/i18n/uiText";
 import { VoiceInputSetup } from "./VoiceInputSetup";
 import { useComposerTypingGuard } from "./useComposerTypingGuard";
 import { insertAttachmentReferencesForDraft } from "./composerAttachmentReferences";
@@ -2711,8 +2712,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     if (isWebChatInstance(selectedInstanceId)) {
       toastManager.add({
         type: "info",
-        title: "Прикрепите файлы из папки",
-        description: "Веб-чат получает только прикреплённые файлы.",
+        title: uiText("Attach files from the folder"),
+        description: uiText("The web chat only receives attached files."),
       });
       return;
     }
@@ -3708,7 +3709,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                               ? "Choose a project above to start a thread"
                               : showProviderUnavailable
                                 ? "Enable a provider in Settings to send a message"
-                                : (offeredPromptSuggestion ?? DEFAULT_COMPOSER_PLACEHOLDER)
+                                : (offeredPromptSuggestion ?? uiText(DEFAULT_COMPOSER_PLACEHOLDER))
                       }
                       placeholderSuffix={
                         offeredPromptSuggestion !== null ? (

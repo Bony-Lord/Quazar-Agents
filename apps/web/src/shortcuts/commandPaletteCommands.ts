@@ -66,7 +66,13 @@ export function installCommandPaletteCommands(
         if (event.repeat) return;
         const { appearanceMode } = getThemeSnapshot();
         const nextMode =
-          appearanceMode === "system" ? "light" : appearanceMode === "light" ? "dark" : "system";
+          appearanceMode === "system"
+            ? "light"
+            : appearanceMode === "light"
+              ? "dark"
+              : appearanceMode === "dark"
+                ? "space"
+                : "system";
         if (!setAppearanceMode(nextMode)) {
           notifyThemeSaveFailure();
           return;

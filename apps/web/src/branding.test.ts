@@ -50,6 +50,10 @@ describe("branding", () => {
 
     expect(branding.APP_BASE_NAME).toBe("MT Code");
     expect(branding.APP_HAS_UPDATE_TRACKS).toBe(false);
+    expect(branding.MOBILE_APP_URL).toBe("https://github.com/Bony-Lord/mtcode/releases");
+    expect(branding.DESKTOP_DOWNLOAD_URL).toBe(
+      "https://github.com/Bony-Lord/mtcode/releases/latest",
+    );
     expect(branding.APP_STAGE_LABEL).not.toBe("Nightly");
     expect(branding.APP_DISPLAY_NAME).toBe("MT Code");
   });

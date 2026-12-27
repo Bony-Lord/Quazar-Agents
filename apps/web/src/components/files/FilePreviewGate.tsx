@@ -69,17 +69,17 @@ export function FilePreviewGate({
       <div className="flex max-w-xs flex-col items-center gap-3 rounded-lg border bg-background p-4 text-center shadow-sm">
         {requested ? (
           <p role="status" className="text-sm text-muted-foreground">
-            Предпросмотр в очереди. Закройте другой предпросмотр, чтобы открыть этот.
+            Preview queued. Close another preview to open this one.
           </p>
         ) : (
           <Button size="sm" variant="secondary" onClick={() => setRevealed(revealKey)}>
             <EyeIcon className="size-4" />
-            Показать предпросмотр
+            Show preview
           </Button>
         )}
         {onClose && (
           <Button size="sm" variant="ghost" onClick={onClose}>
-            Закрыть
+            Close
           </Button>
         )}
       </div>

@@ -56,6 +56,43 @@ const generatorLabel = (config: TextGeneratorConfig) => {
   }
 };
 
+const automaticTokenEnvironment = (baseUrl: string): string | undefined => {
+  let host: string;
+  try {
+    host = new URL(baseUrl).hostname.toLowerCase();
+  } catch {
+    return undefined;
+  }
+  const entries: ReadonlyArray<readonly [string, string]> = [
+    ["api.openai.com", "OPENAI_API_KEY"],
+    ["openrouter.ai", "OPENROUTER_API_KEY"],
+    ["api.groq.com", "GROQ_API_KEY"],
+    ["api.cerebras.ai", "CEREBRAS_API_KEY"],
+    ["api.together.xyz", "TOGETHERAI_API_KEY"],
+    ["api.deepseek.com", "DEEPSEEK_API_KEY"],
+    ["generativelanguage.googleapis.com", "GEMINI_API_KEY"],
+    ["api.mistral.ai", "MISTRAL_API_KEY"],
+    ["api.fireworks.ai", "FIREWORKS_API_KEY"],
+    ["router.huggingface.co", "HF_TOKEN"],
+    ["models.inference.ai.azure.com", "GITHUB_TOKEN"],
+    ["integrate.api.nvidia.com", "NVIDIA_API_KEY"],
+    ["api.perplexity.ai", "PERPLEXITYAI_API_KEY"],
+    ["api.anthropic.com", "ANTHROPIC_API_KEY"],
+  ];
+  return entries.find(([suffix]) => host === suffix || host.endsWith(`.${suffix}`))?.[1];
+};
+
+/** Resolves a configured key first, then an explicitly named or well-known environment token. */
+export const resolveTextGeneratorApiKey = (
+  config: Pick<TextGeneratorConfig, "apiKey" | "apiKeyEnv" | "baseUrl">,
+  environment: Readonly<Record<string, string | undefined>> = process.env,
+): string => {
+  const configured = typeof config.apiKey === "string" ? config.apiKey.trim() : "";
+  if (configured) return configured;
+  const environmentName = config.apiKeyEnv?.trim() || automaticTokenEnvironment(config.baseUrl);
+  return environmentName ? (environment[environmentName]?.trim() ?? "") : "";
+};
+
 /** @public */
 export const make = Effect.gen(function* () {
   const settingsService = yield* ServerSettings.ServerSettingsService;
@@ -81,7 +118,11 @@ export const make = Effect.gen(function* () {
     const apiKey = yield* requireSettingsSecret(secrets, config.apiKey).pipe(
       Effect.mapError((cause) => new TextGeneratorRequestError({ detail: cause.message, cause })),
     );
-    return { baseUrl: config.baseUrl, apiKey, label } satisfies TextGeneratorConnection;
+    return {
+      baseUrl: config.baseUrl,
+      apiKey: resolveTextGeneratorApiKey({ ...config, apiKey }),
+      label,
+    } satisfies TextGeneratorConnection;
   });
 
   const runnerFor =

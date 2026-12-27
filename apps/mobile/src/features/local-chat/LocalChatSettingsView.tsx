@@ -1,3 +1,5 @@
+import { localChatNotice } from "./local-chat-notice";
+import { useGT } from "../../i18n/I18nProvider";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ScrollView, View } from "react-native";
 
@@ -58,6 +60,7 @@ export function LocalChatSettingsView(props: {
   readonly onSave: (config: LocalChatConfig) => Promise<string | null>;
   readonly onOpenChat: () => void;
 }) {
+  const gt = useGT();
   const [baseUrl, setBaseUrl] = useState(() => props.config.baseUrl);
   const [apiFormat, setApiFormat] = useState<LocalChatApiFormat>(() => props.config.apiFormat);
   const [model, setModel] = useState(() => props.config.model);
@@ -85,19 +88,25 @@ export function LocalChatSettingsView(props: {
     };
   }, []);
 
-  const selectPreset = (preset: LocalChatPreset) => {
-    setBaseUrl(preset.baseUrl);
-    setApiFormat(preset.apiFormat);
+  const resetDiscovery = () => {
+    const active = modelsAbortRef.current;
+    modelsAbortRef.current = null;
+    active?.abort();
+    setLoadingModels(false);
     setModels([]);
     setModelsError(null);
     setNotice(null);
   };
 
+  const selectPreset = (preset: LocalChatPreset) => {
+    resetDiscovery();
+    setBaseUrl(preset.baseUrl);
+    setApiFormat(preset.apiFormat);
+  };
+
   const selectFormat = (value: LocalChatApiFormat) => {
+    resetDiscovery();
     setApiFormat(value);
-    setModels([]);
-    setModelsError(null);
-    setNotice(null);
   };
 
   const loadModels = async () => {
@@ -126,7 +135,7 @@ export function LocalChatSettingsView(props: {
       setModelsError("The server returned no models.");
       return;
     }
-    if (model.trim().length === 0) setModel(result.models[0] ?? "");
+    setModel((current) => current.trim() || result.models[0] || "");
   };
 
   /**
@@ -190,17 +199,18 @@ export function LocalChatSettingsView(props: {
       <View className="gap-5">
         <View className="gap-1.5">
           <Text textRole="headline" className="font-t3-bold text-foreground">
-            Connect a server
+            {gt("Connect a server")}
           </Text>
           <Text textRole="footnote" className="text-foreground-muted">
-            This app includes no model. Run an OpenAI-compatible or Ollama server on your computer,
-            then connect to it below.
+            {gt(
+              "This app includes no model. Run an OpenAI-compatible or Ollama server on your computer, then connect to it below.",
+            )}
           </Text>
         </View>
 
         <View className="gap-2">
           <Text textRole="footnote" className="font-t3-medium text-foreground">
-            Quick setup
+            {gt("Quick setup")}
           </Text>
           <View className="flex-row flex-wrap gap-2">
             {LOCAL_CHAT_PRESETS.map((preset) => (
@@ -209,22 +219,23 @@ export function LocalChatSettingsView(props: {
                 label={preset.label}
                 selected={selectedPreset?.id === preset.id}
                 onPress={() => selectPreset(preset)}
-                accessibilityLabel={`Use ${preset.label} preset`}
+                accessibilityLabel={gt("Use {name} preset", { name: preset.label })}
               />
             ))}
           </View>
           <Text textRole="caption" className="text-foreground-muted">
-            {`${selectedPreset?.hint ?? "Presets only fill in the address and format."} Preset addresses assume a server on the same machine (127.0.0.1); on a phone, replace them with your computer's LAN address. Nothing is contacted until you send a message or load models.`}
+            {gt(selectedPreset?.hint ?? "Presets only fill in the address and format.")}{" "}
+            {gt("Requests start only when you load models or send a message.")}
           </Text>
         </View>
 
         <Field
-          label="API format"
-          hint="Choose Ollama for /api/chat or OpenAI-compatible for /v1/chat/completions."
+          label={gt("API format")}
+          hint={gt("Choose Ollama for /api/chat or OpenAI-compatible for /v1/chat/completions.")}
         >
           <SegmentedControl<LocalChatApiFormat>
             options={[
-              { value: "openai", label: "OpenAI-compatible" },
+              { value: "openai", label: gt("OpenAI-compatible") },
               { value: "ollama", label: "Ollama" },
             ]}
             selected={apiFormat}
@@ -233,15 +244,17 @@ export function LocalChatSettingsView(props: {
         </Field>
 
         <Field
-          label="Server URL"
-          hint="On a phone, use your computer's LAN address (http://192.168.1.20:11434). 127.0.0.1 reaches only the phone itself; the Android emulator needs 10.0.2.2, while iOS Simulator can use 127.0.0.1."
+          label={gt("Server URL")}
+          hint={gt(
+            "On a phone, use your computer's LAN address (http://192.168.1.20:11434). 127.0.0.1 reaches only the phone itself; the Android emulator needs 10.0.2.2, while iOS Simulator can use 127.0.0.1.",
+          )}
         >
           <TextInput
-            accessibilityLabel="Server URL"
+            accessibilityLabel={gt("Server URL")}
             value={baseUrl}
             onChangeText={(text) => {
+              resetDiscovery();
               setBaseUrl(text);
-              setModelsError(null);
             }}
             placeholder="http://127.0.0.1:1234/v1"
             autoCapitalize="none"
@@ -255,7 +268,7 @@ export function LocalChatSettingsView(props: {
         {chatEndpointPreview ? (
           <View className="gap-1 rounded-2xl border border-border-subtle bg-card px-3.5 py-3">
             <Text textRole="caption" className="font-t3-medium text-foreground-muted">
-              Chat requests will be sent to
+              {gt("Chat requests will be sent to")}
             </Text>
             <Text selectable textRole="caption" className="font-mono text-foreground-secondary">
               POST {chatEndpointPreview}
@@ -263,10 +276,10 @@ export function LocalChatSettingsView(props: {
           </View>
         ) : null}
 
-        <Field label="Model" hint="Type a model name or load the list from the server.">
+        <Field label={gt("Model")} hint={gt("Type a model name or load the list from the server.")}>
           <View className="gap-2">
             <TextInput
-              accessibilityLabel="Model"
+              accessibilityLabel={gt("Model")}
               value={model}
               onChangeText={setModel}
               placeholder={apiFormat === "ollama" ? "llama3.2" : "local-model"}
@@ -275,7 +288,7 @@ export function LocalChatSettingsView(props: {
               returnKeyType="done"
             />
             <Button
-              label={loadingModels ? "Loading models…" : "Load models"}
+              label={loadingModels ? gt("Loading models…") : gt("Load models")}
               tone="secondary"
               size="compact"
               icon="arrow.clockwise"
@@ -289,7 +302,7 @@ export function LocalChatSettingsView(props: {
         {models.length > 0 ? (
           <View className="gap-2">
             <Text textRole="caption" className="font-t3-medium text-foreground-muted">
-              Models on this server
+              {gt("Models on this server")}
             </Text>
             <View className="flex-row flex-wrap gap-2">
               {models.map((id) => (
@@ -298,7 +311,7 @@ export function LocalChatSettingsView(props: {
                   label={id}
                   selected={model.trim() === id}
                   onPress={() => setModel(id)}
-                  accessibilityLabel={`Use model ${id}`}
+                  accessibilityLabel={gt("Use model {id}", { id })}
                 />
               ))}
             </View>
@@ -309,20 +322,20 @@ export function LocalChatSettingsView(props: {
           <Notice
             tone="danger"
             icon="exclamationmark.triangle"
-            message={modelsError}
+            message={localChatNotice(gt, modelsError)}
             onDismiss={() => setModelsError(null)}
           />
         ) : null}
 
         <Field
-          label="System prompt (optional)"
-          hint="Sent at the start of every request from this app."
+          label={gt("System prompt (optional)")}
+          hint={gt("Sent at the start of every request from this app.")}
         >
           <TextInput
-            accessibilityLabel="System prompt"
+            accessibilityLabel={gt("System prompt")}
             value={systemPrompt}
             onChangeText={setSystemPrompt}
-            placeholder="You are a concise, helpful assistant."
+            placeholder={gt("You are a concise, helpful assistant.")}
             multiline
             textAlignVertical="top"
             maxLength={MAX_LOCAL_CHAT_SYSTEM_PROMPT_LENGTH}
@@ -332,38 +345,47 @@ export function LocalChatSettingsView(props: {
 
         <View className="gap-3 rounded-2xl border border-border bg-card p-4">
           <Text textRole="footnote" className="font-t3-medium text-foreground">
-            Generation
+            {gt("Generation")}
           </Text>
           <Field
-            label="Temperature (optional)"
-            hint={`${LOCAL_CHAT_TEMPERATURE_MIN}–${LOCAL_CHAT_TEMPERATURE_MAX}. Leave empty to use the server default.`}
+            label={gt("Temperature (optional)")}
+            hint={gt("{min}–{max}. Leave empty to use the server default.", {
+              min: LOCAL_CHAT_TEMPERATURE_MIN,
+              max: LOCAL_CHAT_TEMPERATURE_MAX,
+            })}
           >
             <TextInput
-              accessibilityLabel="Temperature"
+              accessibilityLabel={gt("Temperature")}
               value={temperatureText}
               onChangeText={setTemperatureText}
-              placeholder="Server default"
+              placeholder={gt("Server default")}
               keyboardType="decimal-pad"
             />
           </Field>
           <Field
-            label="Max tokens (optional)"
-            hint={`Whole number from ${LOCAL_CHAT_MAX_TOKENS_MIN} to ${LOCAL_CHAT_MAX_TOKENS_MAX}. Leave empty to use the server default.`}
+            label={gt("Max tokens (optional)")}
+            hint={gt("Whole number from {min} to {max}. Leave empty to use the server default.", {
+              min: LOCAL_CHAT_MAX_TOKENS_MIN,
+              max: LOCAL_CHAT_MAX_TOKENS_MAX,
+            })}
           >
             <TextInput
-              accessibilityLabel="Max tokens"
+              accessibilityLabel={gt("Max tokens")}
               value={maxTokensText}
               onChangeText={setMaxTokensText}
-              placeholder="Server default"
+              placeholder={gt("Server default")}
               keyboardType="number-pad"
             />
           </Field>
           <Field
-            label="History length"
-            hint={`How many recent messages are sent with each request (${LOCAL_CHAT_HISTORY_LIMIT_MIN}–${LOCAL_CHAT_HISTORY_LIMIT_MAX}).`}
+            label={gt("History length")}
+            hint={gt("How many recent messages are sent with each request ({min}–{max}).", {
+              min: LOCAL_CHAT_HISTORY_LIMIT_MIN,
+              max: LOCAL_CHAT_HISTORY_LIMIT_MAX,
+            })}
           >
             <TextInput
-              accessibilityLabel="History length"
+              accessibilityLabel={gt("History length")}
               value={historyLimitText}
               onChangeText={setHistoryLimitText}
               placeholder={String(DEFAULT_LOCAL_CHAT_HISTORY_LIMIT)}
@@ -376,14 +398,14 @@ export function LocalChatSettingsView(props: {
           notice.tone === "success" ? (
             <Notice
               icon="checkmark.circle"
-              message={notice.message}
+              message={localChatNotice(gt, notice.message)}
               onDismiss={() => setNotice(null)}
             />
           ) : (
             <Notice
               tone="danger"
               icon="exclamationmark.triangle"
-              message={notice.message}
+              message={localChatNotice(gt, notice.message)}
               onDismiss={() => setNotice(null)}
             />
           )
@@ -391,7 +413,7 @@ export function LocalChatSettingsView(props: {
 
         <View className="gap-2">
           <Button
-            label="Save settings"
+            label={gt("Save settings")}
             tone="primary"
             icon="checkmark"
             onPress={save}
@@ -400,7 +422,7 @@ export function LocalChatSettingsView(props: {
             fullWidth
           />
           <Button
-            label="Go to chat"
+            label={gt("Go to chat")}
             tone="secondary"
             icon="bubble.left.and.bubble.right"
             onPress={goToChat}
@@ -411,8 +433,9 @@ export function LocalChatSettingsView(props: {
         </View>
 
         <Text textRole="caption" className="text-center text-foreground-muted">
-          Settings and chats stay on this device. There is no account, API key or cloud relay:
-          messages go only to the server address above. Connect only to servers you trust.
+          {gt(
+            "Settings and chats stay on this device. Messages go directly to the selected server. Connect only to servers you trust.",
+          )}
         </Text>
       </View>
     </ScrollView>

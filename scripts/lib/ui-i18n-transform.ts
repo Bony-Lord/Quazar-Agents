@@ -15,19 +15,6 @@ const attributes = new Set([
   "confirmLabel",
   "cancelLabel",
 ]);
-const uiChildren = new Set([
-  "Button",
-  "SelectItem",
-  "DropdownMenuItem",
-  "MenuItem",
-  "TooltipPopup",
-  "DialogTitle",
-  "AlertDialogTitle",
-  "Badge",
-  "SidebarMenuButton",
-  "EmptyTitle",
-  "Label",
-]);
 const human = (text: string) =>
   /[A-Za-z]{2}/.test(text) && text.length < 3000 && !/^(?:https?:|data:|[\w-]+:\/\/)/.test(text);
 function jsxText(raw: string): string {
@@ -67,11 +54,6 @@ export function transformUi(code: string, file: string): { code: string; strings
   const changes: { start: number; end: number; text: string }[] = [];
   const strings = new Set<string>();
   const hooked = new Set<ts.FunctionLikeDeclaration>();
-  function containsJsx(node: ts.Node): boolean {
-    if (ts.isJsxElement(node) || ts.isJsxSelfClosingElement(node) || ts.isJsxFragment(node))
-      return true;
-    return ts.forEachChild(node, containsJsx) ?? false;
-  }
   function component(node: ts.Node): ts.FunctionLikeDeclaration | null {
     for (let parent: ts.Node | undefined = node.parent; parent; parent = parent.parent) {
       if (
@@ -89,7 +71,8 @@ export function transformUi(code: string, file: string): { code: string; strings
         owner = owner.parent;
       if (!name && ts.isVariableDeclaration(owner.parent) && ts.isIdentifier(owner.parent.name))
         name = owner.parent.name.text;
-      if (/^[A-Z]|^use[A-Z]/.test(name) && parent.body) return parent;
+      if (/^[A-Z]|^use[A-Z]/.test(name) && parent.body && parent.body.pos <= node.pos)
+        return parent;
     }
     return null;
   }
@@ -97,14 +80,59 @@ export function transformUi(code: string, file: string): { code: string; strings
     if (!human(text)) return;
     strings.add(text);
     const owner = component(node);
-    if (owner) hooked.add(owner);
+    if (owner) {
+      hooked.add(owner);
+      // The compiler must see a dependency on the active language, even for static JSX.
+      expression = expression.replace(/\)(\}?)$/, ", _uiLang)$1");
+    }
     changes.push({
       start: ts.isJsxText(node) ? node.pos : node.getStart(tree),
       end: node.end,
       text: expression,
     });
   }
+  // Translate only expressions authored by the application. Runtime values can be a
+  // project title, a filename, a service name, or even a user's "Save" message.
+  function visible(value: ts.Expression): void {
+    if (ts.isStringLiteralLike(value)) {
+      mark(value, value.text, `_uiText(${JSON.stringify(value.text)})`);
+    } else if (ts.isTemplateExpression(value)) {
+      const text =
+        value.head.text +
+        value.templateSpans.map((part, index) => `{${index}}${part.literal.text}`).join("");
+      const args = value.templateSpans.map((part) => part.expression.getText(tree));
+      mark(value, text, `_uiFormat(${JSON.stringify(text)}, [${args.join(",")}])`);
+    } else if (ts.isConditionalExpression(value)) {
+      visible(value.whenTrue);
+      visible(value.whenFalse);
+    } else if (ts.isParenthesizedExpression(value)) {
+      visible(value.expression);
+    } else if (
+      ts.isBinaryExpression(value) &&
+      (value.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken ||
+        value.operatorToken.kind === ts.SyntaxKind.BarBarToken ||
+        value.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken)
+    ) {
+      visible(value.right);
+    } else {
+      visit(value);
+    }
+  }
+
   function visit(node: ts.Node) {
+    if (
+      ts.isCallExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      ((node.expression.text === "uiText" && node.arguments.length === 1) ||
+        (node.expression.text === "uiFormat" && node.arguments.length === 2))
+    ) {
+      const owner = component(node);
+      if (owner) {
+        hooked.add(owner);
+        const end = node.arguments.at(-1)!.end;
+        changes.push({ start: end, end, text: ", _uiLang" });
+      }
+    }
     if (
       ts.isJsxElement(node) &&
       ["T", "code", "pre", "script", "style", "svg"].includes(
@@ -113,58 +141,19 @@ export function transformUi(code: string, file: string): { code: string; strings
     )
       return;
     if (ts.isJsxText(node)) {
-      const text = jsxText(node.getText(tree));
+      const text = jsxText(node.text);
       mark(node, text, `{_uiText(${JSON.stringify(text)})}`);
       return;
     }
     if (ts.isJsxAttribute(node) && node.initializer && attributes.has(node.name.getText(tree))) {
       if (ts.isStringLiteral(node.initializer)) {
-        const text = node.initializer.text;
+        const text = jsxText(node.initializer.text);
         mark(node.initializer, text, `{_uiText(${JSON.stringify(text)})}`);
       } else if (ts.isJsxExpression(node.initializer) && node.initializer.expression) {
-        const value = node.initializer.expression;
-        if (containsJsx(value)) {
-          ts.forEachChild(node.initializer, visit);
-          return;
-        }
-        if (ts.isStringLiteral(value) || ts.isNoSubstitutionTemplateLiteral(value))
-          mark(value, value.text, `_uiText(${JSON.stringify(value.text)})`);
-        else if (ts.isTemplateExpression(value)) {
-          const text =
-            value.head.text +
-            value.templateSpans.map((part, index) => `{${index}}${part.literal.text}`).join("");
-          mark(
-            value,
-            text,
-            `_uiFormat(${JSON.stringify(text)}, [${value.templateSpans.map((part) => part.expression.getText(tree)).join(",")}])`,
-          );
-        } else {
-          const owner = component(node);
-          if (owner) hooked.add(owner);
-          changes.push({
-            start: value.getStart(tree),
-            end: value.end,
-            text: `_uiValue(${value.getText(tree)})`,
-          });
-        }
+        visible(node.initializer.expression);
+      } else {
+        visit(node.initializer);
       }
-      return;
-    }
-    if (
-      ts.isJsxExpression(node) &&
-      node.expression &&
-      !containsJsx(node.expression) &&
-      ts.isJsxElement(node.parent) &&
-      uiChildren.has(node.parent.openingElement.tagName.getText(tree))
-    ) {
-      const value = node.expression;
-      const owner = component(node);
-      if (owner) hooked.add(owner);
-      changes.push({
-        start: value.getStart(tree),
-        end: value.end,
-        text: `_uiValue(${value.getText(tree)})`,
-      });
       return;
     }
     if (
@@ -172,17 +161,20 @@ export function transformUi(code: string, file: string): { code: string; strings
       node.expression &&
       (ts.isJsxElement(node.parent) || ts.isJsxFragment(node.parent))
     ) {
-      const before = changes.length;
-      const leaf = (value: ts.Expression): void => {
-        if (ts.isStringLiteral(value) || ts.isNoSubstitutionTemplateLiteral(value))
-          mark(value, value.text, `_uiText(${JSON.stringify(value.text)})`);
-        else if (ts.isConditionalExpression(value)) {
-          leaf(value.whenTrue);
-          leaf(value.whenFalse);
-        }
-      };
-      leaf(node.expression);
-      if (changes.length > before) return;
+      visible(node.expression);
+      return;
+    }
+    if (
+      ts.isPropertyAssignment(node) &&
+      attributes.has(node.name.getText(tree)) &&
+      ts.isObjectLiteralExpression(node.parent) &&
+      ts.isCallExpression(node.parent.parent) &&
+      /(?:^|\.)(?:toastManager|threadToastManager|stackedThreadToast)(?:\.add|\.update)?$/.test(
+        node.parent.parent.expression.getText(tree),
+      )
+    ) {
+      visible(node.initializer);
+      return;
     }
     ts.forEachChild(node, visit);
   }
@@ -194,13 +186,13 @@ export function transformUi(code: string, file: string): { code: string; strings
       changes.push({
         start: body.getStart(tree) + 1,
         end: body.getStart(tree) + 1,
-        text: "\n_uiLocale();\n",
+        text: "\nconst _uiLang = _uiLocale();\n",
       });
     else {
       changes.push({
         start: body.getStart(tree),
         end: body.getStart(tree),
-        text: "{ _uiLocale(); return (",
+        text: "{ const _uiLang = _uiLocale(); return (",
       });
       changes.push({ start: body.end, end: body.end, text: "); }" });
     }
@@ -209,7 +201,7 @@ export function transformUi(code: string, file: string): { code: string; strings
   for (const change of changes)
     code = code.slice(0, change.start) + change.text + code.slice(change.end);
   return {
-    code: `import { uiText as _uiText, uiFormat as _uiFormat, uiValue as _uiValue, useUiLocale as _uiLocale } from "~/i18n/uiText";\n${code}`,
+    code: `import { uiText as _uiText, uiFormat as _uiFormat, useUiLocale as _uiLocale } from "~/i18n/uiText";\n${code}`,
     strings: [...strings],
   };
 }

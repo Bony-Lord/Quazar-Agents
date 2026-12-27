@@ -37,20 +37,20 @@ export function InteractiveHtmlBlock({
   return (
     <div className="my-3 overflow-hidden rounded-lg border border-border" data-interactive-html>
       <div className="flex items-center gap-2 bg-muted px-3 py-1.5 text-xs">
-        <span className="mr-auto">Интерактивный результат</span>
+        <span className="mr-auto">Interactive result</span>
         <Button size="xs" variant="ghost" disabled={!ready} onClick={() => setActive(!active)}>
-          {active ? "Остановить" : "Открыть"}
+          {active ? "Stop" : "Open"}
         </Button>
         <Button size="xs" variant="ghost" onClick={() => setSource(!source)}>
-          {source ? "Скрыть код" : "Код"}
+          {source ? "Hide code" : "Code"}
         </Button>
         <Button size="xs" variant="ghost" disabled={!ready} onClick={download}>
-          Скачать HTML
+          Download HTML
         </Button>
       </div>
       {active && ready ? (
         <iframe
-          title="Интерактивный результат"
+          title="Interactive result"
           sandbox="allow-scripts"
           referrerPolicy="no-referrer"
           srcDoc={interactiveHtmlDocument(code)}
@@ -58,7 +58,7 @@ export function InteractiveHtmlBlock({
         />
       ) : (
         <p className="m-3 text-xs text-muted-foreground">
-          График, симуляция или форма. Открывается без доступа к сети и файлам компьютера.
+          A chart, simulation, or form. Opens without network or local file access.
         </p>
       )}
       {source ? children : null}

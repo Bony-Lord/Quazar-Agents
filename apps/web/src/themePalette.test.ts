@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 import { converter } from "culori/fn";
-import { BUILT_IN_THEMES } from "@t3tools/shared/themePalettes";
+import { BUILT_IN_THEMES, MT_CODE_THEME } from "@t3tools/shared/themePalettes";
 
 import { CONTEXT_CHIP_ACCENTS, contextChipColorVariable } from "./lib/contextChipAccents";
 import { appAtomRegistry } from "./rpc/atomRegistry";
@@ -24,6 +24,7 @@ import {
   replaceCustomThemeCollection,
   resolveDesktopTheme,
   resolveThemeAppearance,
+  resolveThemeHalf,
   serializeThemeFile,
   T3_CHAT_THEME,
   GROVE_THEME,
@@ -64,6 +65,47 @@ function contrastRatio(first: string, second: string): number {
   const darker = Math.min(luminance(first), luminance(second));
   return (lighter + 0.05) / (darker + 0.05);
 }
+
+it("keeps Nebula optional and separate from the MT palette", () => {
+  const nebula = getThemeDefinition("mt-nebula");
+  expect(nebula?.appearance).toBe("dark");
+  expect(nebula?.colors.canvas).not.toBe(MT_CODE_THEME.variants?.dark?.canvas);
+  expect(getThemeDefinition("mt-code")).toEqual(MT_CODE_THEME);
+});
+
+describe("MT Code surfaces", () => {
+  it.each(["light", "dark"] as const)("keeps %s text and controls distinct", (mode) => {
+    const colors = getThemeColorsForMode(MT_CODE_THEME, mode)!;
+    for (const [ink, paper] of [
+      ["text", "canvas"],
+      ["textMuted", "canvas"],
+      ["mutedForeground", "muted"],
+      ["secondaryForeground", "secondary"],
+      ["placeholder", "surfaceRaised"],
+      ["toolbarForeground", "toolbar"],
+      ["toolbarControlForeground", "toolbarControlHover"],
+      ["sidebarForeground", "sidebar"],
+      ["sidebarMutedForeground", "sidebarRowSelected"],
+      ["accentForeground", "accent"],
+      ["accentSurfaceForeground", "accentSurface"],
+      ["messageForeground", "messageSurface"],
+      ["messageActionForeground", "messageAction"],
+      ["errorForeground", "errorSurface"],
+      ["warningForeground", "warningSurface"],
+      ["updateForeground", "updateSurface"],
+      ["codeForeground", "codeBackground"],
+      ["terminalForeground", "terminalBackground"],
+    ] as const) {
+      expect(
+        contrastRatio(colors[ink], colors[paper]),
+        ink + " on " + paper,
+      ).toBeGreaterThanOrEqual(4.5);
+    }
+    expect(contrastRatio(colors.focus, colors.canvas)).toBeGreaterThanOrEqual(3);
+    expect(asHex(colors.canvas)).not.toBe(asHex(colors.surface));
+    expect(asHex(colors.sidebarRowSelected)).not.toBe(asHex(colors.sidebar));
+  });
+});
 
 describe("theme files", () => {
   it("gives non-Latin theme names distinct stable ids", () => {
@@ -709,6 +751,13 @@ describe("context chip colors", () => {
 });
 
 describe("stored theme preferences", () => {
+  it("uses a separate dark space mode without changing either selected palette", () => {
+    const halves = { light: "mt-code", dark: "ocean" };
+    expect(resolveThemeAppearance("mt-code", false, false, "space", halves)).toBe("dark");
+    expect(resolveDesktopTheme("mt-code", false, "space", halves)).toBe("dark");
+    expect(resolveThemeAppearance("mt-code", false, true, "system", halves)).toBe("light");
+    expect(resolveThemeHalf("mt-code", halves, "dark")).toBe("ocean");
+  });
   it("lets built-in and published halves unlock an appearance the base theme lacks", () => {
     const lightOnly = parseThemeFile({
       version: THEME_FILE_VERSION,

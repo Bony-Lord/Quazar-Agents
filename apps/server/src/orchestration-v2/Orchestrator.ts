@@ -2091,7 +2091,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       | "notification"
     >,
     runId: RunId,
-    source?: "resume" | "steer",
+    source?: "resume" | "steer" | "fresh",
   ) {
     const automatic =
       message.createdBy === "agent" &&
@@ -3363,7 +3363,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       const detachReason = freshContext
         ? FRESH_CONTEXT_DETACH_REASON
         : "Provider or model selection changed.";
-      const workGoals = yield* goalsForInput(projection.thread, queuedMessage, queuedRun.id);
+      const workGoals = yield* goalsForInput(
+        projection.thread,
+        queuedMessage,
+        queuedRun.id,
+        freshContext ? "fresh" : undefined,
+      );
       yield* writeSystemEvents(
         [
           ...(selectionChanged || workGoals !== projection.thread.workGoals
@@ -8353,11 +8358,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       projection.thread,
       { ...command, id: command.messageId, text: dispatchText, delegatedCompletion },
       runId,
-      command.manualContinuationOfRunId ||
-        command.restartContinuationOfRunId ||
-        command.usageLimitContinuationOfRunId
-        ? "resume"
-        : undefined,
+      freshContext
+        ? "fresh"
+        : command.manualContinuationOfRunId ||
+            command.restartContinuationOfRunId ||
+            command.usageLimitContinuationOfRunId
+          ? "resume"
+          : undefined,
     );
     const hasNewSelection =
       !modelSelectionsEqual(projection.thread.modelSelection, modelSelection) ||

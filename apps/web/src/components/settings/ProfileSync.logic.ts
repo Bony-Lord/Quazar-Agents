@@ -86,7 +86,12 @@ export async function fileForProfile(file: File) {
   });
 }
 export function checkProfile(raw: unknown): TransferProfile {
-  const data = decode(raw);
+  let data: TransferProfile;
+  try {
+    data = decode(raw);
+  } catch {
+    throw new Error("archive");
+  }
   if (data.file) checkFile(data.file);
   const seen = new Set<string>();
   for (const a of data.accounts) {
@@ -99,10 +104,18 @@ export function checkProfile(raw: unknown): TransferProfile {
       throw new Error("account");
     seen.add(a.id);
   }
-  const skills = data.preferences?.agentSkillPreferences;
-  if (skills && [...skills.order, ...skills.disabled].some((name) => !skillNames.has(name)))
-    throw new Error("skills");
   return data;
+}
+
+function exportableAccount(id: string, entry: ProviderInstanceConfig) {
+  return !entry.hidden && !entry.expiresAt && drivers.has(entry.driver) && validId(id);
+}
+
+export function omittedAccountLabelCount(settings: Settings) {
+  return Object.entries(settings.providerInstances).filter(
+    ([id, entry]) =>
+      exportableAccount(id, entry) && entry.displayName && !labelOk(entry.displayName),
+  ).length;
 }
 
 export function exportProfile(
@@ -117,8 +130,7 @@ export function exportProfile(
   const { agentSkillPreferences: skills, agentWorkModes } = settings;
   const accounts = selection.accounts
     ? Object.entries(settings.providerInstances).flatMap(([id, entry]) => {
-        if (entry.hidden || entry.expiresAt || !drivers.has(entry.driver) || !validId(id))
-          return [];
+        if (!exportableAccount(id, entry)) return [];
         const { driver, displayName, accountTier, usagePolicy } = entry;
         return [
           {
@@ -183,8 +195,21 @@ export function planProfile(data: TransferProfile, settings: Settings) {
       });
     }
   }
-  const patch: ServerSettingsPatch = data.preferences ?? {};
-  return { skipped, changes, patch };
+  const { agentSkillPreferences, ...otherPreferences } = data.preferences ?? {};
+  // Keep the entire local order and disabled list together. A foreign skill
+  // list must never accidentally re-enable a locally disabled skill.
+  const unknownSkills = agentSkillPreferences
+    ? new Set(
+        [...agentSkillPreferences.order, ...agentSkillPreferences.disabled].filter(
+          (name) => !skillNames.has(name),
+        ),
+      ).size
+    : 0;
+  const patch: ServerSettingsPatch = {
+    ...otherPreferences,
+    ...(agentSkillPreferences && !unknownSkills ? { agentSkillPreferences } : {}),
+  };
+  return { skipped, changes, patch, unknownSkills };
 }
 
 const context = encoder.encode("MT Code profile v1");

@@ -361,9 +361,13 @@ export const showContextMenu = DesktopIpc.makeIpcMethod({
 
 export const openExternal = DesktopIpc.makeIpcMethod({
   channel: IpcChannels.OPEN_EXTERNAL_CHANNEL,
-  payload: Schema.String,
+  payload: Schema.Union([
+    Schema.String,
+    Schema.Struct({ url: Schema.String, mode: Schema.Literal("regular") }),
+  ]),
   result: Schema.Boolean,
-  handler: Effect.fn("desktop.ipc.window.openExternal")(function* (url) {
+  handler: Effect.fn("desktop.ipc.window.openExternal")(function* (input) {
+    const url = typeof input === "string" ? input : input.url;
     const runPromise = Effect.runPromiseWith(yield* Effect.context<ElectronShell.ElectronShell>());
     const shell = yield* ElectronShell.ElectronShell;
     const clientSettings = yield* DesktopClientSettings.DesktopClientSettings;
@@ -371,7 +375,10 @@ export const openExternal = DesktopIpc.makeIpcMethod({
     return yield* Effect.promise(() =>
       openExternalBrowser(
         url,
-        { browser: settings.externalBrowser, private: settings.externalBrowserPrivate },
+        {
+          browser: settings.externalBrowser,
+          private: typeof input === "string" && settings.externalBrowserPrivate,
+        },
         (target) => runPromise(shell.openExternal(target)),
       ),
     );

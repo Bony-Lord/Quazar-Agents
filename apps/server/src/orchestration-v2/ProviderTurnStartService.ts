@@ -53,6 +53,7 @@ import {
   historicalMessage,
   latestNativeContextUsage,
 } from "@t3tools/provider-core/server/handoffBudget";
+import { requestContinuity, requestRunIds } from "./requestContinuity.ts";
 import { deliverContextHandoffs, withInlineContext } from "./ContextHandoffDelivery.ts";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
@@ -833,11 +834,32 @@ export const layer: Layer.Layer<
       let resumeFellBack = false;
       const portableResume =
         manualResume && unsentResumeMessage === undefined && session.resumeTurn === undefined;
-      const latestTask = projection.messages.findLast(
-        (entry) => entry.role === "user" && entry.createdBy === "user" && entry.text.trim() !== "",
-      );
+      // A regular turn stays on the narrow turn-start projection. Only a
+      // continuation needs the earlier user messages (including accepted steers).
+      const registry = projection.thread.workGoals;
+      const requestRuns =
+        registry?.runId === run.id && registry.items.length > 0
+          ? []
+          : requestRunIds(
+              projection.thread,
+              projection.runs,
+              run,
+              message,
+              attempt.reason === "steering_restart",
+            );
+      const requestContext = requestRuns.length
+        ? requestContinuity(
+            run,
+            requestRuns,
+            (yield* projectionStore.getThreadRecords(input.threadId, ["messages"], {
+              messageRoles: ["user"],
+              messageRunIds: requestRuns,
+            })).messages,
+            providerMessage,
+          )
+        : "";
       const userText = portableResume
-        ? `[MT Code: пользователь нажал «Продолжить». Провайдер не поддерживает native resume, поэтому отправлено системное продолжение с сохранённым контекстом. Продолжи последнюю незавершённую задачу в текущем рабочем каталоге и пределах прежних разрешений. Сначала проверь доступные файлы инструментами, не проси вставлять их содержимое без проверки доступа.]${latestTask ? `\nПоследняя задача пользователя: ${latestTask.text.slice(-4000)}` : ""}`
+        ? "[MT Code: пользователь нажал «Продолжить». Возобнови все незавершённые просьбы с последнего проверенного шага. Учитывай дополнения и отмены. Не повторяй выполненное. Сначала проверь состояние файлов и процессов в пределах прежних разрешений.]"
         : projectComposerContextForProvider({
             text: providerMessage.text,
             records: providerMessage.context?.records ?? [],
@@ -1019,7 +1041,7 @@ export const layer: Layer.Layer<
             return handoffBudget({
               tokenCap,
               modelContextWindow,
-              userText: restartNote === "" ? userText : `${restartNote}\n\n${userText}`,
+              userText: [restartNote, requestContext, userText].filter(Boolean).join("\n\n"),
               attachments: providerMessage.attachments,
               providerThread: budgetProviderThread,
               nativeContextEstimate:
@@ -1809,6 +1831,7 @@ export const layer: Layer.Layer<
         appThread: projection.thread,
         providerSessionId,
         session: deliverySession,
+        ...(requestContext ? { requestContext } : {}),
         run: runningRun,
         rootNode: runningRootNode,
         checkpointScope,

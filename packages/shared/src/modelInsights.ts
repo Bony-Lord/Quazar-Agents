@@ -3,6 +3,7 @@ import type { ModelBenchmarkSnapshot } from "./modelBenchmarks.ts";
 import { BENCHMARK_SOURCES, DEFAULT_MODEL_BENCHMARKS, modelBenchmark } from "./modelBenchmarks.ts";
 
 export function modelInsights(input: {
+  locale?: string;
   slug: string;
   driver: string;
   instanceId: string;
@@ -10,12 +11,16 @@ export function modelInsights(input: {
   routingRole?: string | undefined;
   snapshot?: ModelBenchmarkSnapshot | undefined;
 }) {
+  const ru = (input.locale ?? "ru").startsWith("ru");
+  const t = (russian: string, english: string) => (ru ? russian : english);
   const { slug, driver, instanceId, accountTier, routingRole } = input;
   if (slug.startsWith("mt-auto"))
     return {
-      tags: ["Все провайдеры", "По задаче"],
-      detail:
+      tags: [t("Все провайдеры", "All providers"), t("По задаче", "Task-based")],
+      detail: t(
         "Авто выбирает конкретную модель перед запуском. При усложнении агент может передать задачу следующей модели.",
+        "Auto selects a model at launch and can hand off more complex tasks to another model.",
+      ),
     };
   const local = accountTier === "local" || slug.startsWith("ollama-local/");
   const web = isWebChatInstance(instanceId);
@@ -23,32 +28,49 @@ export function modelInsights(input: {
   const measured = modelBenchmark(slug, driver, snapshot);
   const tags = [
     local
-      ? "Локальная"
+      ? t("Локальная", "Local")
       : web
-        ? "Веб"
+        ? t("Веб", "Web")
         : accountTier === "free"
-          ? "Бесплатный доступ"
+          ? t("Бесплатный доступ", "Free access")
           : accountTier === "subscription" || driver === "codex"
-            ? "Подписка"
-            : "Облачная",
+            ? t("Подписка", "Subscription")
+            : t("Облачная", "Cloud"),
   ];
-  if (routingRole === "assistant" || web) tags.push("Помощник");
-  else tags.push("Агент");
-  if (measured.coding) tags.push(`Код · TB ${measured.coding.score}%`);
-  if (measured.intelligence) tags.push(`Рассуждения · AA ${measured.intelligence.score}`);
-  if (driver === "codex" && slug === "gpt-6.1-terra") tags.push("Управление ПК", "Изображения");
+  if (routingRole === "assistant" || web) tags.push(t("Помощник", "Assistant"));
+  else tags.push(t("Агент", "Agent"));
+  if (measured.coding) tags.push(`${t("Код", "Coding")} · TB ${measured.coding.score}%`);
+  if (measured.intelligence)
+    tags.push(`${t("Рассуждения", "Reasoning")} · AA ${measured.intelligence.score}`);
+  if (driver === "codex" && slug === "gpt-6.1-terra")
+    tags.push(t("Управление ПК", "Desktop control"), t("Изображения", "Images"));
   else if (/gemini|claude|gpt-[56]|vision|(?:^|[-_/])vl(?:[-_/]|$)/i.test(slug))
-    tags.push("Изображения");
-  if (!measured.coding && /coder|code|qwen|deepseek/i.test(slug)) tags.push("Профиль: код");
+    tags.push(t("Изображения", "Images"));
+  if (!measured.coding && /coder|code|qwen|deepseek/i.test(slug))
+    tags.push(t("Профиль: код", "Likely fit for coding"));
   const evidence = [
     measured.coding
-      ? `Terminal-Bench ${snapshot.terminalVersion}: ${measured.coding.score}%, ${measured.coding.harness}, effort=${measured.coding.effort}, проверено ${(snapshot.codingCheckedAt ?? snapshot.checkedAt).slice(0, 10)}. ${BENCHMARK_SOURCES.coding}`
-      : "Сопоставимого результата Terminal-Bench для этой версии нет.",
+      ? `Terminal-Bench ${snapshot.terminalVersion}: ${measured.coding.score}%, ${measured.coding.harness}, effort=${measured.coding.effort}, ${t("проверено", "checked")} ${(snapshot.codingCheckedAt ?? snapshot.checkedAt).slice(0, 10)}. ${BENCHMARK_SOURCES.coding}`
+      : t(
+          "Сопоставимого результата Terminal-Bench для этой версии нет.",
+          "No comparable Terminal-Bench result for this version.",
+        ),
     measured.intelligence
-      ? `AA Intelligence Index: ${measured.intelligence.score}, лучший опубликованный режим, проверено ${(snapshot.intelligenceCheckedAt ?? snapshot.checkedAt).slice(0, 10)}. ${BENCHMARK_SOURCES.intelligence}`
-      : "Сопоставимого AA Intelligence Index нет.",
-    `Результаты зависят от режима, инструментов и поставщика. «Профиль» означает предположение по семейству, а не измеренный балл.`,
-    web ? "Веб-адаптер передаёт текст и код; интерфейс сайта открывается отдельно." : "",
+      ? `AA Intelligence Index: ${measured.intelligence.score}, ${t("лучший опубликованный режим, проверено", "best published setting, checked")} ${(snapshot.intelligenceCheckedAt ?? snapshot.checkedAt).slice(0, 10)}. ${BENCHMARK_SOURCES.intelligence}`
+      : t(
+          "Сопоставимого AA Intelligence Index нет.",
+          "No comparable AA Intelligence Index result.",
+        ),
+    t(
+      "Результаты зависят от режима, инструментов и поставщика. Профиль оценивается по семейству модели.",
+      "Results vary by mode, tools and provider. Suggested uses are estimates based on the model family.",
+    ),
+    web
+      ? t(
+          "Веб-адаптер передаёт текст и код. Сайт открывается отдельно.",
+          "The web adapter sends text and code. The site opens separately.",
+        )
+      : "",
   ]
     .filter(Boolean)
     .join("\n");

@@ -54,8 +54,23 @@ export function validateEndpoint(
   return { ok: true };
 }
 
-function stripTrailingSlashes(value: string): string {
-  return value.trim().replace(/\/+$/, "");
+// The same setting drives discovery and chat. A pasted endpoint already names the
+// API prefix, including any reverse proxy path or non-default version.
+function resolveEndpoint(
+  baseUrl: string,
+  format: LocalChatApiFormat,
+  target: "chat" | "models",
+): string {
+  const url = new URL(baseUrl.trim());
+  const path = url.pathname.replace(/\/+$/, "");
+  // React Native's URL implementation can expose read-only pathname and hash.
+  if (format === "ollama") {
+    const root = path.replace(/\/api(?:\/(?:chat|tags))?$/i, "");
+    return url.origin + root + (target === "models" ? "/api/tags" : "/api/chat") + url.search;
+  }
+  const prefix = path.replace(/\/(?:chat\/completions|models)$/i, "");
+  const root = prefix !== path || /\/v\d+$/i.test(path) ? prefix : path + "/v1";
+  return url.origin + root + (target === "models" ? "/models" : "/chat/completions") + url.search;
 }
 
 /**
@@ -63,28 +78,12 @@ function stripTrailingSlashes(value: string): string {
  * an `/v1`-style prefix, or the full chat endpoint pasted by the user.
  */
 export function resolveChatEndpoint(baseUrl: string, apiFormat: LocalChatApiFormat): string {
-  const base = stripTrailingSlashes(baseUrl);
-  if (apiFormat === "ollama") {
-    if (/\/api\/chat$/i.test(base)) return base;
-    if (/\/api$/i.test(base)) return `${base}/chat`;
-    return `${base}/api/chat`;
-  }
-  if (/\/chat\/completions$/i.test(base)) return base;
-  if (/\/v\d+$/i.test(base)) return `${base}/chat/completions`;
-  return `${base}/v1/chat/completions`;
+  return resolveEndpoint(baseUrl, apiFormat, "chat");
 }
 
 /** Resolve the model listing URL for the selected API format. */
 export function resolveModelsEndpoint(baseUrl: string, apiFormat: LocalChatApiFormat): string {
-  const base = stripTrailingSlashes(baseUrl);
-  if (apiFormat === "ollama") {
-    if (/\/api\/tags$/i.test(base)) return base;
-    if (/\/api$/i.test(base)) return `${base}/tags`;
-    return `${base}/api/tags`;
-  }
-  if (/\/models$/i.test(base)) return base;
-  if (/\/v\d+$/i.test(base)) return `${base}/models`;
-  return `${base}/v1/models`;
+  return resolveEndpoint(baseUrl, apiFormat, "models");
 }
 
 /** Extract model ids from either OpenAI (`{ data: [{ id }] }`) or Ollama (`{ models: [{ name }] }`). */

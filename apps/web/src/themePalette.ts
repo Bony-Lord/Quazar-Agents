@@ -67,7 +67,7 @@ export type ThemePreference = typeof ThemePreference.Type;
 const THEME_COLOR_ROLE_SET: ReadonlySet<string> = new Set(THEME_COLOR_ROLES);
 export type ThemeColorOverrides = Readonly<Partial<Record<ThemeColorRole, string>>>;
 export type ThemeVariantOverrides = Readonly<Partial<Record<ThemeAppearance, ThemeColorOverrides>>>;
-export type ThemePreferenceMode = ThemeAppearance | "system";
+export type ThemePreferenceMode = ThemeAppearance | "system" | "space";
 export type ThemeCollection = Readonly<{ id: string; label: string }>;
 export type ThemeFile = Readonly<{
   version: typeof THEME_FILE_VERSION;
@@ -1720,6 +1720,7 @@ export function resolveThemeAppearance(
 ): "light" | "dark" {
   const systemAppearance = systemDark ? "dark" : "light";
   const mode = appearanceMode ?? ((followSystem ?? theme === "system") ? "system" : null);
+  if (mode === "space") return "dark";
   if (mode === "system") {
     if (halves?.[systemAppearance]) return systemAppearance;
     const definition = getThemeDefinition(theme);
@@ -1744,6 +1745,7 @@ export function resolveDesktopTheme(
   halves?: ThemeHalves | null,
 ): "light" | "dark" | "system" {
   const mode = appearanceMode ?? ((followSystem ?? theme === "system") ? "system" : null);
+  if (mode === "space") return "dark";
   if (mode === "system") {
     const definition = getThemeDefinition(theme);
     const hasLightMode =

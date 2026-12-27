@@ -1,3 +1,4 @@
+import { uiFormat } from "~/i18n/uiText";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { isSmartModel } from "@t3tools/shared/smartModelRouting";
@@ -32,11 +33,13 @@ export function AutoRouteIndicator({ threadRef }: { readonly threadRef: ScopedTh
         }
       >
         <RouteIcon className="size-3.5 shrink-0" aria-hidden />
-        <span className="max-w-52 truncate">Авто → {name ?? "выбор при отправке"}</span>
+        <span className="max-w-52 truncate">Auto → {name ?? "selected on send"}</span>
       </TooltipTrigger>
       <TooltipPopup side="bottom">
         <div>
-          {name ? `Фактическая модель: ${name}` : "Модель будет выбрана при отправке запроса."}
+          {name
+            ? uiFormat("Actual model: {0}", [name])
+            : "A model will be selected when the request is sent."}
         </div>
         {provider ? (
           <div>
@@ -52,9 +55,9 @@ export function AutoRouteIndicator({ threadRef }: { readonly threadRef: ScopedTh
         {run ? (
           <div>
             {["starting", "running", "waiting"].includes(run.status)
-              ? "Выполняет текущий запрос"
-              : "Выполняла последний запрос"}
-            . Следующий запрос снова оценивает Авто.
+              ? "Handling the current request"
+              : "Handled the last request"}
+            . Auto will evaluate the next request again.
           </div>
         ) : null}
       </TooltipPopup>

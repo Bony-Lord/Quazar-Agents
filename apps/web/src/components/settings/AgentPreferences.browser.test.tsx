@@ -80,3 +80,41 @@ it("persists priority and excludes disabled skills from agent selection", async 
     selectBuiltInSkills("$agent-work $skill-vetter $free-api", priority).map((s) => s.name),
   ).toEqual(["free-api", "skill-vetter"]);
 });
+
+it("previews the unsaved skill selection locally without persisting the example", async () => {
+  const saved: ServerSettingsPatch[] = [];
+  await using _view = await render(
+    <AgentPreferencesForm
+      ru
+      canWrite
+      settings={{}}
+      area="built-in-skills"
+      save={(patch, callbacks) => {
+        saved.push(patch);
+        callbacks.onSaved();
+      }}
+    />,
+  );
+  await page.getByText("Проверить подбор навыков").click();
+  const example = page.getByRole("textbox", { name: "Пример запроса" });
+  await example.fill("Найди бесплатный ИИ и проверь $context-mode $agent-work");
+  const lead = page.getByRole("group", { name: "Основной агент" });
+  const helper = page.getByRole("group", { name: "Помощник" });
+  const results = () =>
+    [lead, helper].map((group) =>
+      Array.from(group.element().querySelectorAll("[data-skill]"), (chip) =>
+        chip.getAttribute("data-skill"),
+      ),
+    );
+  await expect
+    .poll(results)
+    .toEqual([["agent-work", "context-mode", "free-api"], ["context-mode"]]);
+  await page.getByRole("switch", { name: "Бесплатные модели" }).click();
+  await expect.poll(results).toEqual([["agent-work", "context-mode"], ["context-mode"]]);
+  expect(saved).toEqual([]);
+  await page.getByRole("button", { name: "Сохранить" }).click();
+  expect(saved).toHaveLength(1);
+  expect(JSON.stringify(saved)).not.toContain("Найди");
+  await page.getByRole("button", { name: "Очистить пример" }).click();
+  await expect.element(example).toHaveValue("");
+});

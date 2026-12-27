@@ -805,8 +805,8 @@ function SkillRow({ skill }: { readonly skill: PluginMarketplaceSkill }) {
               key={`${finding.file}:${finding.line}:${finding.reason}`}
               className="break-all text-warning"
             >
-              {finding.severity === "block" ? "Высокий риск" : "Проверить"} · {finding.file}:
-              {finding.line} · {finding.reason}
+              {finding.severity === "block" ? "High risk" : "Check"} · {finding.file}:{finding.line}{" "}
+              · {finding.reason}
             </p>
           ))}
           <div className="flex flex-wrap items-center gap-2">

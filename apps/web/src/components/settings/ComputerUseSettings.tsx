@@ -190,8 +190,8 @@ export function ComputerUseSettings() {
       <SettingsSection id="computer-use" title="Computer Use">
         {window.desktopBridge?.computerUsePause ? (
           <SettingsRow
-            title="Управление после Esc"
-            description="Esc останавливает управление ПК. Снять паузу можно здесь или в поле ввода текущего чата."
+            title="Computer control after Esc"
+            description="Esc pauses computer control. Resume here or from the current chat composer."
             control={
               <Button
                 size="sm"
@@ -202,7 +202,7 @@ export function ComputerUseSettings() {
                   }
                 }}
               >
-                Разрешить управление
+                Allow computer control
               </Button>
             }
           />
@@ -405,8 +405,8 @@ export function ComputerUseSettings() {
           ) : null}
           {needsMacPrivacy ? (
             <p className="px-3 text-xs leading-relaxed text-muted-foreground/80 sm:px-4">
-              После выдачи разрешения в системных настройках вернитесь сюда. Статус обновится
-              автоматически.
+              After granting permission in system settings, return here. The status will refresh
+              automatically.
             </p>
           ) : null}
         </SettingsSection>

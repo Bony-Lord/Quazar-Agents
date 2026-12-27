@@ -41,6 +41,7 @@ import { SidebarUpdateArchitectureWarning, SidebarUpdatePill } from "./SidebarUp
 import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
 import { observeResize } from "~/lib/observeResize";
 import { QuickUsageLimits } from "./QuickUsageLimits";
+import { uiText, useUiLocale } from "~/i18n/uiText";
 
 export const SidebarChromeHeader = memo(function SidebarChromeHeader({
   isElectron,
@@ -136,7 +137,8 @@ function HistoryNavigationButton({
 }) {
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const enabled = useCanNavigateHistory(direction);
-  const label = direction === "back" ? "Go back" : "Go forward";
+  const locale = useUiLocale();
+  const label = uiText(direction === "back" ? "Go back" : "Go forward", locale);
   const shortcutLabel = shortcutLabelForCommand(
     keybindings,
     direction === "back" ? "navigation.back" : "navigation.forward",
@@ -172,9 +174,7 @@ function HistoryNavigationButton({
 function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
   return (
     <Link
-      aria-label={
-        BRAND_MARK === "MT" ? "MT Code, форк Bony-Lord, главная" : `${APP_BASE_NAME} home`
-      }
+      aria-label={BRAND_MARK === "MT" ? "MT Code, Bony-Lord fork, home" : `${APP_BASE_NAME} home`}
       className={cn(
         "relative z-10 ml-[var(--workspace-titlebar-content-left)] hidden h-7 w-fit min-w-0 shrink-0 items-center overflow-hidden rounded-md outline-hidden ring-ring focus-visible:ring-2 focus-visible:ring-inset md:flex",
         onBackdrop ? "text-white" : "text-foreground",

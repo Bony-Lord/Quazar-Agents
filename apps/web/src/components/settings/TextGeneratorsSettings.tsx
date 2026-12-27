@@ -265,6 +265,9 @@ function TextGeneratorWizard({
   const [preset, setPreset] = useState(TEXT_GENERATOR_PRESETS[0]!);
   const [baseUrl, setBaseUrl] = useState(existing?.baseUrl ?? preset.baseUrl);
   const [label, setLabel] = useState(existing?.label ?? "");
+  const [apiKeyEnv, setApiKeyEnv] = useState(
+    existing?.apiKeyEnv ?? (editing === "new" ? (preset.apiKeyEnv ?? "") : ""),
+  );
   const secretSources = useSecretSources(environmentId);
   const [keyDraft, setKeyDraft] = useState<string | SecretReference>(
     isSecretReference(existing?.apiKey) ? existing.apiKey : "",
@@ -287,14 +290,19 @@ function TextGeneratorWizard({
     ...(label.trim() ? { label: label.trim() } : {}),
     baseUrl: baseUrl.trim(),
     apiKey,
+    ...(apiKeyEnv.trim() ? { apiKeyEnv: apiKeyEnv.trim() } : {}),
     enabled: existing?.enabled ?? true,
   });
-  const keyRequired = existing === null && preset.id !== "custom";
+  const keyRequired =
+    existing === null && preset.requiresApiKey === true && apiKeyEnv.trim() === "";
   // Presets know their URL; only a custom endpoint, or one already saved as such, asks for it.
-  const showBaseUrl =
+  const savedPreset =
     existing === null
-      ? preset.id === "custom"
-      : !["openai", "anthropic", "openrouter"].includes(textGeneratorBrand(existing));
+      ? undefined
+      : TEXT_GENERATOR_PRESETS.find(
+          (candidate) => candidate.baseUrl === existing.baseUrl && candidate.kind === existing.kind,
+        );
+  const showBaseUrl = existing === null ? preset.id === "custom" : savedPreset === undefined;
   const canConnect = keyValid && Option.isSome(config) && (!keyRequired || apiKey !== "");
   const name = Option.isSome(config) ? textGeneratorDisplayName(config.value) : preset.label;
 
@@ -326,7 +334,7 @@ function TextGeneratorWizard({
       <WizardPopup>
         <WizardHeader
           title={existing ? `Edit ${textGeneratorDisplayName(existing)}` : "Add a text generator"}
-          description="Writes thread titles, commit messages, and other short text without starting a coding agent. Your API key is stored on this environment."
+          description="Writes thread titles, commit messages, and other short text without starting a coding agent. Keys stay on this environment, or can come from a server environment variable."
         >
           <WizardSteps
             steps={STEPS}
@@ -369,6 +377,7 @@ function TextGeneratorWizard({
                             onClick={() => {
                               setPreset(candidate);
                               setBaseUrl(candidate.baseUrl);
+                              setApiKeyEnv(candidate.apiKeyEnv ?? "");
                               setCheckError(null);
                             }}
                           >
@@ -422,6 +431,25 @@ function TextGeneratorWizard({
                     autoFocus={existing === null && preset.id !== "custom"}
                     onValidityChange={setKeyValid}
                   />
+                </div>
+                <div className="grid gap-1.5">
+                  <Label htmlFor="text-generator-key-env">
+                    Token environment variable (optional)
+                  </Label>
+                  <Input
+                    id="text-generator-key-env"
+                    placeholder={preset.apiKeyEnv ?? "OPENAI_API_KEY"}
+                    value={apiKeyEnv}
+                    onChange={(event) => {
+                      setApiKeyEnv(event.target.value);
+                      setCheckError(null);
+                    }}
+                    spellCheck={false}
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    The server reads this variable when the key field is empty. The variable name is
+                    saved, the token stays in the server environment.
+                  </p>
                 </div>
                 <div className="grid gap-1.5">
                   <Label htmlFor="text-generator-label">Name (optional)</Label>

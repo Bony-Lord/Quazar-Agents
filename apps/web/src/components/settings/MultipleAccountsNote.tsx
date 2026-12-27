@@ -31,8 +31,8 @@ export function MultipleAccountsNote({
       <InfoIcon aria-hidden />
       <AlertDescription>
         <p>
-          Для каждого аккаунта {providerName} сохраняется отдельный вход. Переключение использует
-          сохранённые сеансы. Автопереключение при исчерпании лимита настраивается в разделе «Чаты».
+          Each account for {providerName} has a separate sign-in. Switching uses saved sessions. You
+          can enable automatic switching when a limit is reached in Chat settings.
         </p>
       </AlertDescription>
     </Alert>

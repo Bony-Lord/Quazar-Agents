@@ -30,6 +30,7 @@ import {
 } from "@t3tools/contracts";
 import { createModelSelection, pickModelSelection } from "@t3tools/shared/model";
 import { resolveSpeechPostProcessingModelSelection } from "@t3tools/shared/serverSettings";
+import { downloadPercent } from "@t3tools/shared/downloadProgress";
 import { cloudSpeechLanguages } from "@t3tools/shared/speech";
 import {
   ArrowDownUpIcon,
@@ -204,7 +205,7 @@ function ModelBadge(props: { icon: ReactNode; label: string; tooltip: string }) 
 function ModelCard(props: ModelCardProps) {
   const { model } = props;
   const downloading = model.state === "downloading" || model.state === "verifying";
-  const progress = model.downloaded === undefined ? 0 : (model.downloaded / model.size) * 100;
+  const progress = downloadPercent(model.downloaded, model.size);
   return (
     <div className="@container/model px-3 py-3">
       <div
@@ -269,18 +270,20 @@ function ModelCard(props: ModelCardProps) {
                 aria-label={`${model.name} download progress`}
                 aria-valuemin={0}
                 aria-valuemax={100}
-                aria-valuenow={Math.round(progress)}
+                aria-valuenow={progress ?? undefined}
                 className="h-1 overflow-hidden rounded-full bg-muted"
               >
                 <div
                   className="h-full bg-primary transition-[width] duration-200"
-                  style={{ width: `${progress}%` }}
+                  style={{ width: `${progress ?? 0}%` }}
                 />
               </div>
               <p className="mt-1 text-2xs text-muted-foreground">
                 {model.state === "verifying"
                   ? "Verifying download…"
-                  : `${Math.round(progress)}% downloaded`}
+                  : progress === null
+                    ? "Starting download…"
+                    : `${progress.toFixed(1)}% downloaded`}
               </p>
             </div>
           ) : null}

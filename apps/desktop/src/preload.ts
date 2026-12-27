@@ -288,11 +288,15 @@ contextBridge.exposeInMainWorld("desktopBridge", {
     ipcRenderer.invoke(IpcChannels.CANCEL_PROVIDER_AUTH_CALLBACK_CHANNEL, url),
   openExternal: (url: string) => ipcRenderer.invoke(IpcChannels.OPEN_EXTERNAL_CHANNEL, url),
   webChat: (input) => ipcRenderer.invoke(IpcChannels.WEB_CHAT_CHANNEL, input),
+  openRegularExternal: (url: string) =>
+    ipcRenderer.invoke(IpcChannels.OPEN_EXTERNAL_CHANNEL, { url, mode: "regular" }),
   openPrivateExternal: (url: string) =>
     ipcRenderer.invoke(IpcChannels.OPEN_PRIVATE_EXTERNAL_CHANNEL, url),
   listExternalBrowsers: () =>
     ipcRenderer.invoke(IpcChannels.LIST_EXTERNAL_BROWSERS_CHANNEL, undefined),
+  profileGitHubAccount: () => ipcRenderer.invoke(IpcChannels.PROFILE_GITHUB_ACCOUNT_CHANNEL),
   syncProfile: (request) => ipcRenderer.invoke(IpcChannels.PROFILE_SYNC_CHANNEL, request),
+  desktopSetup: (request) => ipcRenderer.invoke(IpcChannels.DESKTOP_SETUP_CHANNEL, request),
   manageSkills: (request) => ipcRenderer.invoke(IpcChannels.MANAGE_SKILLS_CHANNEL, request),
   computerUsePause: (resume = false) =>
     ipcRenderer.invoke(IpcChannels.COMPUTER_USE_PAUSE_CHANNEL, resume),

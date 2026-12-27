@@ -38,7 +38,7 @@ function ClerkGate({ children }: { readonly children: React.ReactNode }) {
       fallback={
         <div id="boot-shell">
           <div id="boot-shell-card" role="status">
-            Подключение к MT Code…
+            Connecting to MT Code…
           </div>
         </div>
       }
@@ -75,11 +75,7 @@ const clerkGateModule =
 
 // React's first commit clears the #root boot splash, so resolve the Clerk gate and the
 // initial route chunks first; the splash then holds until real UI paints.
-export const startup = Promise.all([
-  clerkGateModule,
-  // Chained so settings have usually hydrated; English resolves without a chunk load.
-  router.load().then(whenLocaleReady),
-])
+export const startup = Promise.all([clerkGateModule, router.load(), whenLocaleReady()])
   .then(() => {
     // A route chunk failure still resolves router.load(): the error is parked in
     // the lazy component and surfaces through the route error boundary.

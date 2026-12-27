@@ -1,3 +1,4 @@
+import { uiFormat, uiText } from "~/i18n/uiText";
 import type { ServerProviderUsageWindow } from "@t3tools/contracts";
 import { activeUsageWindow } from "@t3tools/shared/usageLimits";
 
@@ -39,7 +40,7 @@ export interface UsageRing {
   readonly description: string;
 }
 
-const DEFAULT_SUMMARY = "Нет данных о лимитах";
+const DEFAULT_SUMMARY = "No usage data";
 
 function usageWindowKey(window: ServerProviderUsageWindow): string {
   const id = typeof window.id === "string" ? window.id.trim() : "";
@@ -61,12 +62,12 @@ function usageWindowRank(window: ServerProviderUsageWindow): number {
 }
 
 function usageWindowLabel(window: ServerProviderUsageWindow): string {
-  if (window.kind === "weekly") return "Недельный лимит";
+  if (window.kind === "weekly") return uiText("Weekly limit");
   if (window.kind === "session") {
-    return window.windowDurationMins === 300 ? "5-часовой лимит" : "Сессия";
+    return window.windowDurationMins === 300 ? uiText("5-hour limit") : uiText("Session");
   }
-  if (window.kind === "monthly") return window.label || "Месячный лимит";
-  return window.label || "Другой лимит";
+  if (window.kind === "monthly") return window.label || uiText("Monthly limit");
+  return window.label || uiText("Other limit");
 }
 
 /** Remaining quota clamped to 0..100 and rounded to tenths; null when the reading is unknown. */
@@ -78,7 +79,7 @@ export function usageRemainingPercent(window: ServerProviderUsageWindow): number
 }
 
 export function formatUsagePercent(remainingPercent: number | null): string {
-  return remainingPercent === null ? "нет данных" : `${remainingPercent.toFixed(1)}%`;
+  return remainingPercent === null ? uiText("no data") : `${remainingPercent.toFixed(1)}%`;
 }
 
 export function usageWindowPercentLabel(window: ServerProviderUsageWindow): string {
@@ -87,7 +88,7 @@ export function usageWindowPercentLabel(window: ServerProviderUsageWindow): stri
 
 export function usageWindowSummary(window: ServerProviderUsageWindow): string {
   const percent = usageRemainingPercent(window);
-  return `${usageWindowLabel(window)} · ${percent === null ? "нет данных" : `осталось ${percent.toFixed(1)}%`}`;
+  return `${usageWindowLabel(window)} · ${percent === null ? uiText("no data") : uiFormat("{0}% remaining", [percent.toFixed(1)])}`;
 }
 
 /**
@@ -188,8 +189,8 @@ export function buildUsageRing(
     divisions,
     layout,
     hasKnownValues: divisions.some((division) => division.known),
-    summary: summaries.length > 0 ? summaries.join(" · ") : DEFAULT_SUMMARY,
-    description: summaries.length > 0 ? summaries.join(". ") : DEFAULT_SUMMARY,
+    summary: summaries.length > 0 ? summaries.join(" · ") : uiText(DEFAULT_SUMMARY),
+    description: summaries.length > 0 ? summaries.join(". ") : uiText(DEFAULT_SUMMARY),
   };
 }
 

@@ -66,8 +66,10 @@ const gemini: AcpRegistrySearchAgent = {
 function Step({
   configured = false,
   onPrepared = vi.fn(),
+  onManual = vi.fn(),
 }: {
   readonly configured?: boolean;
+  readonly onManual?: () => void;
   readonly onPrepared?: (agent: AcpRegistrySearchAgent) => void;
 }) {
   const registry = useAcpRegistrySearch(environmentId, true);
@@ -86,7 +88,7 @@ function Step({
           : {}
       }
       onPrepared={onPrepared}
-      onManualConfiguration={vi.fn()}
+      onManualConfiguration={onManual}
     />
   );
 }
@@ -141,4 +143,14 @@ it("leaves out Registry agents that T3 Code supports as their own providers", as
 
   expect(page.getByRole("button", { name: "Add Gemini CLI" }).query()).not.toBeNull();
   expect(page.getByRole("button", { name: "Add Codex" }).query()).toBeNull();
+});
+
+it("offers manual ACP configuration on an empty search", async () => {
+  setup();
+  state.result = { agents: [] };
+  const onManual = vi.fn();
+  await using _screen = await render(<Step onManual={onManual} />);
+  await page.getByRole("button", { name: "Configure ACP manually" }).click();
+  expect(onManual).toHaveBeenCalledOnce();
+  expect(state.prepare).not.toHaveBeenCalled();
 });

@@ -1,3 +1,4 @@
+import { uiText } from "~/i18n/uiText";
 import { WindowsLoginStartupSettings } from "./WindowsLoginStartupSettings";
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import { NotificationSettings } from "./NotificationSettings";
@@ -273,7 +274,10 @@ function AboutVersionSection() {
       ? !canCheckForUpdate(updateState)
       : isDesktopUpdateButtonDisabled(updateState);
 
-  const actionLabel: Record<string, string> = { download: "Что нового", install: "Установить" };
+  const actionLabel: Record<string, string> = {
+    download: uiText("What’s new"),
+    install: uiText("Install"),
+  };
   const statusLabel: Record<string, string> = {
     checking: "Checking…",
     downloading: "Downloading…",
@@ -342,9 +346,9 @@ function AboutVersionSection() {
               {buttonTooltip ? <TooltipPopup>{buttonTooltip}</TooltipPopup> : null}
             </Tooltip>
             <ProviderUpdatesAction
-              emptyTooltip="Нет доступных обновлений провайдеров"
-              label="Обновить провайдеры"
-              pendingLabel="Обновление…"
+              emptyTooltip="No provider updates available"
+              label="Update providers"
+              pendingLabel="Updating…"
               showWhenEmpty
             />
           </div>
@@ -902,14 +906,14 @@ export function GeneralSettingsPanel() {
         />
         <SettingsRow
           {...searchableSetting("subagent-sounds")}
-          description="Если выключено, помощники работают без звуков. Запросы на подтверждение и уведомления остаются видны."
+          description="When off, helpers run silently. Approval requests and notifications remain visible."
           control={
             <Switch
               checked={settings.subagentSoundsEnabled}
               onCheckedChange={(checked) =>
                 updateSettings({ subagentSoundsEnabled: Boolean(checked) })
               }
-              aria-label="Звуки субагентов"
+              aria-label="Subagent sounds"
             />
           }
         />
@@ -2469,7 +2473,7 @@ export function AboutSettingsPanel() {
           {...searchableSetting("privacy-policy")}
           description={
             telemetryOff === undefined
-              ? "How we handle your data, including the anonymous usage data T3 Code collects."
+              ? "Privacy policy and information about anonymous usage data."
               : `How we handle your data. ${telemetryOff}`
           }
           control={

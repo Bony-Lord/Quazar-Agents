@@ -9,6 +9,7 @@ import {
   type DesktopUpdateCheckResult,
   type DesktopUpdateState,
 } from "@t3tools/contracts";
+import { downloadPercent } from "@t3tools/shared/downloadProgress";
 import { errorTag } from "@t3tools/shared/observability";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
@@ -84,7 +85,9 @@ const UpdateInfo = Schema.Struct({
 });
 
 const DownloadProgressInfo = Schema.Struct({
-  percent: Schema.Number,
+  percent: Schema.optionalKey(Schema.Number),
+  transferred: Schema.optionalKey(Schema.Number),
+  total: Schema.optionalKey(Schema.Number),
 });
 export const DESKTOP_UPDATE_INSTALL_RECORD_FILE = "desktop-update-install.json";
 const DesktopUpdateInstallRecord = Schema.fromJsonString(
@@ -337,25 +340,6 @@ function getCanRetryFromState(state: DesktopUpdateState): boolean {
 
 function isOffered(state: DesktopUpdateState): boolean {
   return state.status === "available" || state.status === "downloaded";
-}
-
-function shouldBroadcastDownloadProgress(
-  currentState: DesktopUpdateState,
-  nextPercent: number,
-): boolean {
-  if (currentState.status !== "downloading") {
-    return true;
-  }
-
-  const currentPercent = currentState.downloadPercent;
-  if (currentPercent === null) {
-    return true;
-  }
-
-  // The UI renders tenths, so a value it would print identically is not worth an IPC push.
-  const previousStep = Math.round(currentPercent * 10);
-  const nextStep = Math.round(nextPercent * 10);
-  return nextStep !== previousStep || nextPercent === 100;
 }
 
 function getAutoUpdateDisabledReason(args: {
@@ -1151,12 +1135,18 @@ export const make = Effect.gen(function* () {
     yield* decodeDownloadProgressInfo(raw).pipe(
       Effect.flatMap(
         Effect.fn("desktop.updates.applyDownloadProgress")(function* (progress) {
+          if (progress.percent === undefined && progress.transferred === undefined) return;
           const state = yield* Ref.get(updateStateRef);
-          const percent = Math.floor(progress.percent);
-          if (shouldBroadcastDownloadProgress(state, progress.percent) || state.message !== null) {
-            yield* setState(reduceDesktopUpdateStateOnDownloadProgress(state, progress.percent));
+          const percent = downloadPercent(progress.transferred, progress.total, progress.percent);
+          if (
+            state.status !== "downloading" ||
+            state.downloadPercent !== percent ||
+            state.message !== null
+          ) {
+            yield* setState(reduceDesktopUpdateStateOnDownloadProgress(state, percent));
           }
-          const milestone = percent - (percent % 10);
+          if (percent === null) return;
+          const milestone = Math.floor(percent / 10) * 10;
           const lastLoggedMilestone = yield* Ref.get(lastLoggedDownloadMilestoneRef);
           if (milestone > lastLoggedMilestone) {
             yield* Ref.set(lastLoggedDownloadMilestoneRef, milestone);

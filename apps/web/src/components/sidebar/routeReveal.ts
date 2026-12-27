@@ -39,9 +39,11 @@ export function useActiveRowReveal(reveal: SidebarRouteReveal, routeKey: string 
   const revealRow = (row: HTMLElement | null, rowKey: string): (() => void) | undefined => {
     if (row === null) return undefined;
     if (reveal.pendingKey !== rowKey && !mountRevealOwed.current) return undefined;
+    // The pointer is already over a visible row. Reading its rect here would lay out the new chat mid-commit.
+    const underPointer = row.matches(":hover");
     // The closed narrow sheet keeps rows mounted but hidden, and opening it does not
     // re-render them, so wait for the row to get a box before spending the reveal.
-    if (row.getClientRects().length === 0) {
+    if (!underPointer && row.getClientRects().length === 0) {
       const stopWaiting = observeResize(row, () => {
         if (row.getClientRects().length === 0) return;
         stopWaiting();
@@ -51,10 +53,7 @@ export function useActiveRowReveal(reveal: SidebarRouteReveal, routeKey: string 
     }
     completeSidebarRouteReveal(reveal);
     mountRevealOwed.current = false;
-    // A row under the pointer was just clicked, so it is in view; scrolling it would force a
-    // layout mid-commit. Keyboard activation can come from a focused row scrolled out of view.
-    if (row.matches(":hover")) return undefined;
-    row.scrollIntoView({ block: "nearest" });
+    if (!underPointer) row.scrollIntoView({ block: "nearest" });
     return undefined;
   };
   return revealRow;

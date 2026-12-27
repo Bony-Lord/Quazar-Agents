@@ -1,3 +1,4 @@
+import { uiText } from "~/i18n/uiText";
 import { type ProviderInstanceId, type EnvironmentId } from "@t3tools/contracts";
 import { GlobeIcon, MousePointerClickIcon } from "lucide-react";
 import { useState } from "react";
@@ -5,6 +6,7 @@ import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { Button } from "../ui/button";
 import { toastManager } from "../ui/toast";
+import { WebAppLinks } from "./WebAppLinks";
 import { webSites } from "./modelCatalogBrand";
 
 export function WebChatControls({
@@ -40,16 +42,18 @@ export function WebChatControls({
         if (updated._tag !== "Failure")
           toastManager.add({
             type: "success",
-            title: "Разметка сохранена",
-            description: "Список моделей обновлён.",
+            title: uiText("Layout saved"),
+            description: uiText("Model list updated."),
           });
       }
     } catch (error) {
       toastManager.add({
         type: "error",
-        title: "Не удалось открыть веб-чат",
+        title: uiText("Could not open the web chat"),
         description:
-          error instanceof Error ? error.message : "Проверьте установку Chrome или Edge.",
+          error instanceof Error
+            ? error.message
+            : uiText("Check your Chrome or Edge installation."),
       });
     } finally {
       setPending(false);
@@ -59,7 +63,7 @@ export function WebChatControls({
     <div className="flex min-w-0 flex-wrap items-center gap-1">
       {!compact ? (
         <select
-          aria-label="Сайт веб-чата"
+          aria-label="Web chat site"
           className="h-8 rounded-md border border-border bg-background px-2 text-sm"
           disabled={pending || disabled}
           value={picked}
@@ -76,28 +80,29 @@ export function WebChatControls({
         type="button"
         size="sm"
         variant={compact ? "ghost" : "outline"}
-        title={"Открыть " + config.name + " в отдельном окне"}
-        aria-label={"Открыть " + config.name}
+        title={uiText("Open ") + config.name + uiText(" in a separate window")}
+        aria-label={uiText("Open ") + config.name}
         disabled={disabled || pending}
         onClick={() => void open("open")}
       >
         <GlobeIcon className="size-4" />
-        {compact ? null : "Открыть"}
+        {compact ? null : "Open"}
       </Button>
       <Button
         type="button"
         size="sm"
         variant={compact ? "ghost" : "outline"}
-        title={"Разметить элементы " + config.name}
-        aria-label={"Разметка " + config.name}
+        title={uiText("Map page elements ") + config.name}
+        aria-label={uiText("Layout ") + config.name}
         disabled={disabled || pending}
         onClick={() => void open("layout")}
       >
         <MousePointerClickIcon className="size-4" />
-        {compact ? null : "Разметка"}
+        {compact ? null : "Layout"}
       </Button>
+      {compact ? null : <WebAppLinks disabled={disabled} app={config} />}
       {pending && !compact ? (
-        <span className="text-xs text-muted-foreground">Закройте окно сайта после настройки</span>
+        <span className="text-xs text-muted-foreground">Close the site window after setup</span>
       ) : null}
     </div>
   );

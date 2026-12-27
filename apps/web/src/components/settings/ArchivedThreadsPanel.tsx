@@ -1,3 +1,4 @@
+import { uiText } from "~/i18n/uiText";
 import { settingsScopeEnvironmentLabels } from "./settingsScopeAxis";
 import { Spinner } from "~/components/ui/spinner";
 import { Link } from "@tanstack/react-router";
@@ -26,8 +27,8 @@ import { useRef, useState } from "react";
 import { Tooltip, TooltipTrigger, TooltipPopup } from "../ui/tooltip";
 
 const ARCHIVE_ACTIONS = [
-  { action: "unarchive", label: "Восстановить", Icon: ArchiveX },
-  { action: "delete", label: "Удалить", Icon: Trash2Icon },
+  { action: "unarchive", label: "Restore", Icon: ArchiveX },
+  { action: "delete", label: "Delete", Icon: Trash2Icon },
 ] as const;
 type ArchiveAction = (typeof ARCHIVE_ACTIONS)[number]["action"];
 
@@ -180,7 +181,7 @@ export function ArchivedThreadsPanel() {
       const clicked = await readLocalApi()?.contextMenu.show(
         ARCHIVE_ACTIONS.map(({ action, label }) => ({
           id: action,
-          label,
+          label: uiText(label),
           destructive: action === "delete",
         })),
         position,
@@ -193,9 +194,9 @@ export function ArchivedThreadsPanel() {
 
   return (
     <SettingsPageContainer>
-      <SettingsSection title="Архив проектов">
+      <SettingsSection title="Archived projects">
         {archivedProjectGroups.length === 0 ? (
-          <SettingsRow title="Нет архивных проектов" />
+          <SettingsRow title="No archived projects" />
         ) : (
           archivedProjectGroups.map((group) => (
             <SettingsRow
@@ -213,11 +214,11 @@ export function ArchivedThreadsPanel() {
                     void updateProjectGroup(
                       group.memberProjects,
                       { archived: false },
-                      "Не удалось восстановить проект",
+                      uiText("Could not restore the project"),
                     ).finally(() => setRestoringProject(null));
                   }}
                 >
-                  Восстановить
+                  Restore
                 </Button>
               }
             />
@@ -238,16 +239,16 @@ export function ArchivedThreadsPanel() {
                   <ArchiveIcon className="size-3.5 text-muted-foreground" />
                 )}
                 {isLoadingArchive
-                  ? "Загружаем архив чатов"
+                  ? "Loading archived threads"
                   : archiveError
-                    ? "Не удалось загрузить архив чатов"
-                    : "Нет архивных чатов"}
+                    ? "Could not load archived threads"
+                    : "No archived threads"}
               </span>
             }
             description={
               isLoadingArchive
-                ? "Проверяем подключённые компьютеры."
-                : (archiveError ?? "Здесь появятся архивированные чаты.")
+                ? "Checking connected computers."
+                : (archiveError ?? "Archived threads will appear here.")
             }
           />
         </SettingsSection>
@@ -268,18 +269,34 @@ export function ArchivedThreadsPanel() {
                     event.preventDefault();
                     void handleContextMenu(thread, { x: event.clientX, y: event.clientY });
                   }}
-                    title={<Link to="/$environmentId/$threadId" params={{ environmentId: thread.environmentId, threadId: thread.id }} className="hover:underline">{thread.title}</Link>}
+                  title={
+                    <Link
+                      to="/$environmentId/$threadId"
+                      params={{ environmentId: thread.environmentId, threadId: thread.id }}
+                      className="hover:underline"
+                    >
+                      {thread.title}
+                    </Link>
+                  }
                   description={
                     <span className={hasMultipleEnvironments ? "block truncate" : undefined}>
                       {hasMultipleEnvironments ? `${thread.environmentLabel} · ` : null}
-                      {thread.archivedAt ? <>В архиве <RelativeTime timestamp={thread.archivedAt} /></> : "В архивном проекте"}
-                      {" · Создан "}
+                      {thread.archivedAt ? (
+                        <>
+                          Archived <RelativeTime timestamp={thread.archivedAt} />
+                        </>
+                      ) : (
+                        "In an archived project"
+                      )}
+                      {" · Created "}
                       <RelativeTime timestamp={thread.createdAt} />
                     </span>
                   }
                   control={
                     <div className="flex shrink-0 items-center gap-2">
-                      {ARCHIVE_ACTIONS.filter(({ action }) => action !== "unarchive" || thread.archivedAt !== null).map(({ action, label, Icon }) => (
+                      {ARCHIVE_ACTIONS.filter(
+                        ({ action }) => action !== "unarchive" || thread.archivedAt !== null,
+                      ).map(({ action, label, Icon }) => (
                         <Tooltip key={action}>
                           <TooltipTrigger
                             render={
@@ -287,7 +304,7 @@ export function ArchivedThreadsPanel() {
                                 type="button"
                                 variant={action === "delete" ? "destructive-outline" : "outline"}
                                 size="icon-sm"
-                                aria-label={`${label} ${thread.title}`}
+                                aria-label={`${uiText(label)} ${thread.title}`}
                                 disabled={pendingKeys.has(threadKey)}
                                 onClick={() => void handleThreadAction(action, thread)}
                               />
@@ -295,7 +312,7 @@ export function ArchivedThreadsPanel() {
                           >
                             <Icon className="size-3.5" />
                           </TooltipTrigger>
-                          <TooltipPopup>{label}</TooltipPopup>
+                          <TooltipPopup>{uiText(label)}</TooltipPopup>
                         </Tooltip>
                       ))}
                     </div>

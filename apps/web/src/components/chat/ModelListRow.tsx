@@ -1,3 +1,4 @@
+import { uiFormat } from "~/i18n/uiText";
 import { type ProviderDriverKind, type ProviderInstanceId } from "@t3tools/contracts";
 import { memo } from "react";
 import { CheckIcon, ExternalLinkIcon, StarIcon, RouteIcon } from "lucide-react";
@@ -104,7 +105,7 @@ export const ModelListRow = memo(function ModelListRow(props: {
               <button
                 type="button"
                 className="inline-flex shrink-0 items-center gap-0.5 rounded bg-muted px-1 text-3xs text-muted-foreground hover:text-foreground"
-                aria-label={`Показать модели ${catalog.supplier.name}`}
+                aria-label={uiFormat("Show {0} models", [catalog.supplier.name])}
                 onClick={(event) => {
                   event.stopPropagation();
                   props.onSelectSupplier(props.instanceId);
@@ -116,7 +117,7 @@ export const ModelListRow = memo(function ModelListRow(props: {
               <button
                 type="button"
                 className="p-0.5 hover:text-foreground"
-                aria-label={`Открыть интерфейс ${catalog.supplier.name}`}
+                aria-label={uiFormat("Open {0} interface", [catalog.supplier.name])}
                 onClick={(event) => {
                   event.stopPropagation();
                   void ensureLocalApi().shell.openExternal(catalog.supplier.url);

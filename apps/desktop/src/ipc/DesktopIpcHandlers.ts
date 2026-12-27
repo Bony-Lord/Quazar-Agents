@@ -1,4 +1,5 @@
-import { profileSync } from "./methods/profileSync.ts";
+import { profileGitHubAccount, profileSync } from "./methods/profileSync.ts";
+import { desktopSetup } from "./methods/desktopSetup.ts";
 import { manageSkills } from "./methods/managedSkills.ts";
 import { openTerminal, requestTerminalPermission } from "./methods/terminal.ts";
 import * as Effect from "effect/Effect";
@@ -189,7 +190,9 @@ export const installDesktopIpcHandlers = Effect.fn("desktop.ipc.installHandlers"
   yield* ipc.handle(webChat);
   yield* ipc.handle(openPrivateExternal);
   yield* ipc.handle(listExternalBrowsers);
+  yield* ipc.handle(desktopSetup);
   yield* ipc.handle(manageSkills);
+  yield* ipc.handle(profileGitHubAccount);
   yield* ipc.handle(profileSync);
   yield* ipc.handle(computerUsePause);
   yield* ipc.handle(openTerminal);

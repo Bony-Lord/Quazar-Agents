@@ -41,7 +41,7 @@ import { useSettingsEnvironmentMenu } from "./components/SettingsEnvironmentFilt
 import { useSettingsEnvironmentFilter } from "./settings-environment-filter";
 import { filterSettingsSections } from "./settings-search";
 import { usePaneRole } from "../../components/ui/Pane";
-import { I18nProvider, useGT, useLanguagePreference } from "../../i18n/I18nProvider";
+import { useGT, useLanguagePreference } from "../../i18n/I18nProvider";
 import { nativeLanguageName } from "@t3tools/client-runtime/locales";
 import { SUPPORTED_LOCALES } from "../../i18n/locales";
 
@@ -56,9 +56,7 @@ export function WorkspaceSettingsList() {
   return (
     <SettingsSidebarContext value={list.sidebar ? { selected: list.selected } : null}>
       <View className="flex-1 bg-screen">
-        <I18nProvider>
-          <SettingsListContent />
-        </I18nProvider>
+        <SettingsListContent />
       </View>
     </SettingsSidebarContext>
   );
@@ -83,17 +81,6 @@ function SettingsListContent() {
 }
 
 export function SettingsListScreen(props: {
-  readonly sidebar: boolean;
-  readonly selected: string | null;
-}) {
-  return (
-    <I18nProvider>
-      <TranslatedSettingsListScreen {...props} />
-    </I18nProvider>
-  );
-}
-
-function TranslatedSettingsListScreen(props: {
   readonly sidebar: boolean;
   readonly selected: string | null;
 }) {
@@ -191,18 +178,18 @@ function LocalSettingsRouteScreen() {
     if (enabled) {
       void requestSelfHostedNotificationPermission().catch((error: unknown) => {
         Dialog.alert(
-          "Notifications unavailable",
-          error instanceof Error ? error.message : "Could not enable notifications.",
+          gt("Notifications unavailable"),
+          error instanceof Error ? error.message : gt("Could not enable notifications."),
         );
       });
       return;
     }
     Dialog.alert(
-      "Disable notifications",
-      `Open Android settings to disable notifications for ${getProductName()}.`,
+      gt("Disable notifications"),
+      gt("Open Android settings to disable notifications for {name}.", { name: getProductName() }),
       [
-        { text: "Cancel", style: "cancel" },
-        { text: "Open Settings", onPress: () => void Linking.openSettings() },
+        { text: gt("Cancel"), style: "cancel" },
+        { text: gt("Open Settings"), onPress: () => void Linking.openSettings() },
       ],
     );
   };
@@ -215,10 +202,10 @@ function LocalSettingsRouteScreen() {
           ? [
               {
                 id: "device-notifications",
-                label: "Device Notifications",
+                label: gt("Device Notifications"),
                 toggle: {
                   icon: "bell.badge",
-                  label: "Device Notifications",
+                  label: gt("Device Notifications"),
                   disabled:
                     notificationStatus === "checking" || notificationStatus === "unsupported",
                   value: notificationStatus === "enabled",

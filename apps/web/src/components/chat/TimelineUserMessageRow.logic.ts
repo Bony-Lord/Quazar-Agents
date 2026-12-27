@@ -1,3 +1,4 @@
+import { uiText } from "~/i18n/uiText";
 import { type ChatFileAttachment, type ChatImageAttachment } from "../../types";
 import type { ComposerContextRecord, KnownComposerContextRecord } from "@t3tools/contracts";
 import { asKnownContextRecord } from "~/lib/composerContextRecords";
@@ -16,7 +17,7 @@ export function importedCodexMessageMarkdown(text: string): string {
       )
         return source;
       hasImage = true;
-      const label = name.replace(/[[\]\\]/g, "") || "Изображение";
+      const label = name.replace(/[[\]\\]/g, "") || uiText("Image");
       return `\n\n![${label}](<${normalized}>)\n\n`;
     },
   );

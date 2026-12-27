@@ -21,6 +21,7 @@ import {
   useProject,
   useQuietThreadShell,
 } from "../../state/entities";
+import { showMessageContextMenu } from "../contentContextMenu";
 import { MessageCopyButton } from "./MessageCopyButton";
 import { AssistantCitationSource } from "./AssistantCitationSource";
 import { splitInlineVisualizations } from "@t3tools/shared/inlineVisualization";
@@ -47,6 +48,7 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
     row.message.streaming ? ctx.threadRef : null,
     row.projectedItem?.item.id,
   );
+  const reply = useAssistantReply(row.message, row.projectedItem?.sourceItemId);
   const text = liveText ?? row.message.text;
   const messageText =
     text || (row.message.streaming || row.suppressEmptyResponse ? "" : "(empty response)");
@@ -61,8 +63,11 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
 
   return (
     <>
-      <div className="relative min-w-0 px-1 py-0.5">
-        <MessageAuthorHeading>T3 Code</MessageAuthorHeading>
+      <div
+        className="relative min-w-0 px-1 py-0.5"
+        onContextMenu={(event) => void showMessageContextMenu(event, { text, reply })}
+      >
+        <MessageAuthorHeading>MT Code</MessageAuthorHeading>
         <div data-thread-find-text="true">
           <AssistantCitationSource
             messageId={row.message.id}
@@ -89,6 +94,7 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
                       key={part.key}
                       text={part.text}
                       renderInsights
+                      allowAssistantSettings
                       cwd={ctx.markdownCwd}
                       agentDirectories={agentDirectories}
                       threadRef={threadRef}
@@ -107,6 +113,7 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
               <ChatMarkdown
                 text={messageText}
                 renderInsights
+                allowAssistantSettings
                 cwd={ctx.markdownCwd}
                 agentDirectories={agentDirectories}
                 threadRef={ctx.threadRef ?? undefined}
@@ -158,7 +165,7 @@ export function SentMessageTimelineRow({
 
   return (
     <div className="min-w-0 px-1 py-0.5">
-      <MessageAuthorHeading>T3 Code</MessageAuthorHeading>
+      <MessageAuthorHeading>MT Code</MessageAuthorHeading>
       {/* Sent messages have no message id; citations name their turn item instead. */}
       <AssistantCitationSource
         messageId={MessageId.make(row.id)}
@@ -304,12 +311,13 @@ function AssistantMessageMeta({
   );
 }
 
-function AssistantReplyButton({ message, itemId }: { message: ChatMessage; itemId: TurnItemId }) {
+function useAssistantReply(message: ChatMessage, itemId: TurnItemId | undefined) {
   const ctx = use(TimelineRowCtx);
   const { threadRef, onReplyToResponse } = ctx;
-  if (!threadRef || !onReplyToResponse || !message.text.trim()) return null;
+  if (!threadRef || !itemId || message.streaming || !onReplyToResponse || !message.text.trim())
+    return null;
 
-  const reply = () => {
+  return () => {
     // The meta row can sit below trailing tool rows, so the message may be virtualized away.
     const source = [
       ...document.querySelectorAll<HTMLElement>("[data-assistant-citation-source]"),
@@ -329,7 +337,11 @@ function AssistantReplyButton({ message, itemId }: { message: ChatMessage; itemI
       }),
     );
   };
+}
 
+function AssistantReplyButton({ message, itemId }: { message: ChatMessage; itemId: TurnItemId }) {
+  const reply = useAssistantReply(message, itemId);
+  if (!reply) return null;
   return (
     <Tooltip>
       <TooltipTrigger

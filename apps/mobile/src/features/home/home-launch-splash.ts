@@ -61,15 +61,16 @@ export function useLaunchSplashHomeRowsPending(): boolean {
 }
 
 /**
- * Whether the native splash can hide: after the cached shells are read and Home's list has
- * laid out their rows. One limit ends both waits.
+ * Let the first paint use stored preferences when possible. A stalled store
+ * cannot keep the native splash over the already rendered default theme.
  */
 export function splashCanHide(input: {
   readonly preferencesReady: boolean;
   readonly shellCachesRead: boolean;
   readonly homeRowsPending: boolean;
   readonly waitEnded: boolean;
+  readonly fallbackDue: boolean;
 }): boolean {
-  if (!input.preferencesReady) return false;
+  if (!input.preferencesReady) return input.fallbackDue;
   return input.waitEnded || (input.shellCachesRead && !input.homeRowsPending);
 }

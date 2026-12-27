@@ -145,6 +145,7 @@ it.effect.each([
             }),
             Layer.succeed(DesktopEnvironment.DesktopEnvironment, {
               appVersion: "0.1.3",
+              branding: { baseName: "MT Code" },
               stateDir: "/task/state",
               logDir: "/task/logs",
               path: { join: (...parts: string[]) => parts.join("/") },
@@ -168,7 +169,11 @@ it.effect.each([
             } as unknown as ElectronWindow.ElectronWindow["Service"]),
             Layer.succeed(DesktopUpdates.DesktopUpdates, {
               subscribe: Effect.succeed({
-                latest: updateState({ status: "disabled" }),
+                latest: updateState({
+                  status: "downloading",
+                  availableVersion: "0.1.4",
+                  downloadPercent: visible ? 23.714 : null,
+                }),
                 changes: Stream.empty,
               }),
               check: () => Deferred.succeed(checked, undefined),
@@ -187,7 +192,12 @@ it.effect.each([
       yield* Deferred.await(checked);
       expect(loaded.length).toBe(shouldRecover ? 1 : 0);
       if (shouldRecover) {
-        expect(decodeURIComponent(loaded[0]!)).toContain("Failure details");
+        const html = decodeURIComponent(loaded[0]!);
+        expect(html).toContain("Failure details");
+        expect(html).toContain("<title>MT Code could not start</title>");
+        expect(html).toContain(
+          visible ? "Downloading 0.1.4 (23.7%). MT Code" : "Downloading 0.1.4. MT Code",
+        );
         if (closeMain) yield* Ref.set(mainRef, Option.none());
         yield* SubscriptionRef.set(state.primaryBackendStartup, { _tag: "Ready" });
         yield* Deferred.await(remembered);

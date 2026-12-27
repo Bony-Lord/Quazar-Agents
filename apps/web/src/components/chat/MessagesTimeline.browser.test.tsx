@@ -50,6 +50,7 @@ import { remarkThoughtPreview, THOUGHT_PREVIEW_MAX_LENGTH } from "./TimelineWork
 import { TimelineRowCtx } from "./timelineRowContext";
 import { parseMarkdownWithMath } from "@t3tools/shared/markdownMath";
 import { collectThreadFindRanges } from "./threadFindHighlights";
+import { ensureLocalApi } from "~/localApi";
 import { toastManager } from "../ui/toast";
 import type { CitedHistory } from "./citationProcedure";
 import type { TimelineNavigation } from "./timelineViewport";
@@ -457,6 +458,57 @@ describe("MessagesTimeline work rows", () => {
 });
 
 describe("MessagesTimeline messages", () => {
+  it.each(["user", "assistant"] as const)(
+    "quotes a %s message from the menu without sending its content to the menu host",
+    async (role) => {
+      const source = "First private line\n\nLast private line";
+      await using screen = await renderTimeline([message(source, { role })]);
+      using menu = vi.spyOn(ensureLocalApi().contextMenu, "show").mockResolvedValue("quote");
+      using write = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+      using toast = vi.spyOn(toastManager, "add");
+      const area = screen.container.querySelector<HTMLElement>(
+        role === "user" ? "[data-user-message-bubble]" : "[data-assistant-citation-source]",
+      )!;
+      expect(area).toBeTruthy();
+      await act(async () => {
+        area.dispatchEvent(
+          new MouseEvent("contextmenu", {
+            bubbles: true,
+            cancelable: true,
+            clientX: 24,
+            clientY: 62,
+          }),
+        );
+      });
+      expect(menu).toHaveBeenCalledOnce();
+      expect(menu.mock.calls[0]?.[1]).toEqual({ x: 24, y: 62 });
+      expect(JSON.stringify(menu.mock.calls)).not.toContain("private line");
+      expect(write).toHaveBeenCalledWith("> First private line\n>\n> Last private line");
+      expect(toast).toHaveBeenCalled();
+    },
+  );
+
+  it("preserves native selection commands and ignores a cancelled message menu", async () => {
+    await using screen = await renderTimeline([message("Keep this selection")]);
+    using menu = vi.spyOn(ensureLocalApi().contextMenu, "show").mockResolvedValue(null);
+    using write = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+    const area = screen.container.querySelector<HTMLElement>("[data-user-message-bubble]")!;
+    const selection = document.getSelection()!;
+    const open = () =>
+      area.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+    try {
+      selection.selectAllChildren(area);
+      expect(open()).toBe(true);
+      expect(menu).not.toHaveBeenCalled();
+    } finally {
+      selection.removeAllRanges();
+    }
+    await act(async () => {
+      expect(open()).toBe(false);
+    });
+    expect(menu).toHaveBeenCalledOnce();
+    expect(write).not.toHaveBeenCalled();
+  });
   it("settles when equally long messages have very different rendered heights", async () => {
     const props = baseProps();
     const tall = message("a\n\n".repeat(6000), { role: "assistant" }, "tall");
@@ -1787,7 +1839,7 @@ describe("MessagesTimeline attachments", () => {
     );
   });
 
-  it("opens an image from an expanded tool row as a gallery of the turn's viewed images", async () => {
+  it("opens the selected inline thumbnail in a gallery of the turn's viewed images", async () => {
     stubbedAsset.url =
       "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
     onTestFinished(() => {
@@ -1807,13 +1859,11 @@ describe("MessagesTimeline attachments", () => {
       [read("first.png"), read("second.png"), read("third.png")],
       { onImageExpand, workspaceRoot: "/repo" },
     );
-    await click(screen.button(/^Read 3 files/));
-    await vi.waitFor(() => expect(screen.buttons("Read")).toHaveLength(3));
-    await click(screen.buttons("Read")[1]!);
+    expect(screen.buttons(/^Read 3 files/)).toHaveLength(0);
     const inRow = await vi.waitFor(() => {
-      const image = [...screen.container.querySelectorAll("img")].find(
-        (img) => img.alt === "second.png" && !img.closest("[data-image-gallery]"),
-      );
+      const strip = screen.container.querySelector("[data-image-gallery]");
+      const image = strip?.querySelector<HTMLImageElement>('img[alt="second.png"]');
+      expect(strip?.querySelectorAll("img")).toHaveLength(3);
       expect(image).toBeTruthy();
       return image!;
     });

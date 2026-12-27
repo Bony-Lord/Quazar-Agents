@@ -1,4 +1,5 @@
 import type { DesktopUpdateState } from "@t3tools/contracts";
+import { downloadPercent } from "@t3tools/shared/downloadProgress";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
@@ -18,7 +19,6 @@ import * as DesktopEnvironment from "./DesktopEnvironment.ts";
 import * as DesktopObservability from "./DesktopObservability.ts";
 import * as DesktopState from "./DesktopState.ts";
 
-const RELEASES_URL = "https://github.com/pingdotgg/t3code/releases";
 const LAST_STARTED_VERSION_FILE = "desktop-last-started-version";
 // Buttons are plain links to this host; will-navigate cancels them and runs the action.
 const ACTION_ORIGIN = "https://startup-recovery.invalid";
@@ -78,7 +78,10 @@ const escapeHtml = (value: string) =>
 const actionLink = (action: StartupRecoveryAction, label: string, primary = false) =>
   `<a class="button${primary ? " primary" : ""}" href="${ACTION_ORIGIN}/${action}">${escapeHtml(label)}</a>`;
 
-function describeOffer(offer: StartupRecoveryOffer): { text: string; action: string } {
+function describeOffer(
+  offer: StartupRecoveryOffer,
+  appName: string,
+): { text: string; action: string } {
   switch (offer._tag) {
     case "Checking":
       return { text: "Checking for a newer version…", action: "" };
@@ -87,11 +90,13 @@ function describeOffer(offer: StartupRecoveryOffer): { text: string; action: str
         text: `Version ${offer.version} is available. It can contain a fix.`,
         action: actionLink("update", `Update to ${offer.version}`, true),
       };
-    case "Downloading":
+    case "Downloading": {
+      const percent = downloadPercent(undefined, undefined, offer.percent ?? undefined);
       return {
-        text: `Downloading ${offer.version}${offer.percent === null ? "" : ` (${Math.floor(offer.percent / 10) * 10}%)`}. T3 Code restarts when the download is done.`,
+        text: `Downloading ${offer.version}${percent === null ? "" : ` (${percent.toFixed(1)}%)`}. ${appName} restarts when the download is done.`,
         action: "",
       };
+    }
     case "Reinstall":
       return {
         text: `Version ${offer.version} started correctly on this computer. Download it and install it to go back.`,
@@ -104,21 +109,23 @@ function describeOffer(offer: StartupRecoveryOffer): { text: string; action: str
       };
     case "ManagedPolicy":
       return {
-        text: "Your organization's managed policy stopped T3 Code from starting. Send the details below to your IT administrator.",
+        text: `Your organization's managed policy stopped ${appName} from starting. Send the details below to your IT administrator.`,
         action: "",
       };
   }
 }
 
 function buildStartupRecoveryHtml(input: {
+  readonly appName: string;
   readonly appVersion: string;
   readonly failure: BackendStartupFailure;
   readonly offer: StartupRecoveryOffer;
   readonly logDir: string;
 }): string {
-  const offer = describeOffer(input.offer);
+  const appName = escapeHtml(input.appName);
+  const offer = describeOffer(input.offer, input.appName);
   const output = input.failure.output.trim();
-  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>T3 Code could not start</title><style>
+  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>${appName} could not start</title><style>
 :root{color-scheme:light dark;--bg:#fff;--fg:#111;--muted:#666;--line:#ddd;--code:#f4f4f4}
 @media (prefers-color-scheme:dark){:root{--bg:#000;--fg:#fff;--muted:#999;--line:#333;--code:#111}}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--fg)}
@@ -129,12 +136,12 @@ h1{font-size:18px;margin:0}p{margin:0}.muted{color:var(--muted)}
 .button.primary{background:var(--fg);color:var(--bg);border-color:var(--fg)}
 pre{flex:1;min-height:60px;margin:0;overflow:auto;background:var(--code);border:1px solid var(--line);border-radius:6px;padding:10px;font:11px/1.4 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;word-break:break-word}
 </style></head><body>
-<h1>T3 Code could not start</h1>
+<h1>${appName} could not start</h1>
 <p>${escapeHtml(input.failure.reason)}</p>
 <p>${escapeHtml(offer.text)}</p>
 <div class="actions">${offer.action}${actionLink("copy", "Copy details")}${actionLink("quit", "Quit")}</div>
 <pre>${escapeHtml(output.length > 0 ? output : "The server wrote no output.")}</pre>
-<p class="muted">Version ${escapeHtml(input.appVersion)}. T3 Code tries again in the background. Logs: ${escapeHtml(input.logDir)}</p>
+<p class="muted">Version ${escapeHtml(input.appVersion)}. ${appName} tries again in the background. Logs: ${escapeHtml(input.logDir)}</p>
 </body></html>`;
 }
 
@@ -155,6 +162,11 @@ export const listen: Effect.Effect<
   const { primaryBackendStartup, quitting } = yield* DesktopState.DesktopState;
   const updates = yield* DesktopUpdates.DesktopUpdates;
   const environment = yield* DesktopEnvironment.DesktopEnvironment;
+  const appName = environment.branding.baseName;
+  const releasesUrl =
+    appName === "MT Code"
+      ? "https://github.com/Bony-Lord/mtcode/releases"
+      : "https://github.com/pingdotgg/t3code/releases";
   const electronApp = yield* ElectronApp.ElectronApp;
   const electronShell = yield* ElectronShell.ElectronShell;
   const electronTheme = yield* ElectronTheme.ElectronTheme;
@@ -195,6 +207,7 @@ export const listen: Effect.Effect<
     const failure = yield* Ref.get(failureRef);
     if (Option.isNone(window) || Option.isNone(failure) || window.value.isDestroyed()) return;
     const html = buildStartupRecoveryHtml({
+      appName,
       appVersion: environment.appVersion,
       failure: failure.value,
       offer: yield* offer,
@@ -222,17 +235,19 @@ export const listen: Effect.Effect<
       }
       case "reinstall":
         if (current._tag === "Reinstall") {
-          yield* electronShell.openExternal(`${RELEASES_URL}/tag/v${current.version}`);
+          yield* electronShell.openExternal(
+            `${releasesUrl}/tag/v${encodeURIComponent(current.version)}`,
+          );
         }
         return;
       case "releases":
-        yield* electronShell.openExternal(RELEASES_URL);
+        yield* electronShell.openExternal(releasesUrl);
         return;
       case "copy": {
         const failure = yield* Ref.get(failureRef);
         if (Option.isNone(failure)) return;
         yield* electronShell.copyText(
-          `T3 Code ${environment.appVersion} (${environment.platform} ${environment.processArch}) could not start.\n${failure.value.reason}\n\n${failure.value.output}`,
+          `${appName} ${environment.appVersion} (${environment.platform} ${environment.processArch}) could not start.\n${failure.value.reason}\n\n${failure.value.output}`,
         );
         return;
       }
@@ -267,7 +282,7 @@ export const listen: Effect.Effect<
           minWidth: 420,
           minHeight: 320,
           show: false,
-          title: "T3 Code could not start",
+          title: `${appName} could not start`,
           autoHideMenuBar: true,
           backgroundColor: shouldUseDarkColors ? "#000000" : "#ffffff",
           webPreferences: {
@@ -330,7 +345,10 @@ export const listen: Effect.Effect<
   );
 
   yield* updateChanges.pipe(
-    Stream.runForEach((state) => Ref.set(updateStateRef, state).pipe(Effect.andThen(render))),
+    Stream.tap((state) => Ref.set(updateStateRef, state)),
+    // This sandboxed page has JavaScript disabled, so each visual update is a full navigation.
+    Stream.groupedWithin(256, "300 millis"),
+    Stream.runForEach(() => render),
     Effect.forkScoped,
   );
 

@@ -283,18 +283,24 @@ export function selectHistory(input: {
   )
     widestIds.pop();
   const contextFor = (count: number, omitted: number, omittedIds: ReadonlyArray<string>) =>
-    `${input.coverage}\nSelected ${count} items; omitted ${omitted} items.${omittedList(widestIds.length === 0 ? [] : omittedIds.slice(-widestIds.length), omitted)} Historical context only. Read oldest to newest. Resume from the last verified outcome, respecting later corrections and the current request. Attachments and native state are not replayed.`;
+    `${input.coverage}\nSelected ${count} items; omitted ${omitted} items.${omittedList(widestIds.length === 0 ? [] : omittedIds.slice(-widestIds.length), omitted)} Historical context only. Reconcile all unfinished user requests, oldest first, against later corrections and verified results. An extra request is not a reset. Never revive cancelled or finished work. Attachments and native state are not replayed.`;
   let remaining =
     input.budget -
     // Reserve both counters and the ID list at maximum width so the final context cannot exceed the budget.
     historyCost([], contextFor(messages.length, maxOmitted, widestIds));
   const tryAdd = (index: number, anchorBudget?: number) => {
     const message = messages[index];
-    if (message === undefined || selected.has(index)) return;
+    const previous = selected.get(index);
+    if (
+      message === undefined ||
+      (previous && (!previous.excerpt || message.excerpt || anchorBudget !== undefined))
+    )
+      return;
     const candidate =
       anchorBudget === undefined ? message : fitHistoryAnchor(message, anchorBudget);
-    if (!candidate || candidate.text.length > remaining) return;
-    const cost = messageCost(candidate);
+    const previousCost = previous ? messageCost(previous) : 0;
+    if (!candidate || candidate.text.length > remaining + previousCost) return;
+    const cost = messageCost(candidate) - previousCost;
     if (cost > remaining) return;
     selected.set(index, candidate);
     remaining -= cost;
@@ -314,6 +320,32 @@ export function selectHistory(input: {
     messageCost(messages[original]!) <= remaining / 5
   )
     anchors.push(original);
+  // A steering restart reuses the run ID but replaces the main message pointer.
+  // Reserve space for its earlier instructions and failed turns before tool output.
+  // Never rely on a terminal run status alone as authorization to redo its work.
+  const earlier: number[] = [];
+  const other: number[] = [];
+  const lastUserRun = messages[anchors[0] ?? -1]?.runId;
+  for (let index = messages.length - 1; index >= 0; index--) {
+    const message = messages[index]!;
+    if (
+      message.role !== "user" ||
+      anchors.includes(index) ||
+      message.runStatus === "rolled_back" ||
+      message.runStatus === "cancelled" ||
+      message.runStatus === "queued" ||
+      !message.text.trim() ||
+      message.text.trimStart().startsWith("/")
+    )
+      continue;
+    if (
+      (lastUserRun != null && message.runId === lastUserRun) ||
+      (message.runStatus !== undefined && message.runStatus !== "completed")
+    ) {
+      earlier.push(index);
+    } else other.push(index);
+  }
+  const reserve = earlier.length + other.length === 0 ? 0 : Math.floor(remaining * 0.4);
   // Fit short anchors first so a large log cannot crowd out the latest decision.
   const costs = new Map(
     anchors.map((index) => {
@@ -323,8 +355,21 @@ export function selectHistory(input: {
   );
   anchors.sort((a, b) => costs.get(a)! - costs.get(b)!);
   for (const [position, index] of anchors.entries()) {
-    tryAdd(index, Math.floor(remaining / (anchors.length - position)));
+    const allowance = Math.floor((remaining - reserve) / (anchors.length - position));
+    tryAdd(index, Math.max(Math.min(remaining, 480), allowance));
   }
+  // Give short middle requests a chance before a single large paste. Unused space
+  // upgrades excerpts to whole messages in the final pass, in priority order.
+  for (const group of [earlier, other]) {
+    for (const [position, index] of group.entries()) {
+      if (remaining < 100) break;
+      tryAdd(
+        index,
+        Math.min(remaining, Math.max(640, Math.floor(remaining / (group.length - position)))),
+      );
+    }
+  }
+  for (const index of anchors) tryAdd(index);
   tryAdd(original);
   for (let index = messages.length - 1; index >= 0; index--) tryAdd(index);
   const omittedItemIds = messages

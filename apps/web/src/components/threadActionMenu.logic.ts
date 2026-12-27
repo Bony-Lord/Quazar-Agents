@@ -1,3 +1,4 @@
+import { uiText } from "~/i18n/uiText";
 import type { ContextMenuItem, EnvironmentId, ProjectId } from "@t3tools/contracts";
 import type { SnoozePreset } from "@t3tools/client-runtime/state/thread-settled";
 
@@ -200,9 +201,9 @@ export function buildThreadActionMenuItems(
       ? [
           {
             id: "move-folder" as const,
-            label: "Переместить в папку",
+            label: uiText("Move to folder"),
             icon: "folder",
-            detail: "Рабочий каталог чата сохранится",
+            detail: uiText("The thread will keep its working directory"),
             children: state.folderDestinations,
           },
         ]
@@ -210,13 +211,17 @@ export function buildThreadActionMenuItems(
     ...(state.folderPin !== undefined
       ? [
           state.folderPin
-            ? { id: "unpin-in-folder" as const, label: "Открепить в проекте", icon: "pin-off" }
-            : { id: "pin-in-folder" as const, label: "Закрепить в проекте", icon: "pin" },
+            ? {
+                id: "unpin-in-folder" as const,
+                label: uiText("Unpin in this project"),
+                icon: "pin-off",
+              }
+            : { id: "pin-in-folder" as const, label: uiText("Pin in this project"), icon: "pin" },
           ...(state.hasFolderOrder
             ? [
                 {
                   id: "reset-folder-order" as const,
-                  label: "Сортировать по активности",
+                  label: uiText("Sort by activity"),
                   icon: "history",
                 },
               ]
@@ -230,7 +235,7 @@ export function buildThreadActionMenuItems(
             : {
                 id: "pin" as const,
                 label:
-                  state.folderPin === undefined ? "Pin thread" : "Закрепить над всеми проектами",
+                  state.folderPin === undefined ? "Pin thread" : uiText("Pin above all projects"),
                 icon: "pin",
               },
         ]

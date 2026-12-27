@@ -1,3 +1,4 @@
+import { uiFormat } from "~/i18n/uiText";
 import { useAtom } from "@effect/atom-react";
 import { managedUpdatesDenial, type DesktopUpdateState } from "@t3tools/contracts";
 import { useEffect, useState } from "react";
@@ -75,10 +76,10 @@ function DesktopUpdateReviewDialog({
     >
       <DialogPopup showCloseButton={!pending} className="sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>{version ? `MT Code ${version}` : "Обновление MT Code"}</DialogTitle>
+          <DialogTitle>{version ? `MT Code ${version}` : "MT Code update"}</DialogTitle>
           <DialogDescription>
             {denial ??
-              "Установка перезапустит приложение. Дождитесь завершения активных задач перед установкой."}
+              "Installing the update restarts the app. Wait for active tasks to finish before installing."}
           </DialogDescription>
         </DialogHeader>
         <ScrollArea scrollFade>
@@ -88,7 +89,7 @@ function DesktopUpdateReviewDialog({
         </ScrollArea>
         <DialogFooter>
           <Button variant="outline" disabled={pending} onClick={close}>
-            Позже
+            Later
           </Button>
           <Button
             disabled={pending || !!denial || action === "none"}
@@ -96,9 +97,9 @@ function DesktopUpdateReviewDialog({
           >
             {pending
               ? state.status === "downloading" && state.downloadPercent !== null
-                ? `Загрузка ${state.downloadPercent.toFixed(1)}%`
-                : "Установка…"
-              : "Установить"}
+                ? uiFormat("Downloading {0}%", [state.downloadPercent.toFixed(1)])
+                : "Installing…"
+              : "Install"}
           </Button>
         </DialogFooter>
       </DialogPopup>

@@ -9,7 +9,7 @@ import {
   Trash2Icon,
   UploadIcon,
 } from "lucide-react";
-import { useState, type ReactElement } from "react";
+import { useState, type ReactElement, type ReactNode } from "react";
 import { useEnvironmentThemeDefinitions } from "../../hooks/useEnvironmentTheme";
 import { readThemeHalvesRaw } from "../../hooks/useTheme";
 import { cn } from "../../lib/utils";
@@ -20,6 +20,7 @@ import {
   removeCustomThemes,
   serializeThemeFile,
   type ThemeAppearance,
+  type ThemePreferenceMode,
   type ThemeDefinition,
   type ThemeHalves,
   T3_CHAT_THEME,
@@ -55,6 +56,7 @@ import {
 } from "./ThemePreviewCircles";
 import { ThemeWireframe } from "./ThemeWireframe";
 import { APP_DISPLAY_NAME } from "~/branding";
+import { uiText, useUiLocale } from "../../i18n/uiText";
 
 // MT Code leads the library: it is what the app ships wearing. The card after
 // it is the unthemed T3 Code palette, then the rest of the maintainer set.
@@ -503,6 +505,7 @@ export function ThemeLibrary({
   setTheme,
   appearanceMode,
   setAppearanceMode,
+  spaceControl,
   customThemes,
   initialAppearance,
   refreshTheme,
@@ -513,8 +516,9 @@ export function ThemeLibrary({
 }: {
   theme: string;
   setTheme: (theme: string) => boolean;
-  appearanceMode: ThemeMode;
-  setAppearanceMode: (mode: ThemeMode) => boolean;
+  appearanceMode: ThemePreferenceMode;
+  spaceControl?: ReactNode;
+  setAppearanceMode: (mode: ThemePreferenceMode) => boolean;
   customThemes: ReadonlyArray<ThemeDefinition>;
   initialAppearance: ThemeAppearance;
   refreshTheme: () => void;
@@ -581,7 +585,7 @@ export function ThemeLibrary({
     // Read raw halves before persistTheme clears them; themeHalves omits published themes not yet streamed
     // in.
     const storedHalves = readThemeHalvesRaw();
-    if (removesBase && !persistTheme(appearanceMode === "system" ? "system" : appearanceMode)) {
+    if (removesBase && !persistTheme(appearanceMode === "space" ? "dark" : appearanceMode)) {
       return;
     }
     for (const appearance of ["light", "dark"] as const) {
@@ -613,7 +617,7 @@ export function ThemeLibrary({
       // Read raw before persistTheme clears the mix; unstreamed published halves must not fall back to the
       // base.
       const otherOwner = readThemeHalvesRaw()[otherAppearance] ?? baseCardId;
-      if (!persistTheme(appearanceMode === "system" ? "system" : appearanceMode)) return;
+      if (!persistTheme(appearanceMode === "space" ? "dark" : appearanceMode)) return;
       if (!setThemeHalf(otherAppearance, otherOwner)) {
         setTheme(theme);
         notifyThemeSaveFailure();
@@ -639,7 +643,8 @@ export function ThemeLibrary({
     return previewColorsOf(card, appearance) ?? card.previews[0]!.colors;
   };
 
-  const setMode = (mode: ThemeMode) => {
+  const ru = useUiLocale().startsWith("ru");
+  const setMode = (mode: ThemePreferenceMode) => {
     if (!setAppearanceMode(mode)) notifyThemeSaveFailure();
   };
 
@@ -676,12 +681,30 @@ export function ThemeLibrary({
   );
 
   const renderModeTiles = () => (
-    <div aria-label="Appearance mode" className="grid w-full grid-cols-3 gap-3" role="group">
-      {(["system", "light", "dark"] as const).map((mode) => {
+    <div
+      data-appearance-modes=""
+      aria-label={ru ? "Режим оформления" : "Appearance mode"}
+      className="grid w-full grid-cols-2 gap-3 sm:grid-cols-4"
+      role="group"
+    >
+      {(["system", "light", "dark", "space"] as const).map((mode) => {
         const isActive = appearanceMode === mode;
         return (
           <button
-            aria-label={mode === "system" ? "Follow the system appearance" : `Use ${mode} mode`}
+            aria-label={
+              ru
+                ? (
+                    {
+                      system: "Как в системе",
+                      light: "Светлая",
+                      dark: "Тёмная",
+                      space: "Космос",
+                    } as const
+                  )[mode]
+                : mode === "system"
+                  ? "Follow the system appearance"
+                  : `Use ${mode} mode`
+            }
             aria-pressed={isActive}
             className={cn(
               // The accent ring marks the picked tile; focus is a neutral ring set inside it with a gap.
@@ -694,14 +717,32 @@ export function ThemeLibrary({
             onClick={() => setMode(mode)}
             type="button"
           >
-            {renderWireframe(mode)}
+            {mode === "space" ? (
+              <span
+                aria-hidden="true"
+                className="mt-space-preview h-[8.75rem] overflow-hidden rounded-lg"
+              />
+            ) : (
+              renderWireframe(mode)
+            )}
             <span
               className={cn(
                 "flex items-center justify-center text-xs font-medium",
                 isActive ? "text-foreground" : "text-muted-foreground",
               )}
             >
-              {mode === "system" ? "System" : mode === "light" ? "Light" : "Dark"}
+              {ru
+                ? (
+                    {
+                      system: "Как в системе",
+                      light: "Светлая",
+                      dark: "Тёмная",
+                      space: "Космос",
+                    } as const
+                  )[mode]
+                : ({ system: "System", light: "Light", dark: "Dark", space: "Space" } as const)[
+                    mode
+                  ]}
             </span>
           </button>
         );
@@ -762,7 +803,7 @@ export function ThemeLibrary({
                 initialAppearance,
               })
             }
-            onUse={() => persistTheme(appearanceMode === "system" ? "system" : appearanceMode)}
+            onUse={() => persistTheme(appearanceMode === "space" ? "dark" : appearanceMode)}
             onUseMode={handlePairPick(null)}
             theme={standardTheme}
           />
@@ -833,17 +874,22 @@ export function ThemeLibrary({
   );
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-3" data-theme-settings="">
       <p className="px-3 text-xs leading-relaxed text-muted-foreground/80 sm:px-4">
-        Choose how {APP_DISPLAY_NAME} looks. Use a built-in theme or make your own.
+        {ru ? (
+          "Выберите режим оформления. Для светлого и тёмного режима можно настроить свои цвета."
+        ) : (
+          <>Choose how {APP_DISPLAY_NAME} looks. Use a built-in theme or make your own.</>
+        )}
       </p>
       <h3 className="flex min-h-7 items-center px-3 text-base font-semibold text-foreground sm:px-4">
-        {searchableSetting("color-scheme").title}
+        {uiText(searchableSetting("color-scheme").title)}
       </h3>
       {renderModeTiles()}
+      {spaceControl}
       <div className="flex min-h-8 flex-wrap items-center justify-between gap-3 px-3 pt-5 sm:px-4">
         <h3 className="text-base font-semibold text-foreground">
-          {searchableSetting("theme").title}
+          {uiText(searchableSetting("theme").title)}
         </h3>
         <div className="flex flex-wrap items-center justify-end gap-2">
           <Button

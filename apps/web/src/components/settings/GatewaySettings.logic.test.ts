@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 import { buildGatewayConnectionPlan, ProviderDriverKind } from "@t3tools/contracts";
-import { apiConnection, existingApiAccounts } from "./GatewaySettings.logic";
+import { apiConnection, existingApiAccounts, accountTemplate } from "./GatewaySettings.logic";
 
 const base = {
   choice: "samp",
@@ -20,6 +20,10 @@ const accounts = {
 };
 
 it("pins the service URL and offers to add another account by default", () => {
+  expect(apiConnection({ ...base, separate: true })?.accountId).toBe("second");
+  expect(
+    apiConnection({ ...base, separate: true, selected: "api-samp", accounts }),
+  ).toBeUndefined();
   expect(apiConnection(base)).toMatchObject({
     direct: true,
     serviceId: "samp",
@@ -65,4 +69,43 @@ it("keeps local requests keyless, avoids overwriting older OpenCode accounts and
     models: "qwen3-max",
   });
   expect(apiConnection({ ...base, apiKey: "  " })).toBeUndefined();
+});
+
+it("copies only non-secret API choices into a separate account, never the existing credentials", () => {
+  const custom = {
+    driver: ProviderDriverKind.make("acpRegistry"),
+    displayName: "Private",
+    config: {
+      directChat: { service: "custom", baseUrl: "https://team.example/v1" },
+      customModels: ["a", "b"],
+      env: { API_KEY: "old" },
+    },
+  };
+  expect(accountTemplate(custom)).toEqual({
+    choice: "custom",
+    url: "https://team.example/v1",
+    models: "a, b",
+  });
+  expect(
+    accountTemplate({
+      ...custom,
+      config: {
+        directChat: { service: "custom", baseUrl: "https://team.example/v1?token=redacted" },
+      },
+    }),
+  ).toBeUndefined();
+  expect(
+    accountTemplate({
+      ...custom,
+      config: { directChat: { service: "loopback", baseUrl: "https://remote.example/v1" } },
+    }),
+  ).toBeUndefined();
+  for (const service of ["kilo", "zen", "not-a-service"])
+    expect(accountTemplate({ ...custom, config: { directChat: { service } } })).toBeUndefined();
+  expect(
+    accountTemplate({
+      ...custom,
+      config: { directChat: { service: "samp", baseUrl: "https://wrong.example/v1" } },
+    })?.url,
+  ).toBe("https://api.samp.team/v1");
 });

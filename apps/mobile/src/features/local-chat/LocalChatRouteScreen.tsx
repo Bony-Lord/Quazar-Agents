@@ -1,3 +1,4 @@
+import { useGT } from "../../i18n/I18nProvider";
 import { useNavigation } from "@react-navigation/native";
 import { useEffect, useState } from "react";
 import { Platform } from "react-native";
@@ -20,6 +21,7 @@ type LocalChatMode = "chat" | "settings" | "history";
  * history. Hardware back returns to the conversation first and then leaves the screen.
  */
 export function LocalChatRouteScreen() {
+  const gt = useGT();
   const navigation = useNavigation();
   const state = useLocalChat();
   const [mode, setMode] = useState<LocalChatMode>("chat");
@@ -62,39 +64,43 @@ export function LocalChatRouteScreen() {
   };
 
   const modelLabel =
-    state.config.model.trim().length > 0 ? state.config.model.trim() : "No model yet";
+    state.config.model.trim().length > 0 ? state.config.model.trim() : gt("No model yet");
   const endpointLabel = endpointHostLabel(state.config.baseUrl);
   const title =
     mode === "settings"
-      ? "Local chat settings"
+      ? gt("Local chat settings")
       : mode === "history"
-        ? "Chat history"
-        : "Local chat";
+        ? gt("Chat history")
+        : gt("Local chat");
   const subtitle =
     mode === "settings"
-      ? "Runs on this device"
+      ? gt("Runs on this device")
       : mode === "history"
         ? undefined
         : endpointLabel.length > 0
-          ? `${modelLabel} · ${apiFormatLabel(state.config.apiFormat)} · ${endpointLabel}`
-          : "Chat without a PC";
+          ? `${modelLabel} · ${gt(apiFormatLabel(state.config.apiFormat))} · ${endpointLabel}`
+          : gt("Chat without a PC");
 
   const actions: ReadonlyArray<AppBarAction> =
     mode === "chat"
       ? [
-          { accessibilityLabel: "New chat", icon: "plus.bubble", onPress: newChat },
-          { accessibilityLabel: "Chat history", icon: "clock", onPress: () => setMode("history") },
+          { accessibilityLabel: gt("New chat"), icon: "plus.bubble", onPress: newChat },
           {
-            accessibilityLabel: "Local chat settings",
+            accessibilityLabel: gt("Chat history"),
+            icon: "clock",
+            onPress: () => setMode("history"),
+          },
+          {
+            accessibilityLabel: gt("Local chat settings"),
             icon: "gearshape",
             onPress: () => setMode("settings"),
           },
         ]
       : mode === "history"
         ? [
-            { accessibilityLabel: "New chat", icon: "plus.bubble", onPress: newChat },
+            { accessibilityLabel: gt("New chat"), icon: "plus.bubble", onPress: newChat },
             {
-              accessibilityLabel: "Local chat settings",
+              accessibilityLabel: gt("Local chat settings"),
               icon: "gearshape",
               onPress: () => setMode("settings"),
             },

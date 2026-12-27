@@ -1,4 +1,5 @@
 // @effect-diagnostics nodeBuiltinImport:off - single bounded GitHub CLI invocation in Electron main.
+import { githubCli } from "./setupCommands.ts";
 import * as NodeChildProcess from "node:child_process";
 import {
   DesktopProfileSyncRequest,
@@ -18,13 +19,13 @@ type GitHub = (
   body?: unknown,
 ) => Promise<unknown>;
 
-function github(home: string): GitHub {
+function github(home: string, platform: NodeJS.Platform): GitHub {
   return (method, endpoint, body) =>
     new Promise((resolve, reject) => {
       const args = ["api", "--hostname", "github.com", "--include", "--method", method, endpoint];
       if (body !== undefined) args.push("--input", "-");
       const child = NodeChildProcess.execFile(
-        "gh",
+        githubCli(platform),
         args,
         {
           cwd: home,
@@ -138,6 +139,36 @@ export const profileSync = DesktopIpc.makeIpcMethod({
   result: DesktopProfileSyncResult,
   handler: Effect.fn("desktop.ipc.profile.sync")(function* (request) {
     const environment = yield* DesktopEnvironment.DesktopEnvironment;
-    return yield* Effect.promise(() => syncProfile(request, github(environment.homeDirectory)));
+    return yield* Effect.promise(() =>
+      syncProfile(request, github(environment.homeDirectory, environment.platform)),
+    );
+  }),
+});
+
+export async function readProfileAccount(
+  api: GitHub,
+): Promise<{ login: string } | { error: "cli" | "github" }> {
+  try {
+    const user = await api("GET", "user");
+    if (isUser(user) && /^[a-z0-9][a-z0-9_-]{0,99}$/iu.test(user.login))
+      return { login: user.login };
+  } catch (error) {
+    if (error instanceof Error && error.message === "cli") return { error: "cli" };
+  }
+  return { error: "github" };
+}
+
+export const profileGitHubAccount = DesktopIpc.makeIpcMethod({
+  channel: IpcChannels.PROFILE_GITHUB_ACCOUNT_CHANNEL,
+  payload: Schema.Void,
+  result: Schema.Union([
+    Schema.Struct({ login: Schema.String }),
+    Schema.Struct({ error: Schema.Literals(["cli", "github"]) }),
+  ]),
+  handler: Effect.fn("desktop.ipc.profile.account")(function* () {
+    const environment = yield* DesktopEnvironment.DesktopEnvironment;
+    return yield* Effect.promise(() =>
+      readProfileAccount(github(environment.homeDirectory, environment.platform)),
+    );
   }),
 });

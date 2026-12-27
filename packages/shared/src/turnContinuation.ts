@@ -7,6 +7,7 @@ const INTERRUPTED_TURN_CONTINUATION_PROMPT = [
   "The previous turn was interrupted before it finished.",
   "Continue from where you left off. Do not repeat work that is already done;",
   "pick up the remaining steps and finish them.",
+  "Include every unfinished request. Respect later corrections, cancellations and permission limits.",
 ].join("\n");
 
 export function buildInterruptedTurnContinuationPrompt(): string {

@@ -1,3 +1,4 @@
+import { uiFormat } from "~/i18n/uiText";
 import {
   type OrchestrationV2LimitRecovery,
   type OrchestrationV2LimitRecoveryUpdate,
@@ -70,7 +71,9 @@ export function usageLimitRecoveryBannerItem(props: RecoveryProps): ComposerBann
       variant: "warning",
       group: "environment",
       icon: <GaugeIcon />,
-      title: props.accountName ? `Лимит исчерпан · ${props.accountName}` : "Usage limit reached",
+      title: props.accountName
+        ? uiFormat("Usage limit reached · {0}", [props.accountName])
+        : "Usage limit reached",
       description: resetDescription,
       actions: recoveryActions,
     };
@@ -82,7 +85,7 @@ export function usageLimitRecoveryBannerItem(props: RecoveryProps): ComposerBann
     group: "environment",
     icon: <OpenAI aria-hidden="true" />,
     title: props.accountName
-      ? `Лимит исчерпан · ${props.accountName}`
+      ? uiFormat("Usage limit reached · {0}", [props.accountName])
       : "ChatGPT usage limit reached",
     description: workspaceLimit
       ? "You've reached your workspace's limit for using your ChatGPT plan in other apps."

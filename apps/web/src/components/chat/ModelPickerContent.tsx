@@ -1,3 +1,4 @@
+import { uiFormat, uiText, useUiLocale } from "~/i18n/uiText";
 import { isWebChatInstance } from "@t3tools/contracts";
 import { useLegendListRef } from "~/hooks/useLegendListRef";
 import { modelFamily } from "@t3tools/shared/model";
@@ -394,6 +395,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     onOpenProviderSetup,
   } = props;
   const [searchQuery, setSearchQuery] = useState("");
+  const pickerLocale = useUiLocale();
   const catalogSettings = useAtomValue(
     props.environmentId
       ? serverEnvironment.settingsValueAtom(props.environmentId)
@@ -610,12 +612,12 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
       for (const option of AUTO_APP_MODEL_OPTIONS)
         out.push({
           slug: option.slug,
-          name: option.name,
-          ...(option.shortName ? { shortName: option.shortName } : {}),
+          name: uiText(option.name),
+          ...(option.shortName ? { shortName: uiText(option.shortName) } : {}),
           ...(option.badge ? { badge: option.badge } : {}),
           instanceId: automaticAnchor.instanceId,
           driverKind: automaticAnchor.driverKind,
-          instanceDisplayName: "Автовыбор",
+          instanceDisplayName: uiText("Automatic selection"),
         });
     for (const [instanceId, models] of modelOptionsByInstance) {
       const entry = entryByInstanceId.get(instanceId);
@@ -889,7 +891,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
   if (groupByModelFamily) {
     let previousFamily: string | undefined;
     for (const model of visibleModels) {
-      const family = modelFamily(model.slug) ?? "Другие модели";
+      const family = modelFamily(model.slug) ?? uiText("Other models");
       if (family !== previousFamily) {
         familyHeaders.set(providerModelKey(model.instanceId, model.slug), family);
         previousFamily = family;
@@ -1020,19 +1022,21 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
         <div className="flex min-w-0 flex-1 flex-col">
           {selectedInstanceId === AUTO_PROFILE_ID && !isSearching ? (
             <div className="border-b border-border/60 px-3 py-2 text-xs text-muted-foreground">
-              Автовыбор среди всех подключённых провайдеров. Платные API исключены. Выбранные модель
-              и аккаунт появятся в чате.
+              Choose automatically from connected providers. Paid APIs are excluded. The selected
+              model and account will appear in the chat.
             </div>
           ) : selectedAccountGroup && selectedAccountGroup.accounts.length > 1 && !isSearching ? (
             <div className="flex items-center gap-2 border-b border-border/60 px-3 py-1.5 text-xs">
-              <span className="text-muted-foreground">Аккаунт</span>
+              <span className="text-muted-foreground">Account</span>
               <Menu>
                 <MenuTrigger
                   render={
                     <Button
                       size="xs"
                       variant="ghost-muted"
-                      aria-label={`Аккаунт провайдера · ${selectedEntry?.displayName ?? ""}`}
+                      aria-label={uiFormat("Provider account · {0}", [
+                        selectedEntry?.displayName ?? "",
+                      ])}
                     >
                       <span className="truncate">{selectedEntry?.displayName}</span>
                       <ChevronDownIcon />
@@ -1061,8 +1065,8 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
                             {entries.length > 1 ? (
                               <span className="block truncate text-xs text-muted-foreground">
                                 {entry.snapshot.auth.subscriptionSharing
-                                  ? "Подключённый ChatGPT"
-                                  : "Вход через Codex CLI"}
+                                  ? "Connected ChatGPT"
+                                  : "Codex CLI sign-in"}
                               </span>
                             ) : entry.snapshot.auth.email ? (
                               <span className="block truncate text-xs text-muted-foreground">
@@ -1253,6 +1257,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
                       slug={model.slug}
                       name={model.name}
                       insights={modelInsights({
+                        locale: pickerLocale,
                         slug: model.slug,
                         driver: model.driverKind,
                         instanceId: model.instanceId,
@@ -1275,7 +1280,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
                             modelCatalogBrand(model.instanceId, model.slug, model.driverKind)
                               ?.manufacturer)
                           ? (modelCatalogBrand(model.instanceId, model.slug, model.driverKind)
-                              ?.manufacturer ?? "Другие производители")
+                              ?.manufacturer ?? uiText("Other providers"))
                           : undefined)
                       }
                       subProvider={model.subProvider}

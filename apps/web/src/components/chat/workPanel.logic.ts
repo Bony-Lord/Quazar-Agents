@@ -1,6 +1,8 @@
+import { resolveActiveThreadRun } from "@t3tools/client-runtime/state/thread-workflows";
 import {
   MAX_WORK_GOALS,
   type OrchestrationV2ConversationMessage,
+  type OrchestrationV2ThreadProjection,
   type WorkGoal,
   type WorkGoals,
 } from "@t3tools/contracts";
@@ -8,6 +10,13 @@ import { livePanelsInMessage, type LivePanel } from "@t3tools/shared/livePanel";
 
 export const PANEL_OPEN = "mt:show-work-panel";
 export const registryTab = "goals";
+export function workPanelRunState(
+  projection: Pick<OrchestrationV2ThreadProjection, "runs">,
+): "active" | "queued" | "idle" {
+  if (resolveActiveThreadRun(projection)) return "active";
+  return projection.runs.some((run) => run.status === "queued") ? "queued" : "idle";
+}
+
 export interface PanelBounds {
   x: number;
   y: number;

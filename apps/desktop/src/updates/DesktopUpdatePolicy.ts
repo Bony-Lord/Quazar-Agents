@@ -5,6 +5,7 @@
  *
  * @module DesktopUpdatePolicy
  */
+import { desktopAppDisplayName } from "../app/desktopDistro.ts";
 import {
   managedUpdatesMessage,
   type ManagedPolicyDocument,
@@ -76,7 +77,7 @@ const make = Effect.gen(function* () {
             mode: "off",
             feedUrl: undefined,
             allowNightly: false,
-            message: `Updates are off because T3 Code cannot use the managed policy at ${error.path}. Contact your administrator.`,
+            message: `Updates are off because ${desktopAppDisplayName()} cannot use the managed policy at ${error.path}. Contact your administrator.`,
           }),
         ),
     }),

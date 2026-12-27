@@ -1,3 +1,4 @@
+import { uiFormat, uiText } from "~/i18n/uiText";
 import { Spinner } from "~/components/ui/spinner";
 
 import {
@@ -1314,11 +1315,13 @@ export function ProviderInstanceCard({
       <SettingsSection title={displayName} icon={titleIconNode} headerAction={editorHeaderAction}>
         <SettingsRow title="Status" status={statusContent} />
         <SettingsRow
-          title="Профиль настроек"
+          title="Settings profile"
           description={
             instance.settingsProfileId
-              ? `Общие настройки из ${instance.settingsProfileId}. Параметры этого аккаунта применяются поверх общих.`
-              : "Основной профиль. Новые аккаунты наследуют общие настройки."
+              ? uiFormat("Shared settings from {0}. This account’s settings override them.", [
+                  instance.settingsProfileId,
+                ])
+              : "Primary profile. New accounts inherit the shared settings."
           }
         />
         {environmentId !== undefined && liveProvider?.accountLogin ? (
@@ -1404,8 +1407,8 @@ export function ProviderInstanceCard({
           }
         />
         <SettingsRow
-          title="Участие в автовыборе"
-          description="Чат-помощники подходят для ответов и черновиков. Задачи с инструментами получает агент."
+          title="Automatic selection"
+          description="Chat assistants handle replies and drafts. An agent handles tasks that need tools."
           control={
             <Select
               value={instance.routingRole ?? "agent"}
@@ -1415,27 +1418,27 @@ export function ProviderInstanceCard({
                   onUpdate({ ...instance, routingRole: value });
               }}
             >
-              <SelectTrigger size="sm" aria-label="Участие в автовыборе">
+              <SelectTrigger size="sm" aria-label="Automatic selection">
                 <SelectValue />
               </SelectTrigger>
               <SelectPopup align="end">
-                <SelectItem value="agent">Агент</SelectItem>
-                <SelectItem value="assistant">Чат-помощник</SelectItem>
-                <SelectItem value="excluded">Только вручную</SelectItem>
+                <SelectItem value="agent">Agent</SelectItem>
+                <SelectItem value="assistant">Chat assistant</SelectItem>
+                <SelectItem value="excluded">Manual only</SelectItem>
               </SelectPopup>
             </Select>
           }
         />
         {(
           [
-            ["sessionMaxUsedPercent", "Остаток лимита за 5 часов, не менее %"],
-            ["weeklyMaxUsedPercent", "Остаток недельного лимита, не менее %"],
+            ["sessionMaxUsedPercent", uiText("Minimum 5-hour quota remaining, %")],
+            ["weeklyMaxUsedPercent", uiText("Minimum weekly quota remaining, %")],
           ] as const
         ).map(([field, label]) => (
           <SettingsRow
             key={field}
             title={label}
-            description="Процент квоты для запаса, 0–100. Пусто: без ограничения. При достижении остатка новые запросы не отправляются. Нужны свежие лимиты. Текущий запрос может потратить часть запаса."
+            description="Reserve 0–100% of the quota. Leave blank for no limit. New requests stop at the threshold. Fresh usage data is required. The current request can use part of the reserve."
             control={
               <DraftInput
                 size="sm"
@@ -1449,7 +1452,7 @@ export function ProviderInstanceCard({
                     ? ""
                     : Number((100 - instance.usagePolicy[field]).toFixed(1)).toString()
                 }
-                placeholder="Без ограничения"
+                placeholder="No limit"
                 disabled={readOnly}
                 onCommit={(text) => {
                   const policy = { ...instance.usagePolicy };

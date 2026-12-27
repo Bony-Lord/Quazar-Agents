@@ -47,8 +47,8 @@ describe("quick usage ring readings", () => {
 
     const unknown = usageWindow({ usedPercent: Number.NaN });
     expect(usageRemainingPercent(unknown)).toBeNull();
-    expect(usageWindowPercentLabel(unknown)).toBe("нет данных");
-    expect(usageWindowSummary(unknown)).toBe("5-часовой лимит · нет данных");
+    expect(usageWindowPercentLabel(unknown)).toBe("no data");
+    expect(usageWindowSummary(unknown)).toBe("5-hour limit · no data");
     expect(
       usageRemainingPercent(usageWindow({ usedPercent: undefined as unknown as number })),
     ).toBeNull();
@@ -100,9 +100,9 @@ describe("quick usage ring readings", () => {
       ordered.map((window) => window.id),
     );
     expect(ring.divisions.map((division) => division.label)).toEqual([
-      "5-часовой лимит",
-      "Сессия",
-      "Недельный лимит",
+      "5-hour limit",
+      "Session",
+      "Weekly limit",
       "Месячный лимит",
       "Кредиты",
       "Другой лимит",
@@ -137,12 +137,12 @@ describe("quick usage ring readings", () => {
       id: "primary",
       known: false,
       remainingPercent: null,
-      percentLabel: "нет данных",
+      percentLabel: "no data",
       fillDasharray: null,
       trackDasharray: "100 100",
     });
     expect(unknown.hasKnownValues).toBe(false);
-    expect(unknown.summary).toBe("5-часовой лимит · нет данных");
+    expect(unknown.summary).toBe("5-hour limit · no data");
 
     const mixed = buildUsageRing(
       [
@@ -153,7 +153,7 @@ describe("quick usage ring readings", () => {
     );
     expect(mixed.hasKnownValues).toBe(true);
     expect(mixed.divisions[0]?.fillDasharray).toBeNull();
-    expect(mixed.divisions[1]?.summary).toBe("Недельный лимит · осталось 80.0%");
+    expect(mixed.divisions[1]?.summary).toBe("Weekly limit · 80.0% remaining");
 
     const none = buildUsageRing(
       [usageWindow({ id: "expired", observedUntil: new Date(now - 1000).toISOString() })],
@@ -161,8 +161,8 @@ describe("quick usage ring readings", () => {
     );
     expect(none.divisions).toEqual([]);
     expect(none.hasKnownValues).toBe(false);
-    expect(none.summary).toBe("Нет данных о лимитах");
-    expect(none.description).toBe("Нет данных о лимитах");
+    expect(none.summary).toBe("No usage data");
+    expect(none.description).toBe("No usage data");
     expect(none.layout).toMatchObject({ divisions: 0, size: "size-8", radius: 14 });
   });
 });
@@ -266,7 +266,7 @@ describe("quick usage ring geometry", () => {
       known: true,
       remainingPercent: 60,
       percentLabel: "60.0%",
-      summary: "5-часовой лимит · осталось 60.0%",
+      summary: "5-hour limit · 60.0% remaining",
       fillDasharray: dash(spanPercent * 0.6),
     });
     expect(second).toMatchObject({
@@ -278,10 +278,10 @@ describe("quick usage ring geometry", () => {
     expect(third.fillDasharray).toBe(dash(spanPercent * 0.75));
     expect(ring.hasKnownValues).toBe(true);
     expect(ring.summary).toBe(
-      "5-часовой лимит · осталось 60.0% · Недельный лимит · осталось 0.0% · Monthly · осталось 75.0%",
+      "5-hour limit · 60.0% remaining · Weekly limit · 0.0% remaining · Monthly · 75.0% remaining",
     );
     expect(ring.description).toBe(
-      "5-часовой лимит · осталось 60.0%. Недельный лимит · осталось 0.0%. Monthly · осталось 75.0%",
+      "5-hour limit · 60.0% remaining. Weekly limit · 0.0% remaining. Monthly · 75.0% remaining",
     );
   });
 

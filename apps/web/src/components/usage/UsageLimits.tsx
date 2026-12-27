@@ -232,7 +232,7 @@ export function LimitWindows({
               {window.observedUntil === undefined ? (
                 <WindowBar color={color} window={window} now={now} />
               ) : (
-                <span className="text-xs text-muted-foreground">Лимит исчерпан</span>
+                <span className="text-xs text-muted-foreground">Usage limit reached</span>
               )}
               <span className="flex items-center gap-2 text-xs whitespace-nowrap text-muted-foreground tabular-nums">
                 {pace ? <PaceIcon pace={pace} /> : null}

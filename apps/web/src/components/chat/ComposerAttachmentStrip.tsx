@@ -732,7 +732,7 @@ export function ComposerAttachButton({
           ref={inputRef}
           type="file"
           multiple
-          aria-label="Файлы для вложения"
+          aria-label="Files to attach"
           className="hidden"
           onChange={(event) => {
             const files = Array.from(event.currentTarget.files ?? []);
@@ -757,7 +757,7 @@ export function ComposerAttachButton({
                       type="button"
                       variant="ghost"
                       size="icon-sm"
-                      aria-label="Добавить к сообщению"
+                      aria-label="Add to message"
                     >
                       <PlusIcon />
                     </Button>
@@ -765,25 +765,25 @@ export function ComposerAttachButton({
                 />
               }
             />
-            <TooltipPopup>Добавить к сообщению</TooltipPopup>
+            <TooltipPopup>Add to message</TooltipPopup>
           </Tooltip>
           <MenuPopup align="start" side="top">
             {addComposerAttachments ? (
               <MenuItem onClick={openFiles}>
                 <PaperclipIcon />
-                Прикрепить файлы
+                Attach files
               </MenuItem>
             ) : null}
             {onBrowseSkills ? (
               <MenuItem onClick={onBrowseSkills}>
                 <BookOpenIcon />
-                Выбрать навык
+                Choose a skill
               </MenuItem>
             ) : null}
             {onAttachOutputSkill ? (
               <MenuItem onClick={onAttachOutputSkill}>
                 <ChartNoAxesCombinedIcon />
-                Интерактивный вывод
+                Interactive output
               </MenuItem>
             ) : null}
           </MenuPopup>

@@ -16,13 +16,18 @@ export function useTallEnoughToFold(enabled = true) {
   useLayoutEffect(() => {
     const content = ref.current;
     if (!enabled || !content) return;
-    const measure = () => {
+    const measure = (height: number) => {
       const remPx = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-      setTallEnough(content.offsetHeight >= FOLDED_HEIGHT_REM * 2 * remPx);
+      setTallEnough(height >= FOLDED_HEIGHT_REM * 2 * remPx);
     };
-    // Measured here too: waiting for the observer would paint one unfolded frame.
-    measure();
-    return observeResize(content, measure);
+    if (typeof ResizeObserver === "undefined") {
+      measure(content.offsetHeight);
+      return;
+    }
+    // The shared observer flushes before paint and avoids a forced layout per new message.
+    return observeResize(content, ([entry]) => {
+      if (entry) measure(entry.borderBoxSize?.[0]?.blockSize ?? content.offsetHeight);
+    });
   }, [enabled]);
   return { ref, tallEnough: enabled && tallEnough };
 }

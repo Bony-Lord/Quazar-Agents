@@ -5,11 +5,11 @@ import {
 } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { memo, useRef, useState, useSyncExternalStore } from "react";
-import { InfoIcon, XIcon } from "lucide-react";
+import { ChevronDownIcon, InfoIcon, XIcon } from "lucide-react";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "../ui/alert";
 import { Button, InlineButton } from "../ui/button";
 import { formatProviderDriverKindLabel } from "../../providerModels";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { useUiLocale } from "../../i18n/uiText";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { RefreshIcon } from "../ui/refresh-icon";
@@ -141,6 +141,8 @@ export const ProviderStatusBanner = memo(function ProviderStatusBanner({
   const refreshProviders = useAtomCommand(serverEnvironment.refreshProviders, {
     label: "Refresh provider status",
   });
+  const ru = useUiLocale().startsWith("ru");
+  const [detailKey, setDetailKey] = useState<string | null>(null);
   const refreshingRef = useRef(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
@@ -148,15 +150,19 @@ export const ProviderStatusBanner = memo(function ProviderStatusBanner({
     if (!status || !canRefresh || refreshingRef.current) return;
     refreshingRef.current = true;
     setIsRefreshing(true);
-    await refreshProviders({
-      environmentId,
-      input: { instanceId: status.instanceId, refreshModels: true },
-    });
-    refreshingRef.current = false;
-    setIsRefreshing(false);
+    try {
+      await refreshProviders({
+        environmentId,
+        input: { instanceId: status.instanceId, refreshModels: true },
+      });
+    } finally {
+      refreshingRef.current = false;
+      setIsRefreshing(false);
+    }
   };
 
-  if (!status || getProviderStatusBannerKey(status) === null) {
+  const key = getProviderStatusDismissalKey(environmentId, status);
+  if (!status || key === null) {
     return null;
   }
 
@@ -164,10 +170,18 @@ export const ProviderStatusBanner = memo(function ProviderStatusBanner({
   const isUnauthenticated = status.installed && status.auth.status === "unauthenticated";
   const incompatible = getIncompatibleVersion(status);
   const title = isUnauthenticated
-    ? `${providerName} is unauthenticated`
+    ? ru
+      ? `Нужен вход в ${providerName}`
+      : `Sign in to ${providerName}`
     : incompatible
-      ? `${providerName} ${status.version ?? ""} is ${incompatible.status === "broken" ? "known to be broken" : "unsupported"}`
-      : `${providerName} provider status`;
+      ? ru
+        ? `${providerName} ${status.version ?? ""} · ${incompatible.status === "broken" ? "нерабочая версия" : "версия не поддерживается"}`
+        : `${providerName} ${status.version ?? ""} is ${incompatible.status === "broken" ? "known to be broken" : "unsupported"}`
+      : ru
+        ? `Состояние ${providerName}`
+        : `${providerName} provider status`;
+  const expanded = key === detailKey;
+  const detailsLabel = ru ? "Подробности" : "Details";
   const message = incompatible?.message ?? getProviderStatusMessage(status);
   const isWarning =
     incompatible?.status !== "broken" && (status.status === "warning" || incompatible !== null);
@@ -181,37 +195,68 @@ export const ProviderStatusBanner = memo(function ProviderStatusBanner({
         controlAlignment="first-line"
       >
         <InfoIcon />
-        <AlertTitle>{title}</AlertTitle>
-        <AlertDescription>
-          <div className="flex flex-col gap-2">
-            <Tooltip>
-              <TooltipTrigger render={<div className="line-clamp-3" />}>{message}</TooltipTrigger>
-              <TooltipPopup side="top" className="whitespace-pre-wrap">
-                {message}
-              </TooltipPopup>
-            </Tooltip>
-            <div className="flex flex-wrap items-center justify-end gap-3">
+        <AlertTitle>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="min-w-0 flex-auto break-words">{title}</span>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
               {onOpenProviderSetup && (hasProviderSetup(status) || status.accountLogin) ? (
                 <InlineButton onClick={() => onOpenProviderSetup(status.instanceId)}>
-                  {isUnauthenticated ? "Reauth" : "Open provider setup"}
+                  {isUnauthenticated
+                    ? ru
+                      ? "Войти"
+                      : "Reauth"
+                    : ru
+                      ? "Настроить"
+                      : "Open provider setup"}
                 </InlineButton>
               ) : null}
               <Button
-                aria-label={`Refresh ${providerName} provider status`}
+                aria-label={
+                  ru
+                    ? `Обновить состояние ${providerName}`
+                    : `Refresh ${providerName} provider status`
+                }
                 disabled={!canRefresh || isRefreshing}
                 onClick={() => void refresh()}
                 size="xs"
                 variant="outline"
               >
                 <RefreshIcon />
-                {isRefreshing ? "Refreshing..." : "Refresh"}
+                {isRefreshing ? (ru ? "Проверяю…" : "Refreshing…") : ru ? "Обновить" : "Refresh"}
+              </Button>
+              <Button
+                aria-label={detailsLabel}
+                title={detailsLabel}
+                aria-expanded={expanded}
+                onClick={() => setDetailKey(expanded ? null : key)}
+                size="icon-xs"
+                variant="ghost-muted"
+              >
+                <ChevronDownIcon className={expanded ? "rotate-180" : undefined} />
               </Button>
             </div>
           </div>
-        </AlertDescription>
+        </AlertTitle>
+        {(!isUnauthenticated || expanded) && (
+          <AlertDescription>
+            <div
+              className={
+                expanded
+                  ? "max-h-36 overflow-y-auto whitespace-pre-wrap break-words pt-1.5 pb-1 select-text"
+                  : "line-clamp-2 break-words py-1"
+              }
+            >
+              {message}
+            </div>
+          </AlertDescription>
+        )}
         <AlertAction>
           <Button
-            aria-label={`Dismiss ${providerName} provider ${status.status}`}
+            aria-label={
+              ru
+                ? `Скрыть уведомление ${providerName}`
+                : `Dismiss ${providerName} provider ${status.status}`
+            }
             onClick={onDismiss}
             size="icon-xs"
             variant="ghost-muted"

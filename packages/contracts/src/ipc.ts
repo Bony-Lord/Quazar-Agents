@@ -1186,6 +1186,42 @@ export type DesktopMediaRead = typeof DesktopMediaReadSchema.Type;
 export const SystemSettingsPaneSchema = Schema.Literals(["full-disk-access"]);
 export type SystemSettingsPane = typeof SystemSettingsPaneSchema.Type;
 
+export const LOCAL_MODEL_IDS = ["gemma3:1b", "qwen2.5-coder:3b", "qwen3:8b"] as const;
+export const DesktopSetupRequest = Schema.Union([
+  Schema.Struct({
+    action: Schema.Literals(["listModels", "cancelPull", "pullStatus", "githubAccounts"]),
+  }),
+  Schema.Struct({
+    action: Schema.Literals(["pull", "testModel"]),
+    model: Schema.Literals(LOCAL_MODEL_IDS),
+    russian: Schema.Boolean,
+  }),
+  Schema.Struct({
+    action: Schema.Literals(["installGitHub", "installOllama", "loginGitHub"]),
+    russian: Schema.Boolean,
+  }),
+  Schema.Struct({
+    action: Schema.Literal("switchGitHub"),
+    login: Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,99}$/u)),
+    russian: Schema.Boolean,
+  }),
+]);
+export type DesktopSetupRequest = typeof DesktopSetupRequest.Type;
+export const DesktopSetupResult = Schema.Struct({
+  error: Schema.optionalKey(
+    Schema.Literals(["unavailable", "failed", "busy", "cancelled", "denied", "unsupported"]),
+  ),
+  models: Schema.optionalKey(Schema.Array(Schema.String)),
+  progress: Schema.optionalKey(Schema.Number),
+  pulling: Schema.optionalKey(Schema.String),
+  elapsedMs: Schema.optionalKey(Schema.Number),
+  matched: Schema.optionalKey(Schema.Boolean),
+  accounts: Schema.optionalKey(
+    Schema.Array(Schema.Struct({ login: Schema.String, active: Schema.Boolean })),
+  ),
+});
+export type DesktopSetupResult = typeof DesktopSetupResult.Type;
+
 export const DesktopSkillUpdateRequest = Schema.Union([
   Schema.Struct({ action: Schema.Literal("list") }),
   Schema.Struct({
@@ -1268,7 +1304,9 @@ export const DesktopProfileSyncResult = Schema.Union([
 export type DesktopProfileSyncResult = typeof DesktopProfileSyncResult.Type;
 
 export interface DesktopBridge {
+  profileGitHubAccount?: () => Promise<{ login: string } | { error: "cli" | "github" }>;
   syncProfile?: (request: DesktopProfileSyncRequest) => Promise<DesktopProfileSyncResult>;
+  desktopSetup?: (request: DesktopSetupRequest) => Promise<DesktopSetupResult>;
   manageSkills?: (request: DesktopSkillUpdateRequest) => Promise<DesktopSkillUpdateResult>;
   getAppBranding: () => DesktopAppBranding | null;
   getRelayTelemetryEnabled: () => boolean;
@@ -1381,6 +1419,7 @@ export interface DesktopBridge {
     readonly error?: string;
   }>;
   /** Opens a private browser window to choose another account without shared cookies. */
+  openRegularExternal?: (url: string) => Promise<boolean>;
   openPrivateExternal?: (url: string) => Promise<boolean>;
   /** Supported external browsers installed on this computer, for the link preference. */
   listExternalBrowsers?: () => Promise<readonly ExternalBrowserOption[]>;

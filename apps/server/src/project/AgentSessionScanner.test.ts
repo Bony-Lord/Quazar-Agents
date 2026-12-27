@@ -57,6 +57,7 @@ const layerProjectStore = (importedWorkspaceRoots: ReadonlyArray<string>) =>
   });
 
 interface ScannerTestInput {
+  readonly fullHistoryHome?: string;
   readonly claudeHomePath: string;
   readonly codexHomePath: string;
   readonly piAgentDir?: string;
@@ -100,6 +101,14 @@ const layerScannerTest = (input: ScannerTestInput) =>
   ).pipe(
     Layer.provide(
       Layer.mergeAll(
+        // Never inherit the running desktop's full-history flag or provider homes.
+        Layer.succeed(
+          HostProcess.Environment,
+          input.fullHistoryHome ? { MTCODE_IMPORT_ALL_HISTORY: "1" } : {},
+        ),
+        ...(input.fullHistoryHome
+          ? [Layer.succeed(HostProcess.HomeDirectory, input.fullHistoryHome)]
+          : []),
         ServerSettings.layerTest({
           worktreesDirectory: input.worktreeBaseDirectory ?? "",
           // Default slots point at the fixture homes; explicit test instances
@@ -165,6 +174,18 @@ const runRecentThreads = (input: ScannerTestInput & { readonly workspaceRoot: st
 const makeTempDir = Effect.fn("AgentSessionScanner.test.makeTempDir")(function* (prefix: string) {
   const fileSystem = yield* FileSystem.FileSystem;
   return yield* fileSystem.makeTempDirectoryScoped({ prefix });
+});
+
+// Directory junctions resolve through realpath on Windows without requiring
+// developer mode or the symbolic-link privilege.
+const directoryAlias = Effect.fn("AgentSessionScanner.test.directoryAlias")(function* (
+  target: string,
+  link: string,
+) {
+  const platform = yield* HostProcess.Platform;
+  yield* Effect.sync(() =>
+    NodeFS.symlinkSync(target, link, platform === "win32" ? "junction" : "dir"),
+  );
 });
 
 const writeTranscript = Effect.fn("AgentSessionScanner.test.writeTranscript")(function* (input: {
@@ -407,17 +428,17 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
             });
           }
           const input = { claudeHomePath, codexHomePath };
-          const threads = yield* runRecentThreads({ ...input, workspaceRoot: archiveRoot }).pipe(
-            Effect.provideService(HostProcess.HomeDirectory, homeDir),
-            Effect.provideService(HostProcess.Environment, { MTCODE_IMPORT_ALL_HISTORY: "1" }),
-          );
+          const threads = yield* runRecentThreads({
+            ...input,
+            workspaceRoot: archiveRoot,
+            fullHistoryHome: homeDir,
+          });
           expect(threads.map((thread) => thread.title).sort()).toEqual([
             "Old request 0",
             "Old request 1",
           ]);
           const recentOnly = yield* runRecentThreads({ ...input, workspaceRoot: archiveRoot }).pipe(
             Effect.provideService(HostProcess.HomeDirectory, homeDir),
-            Effect.provideService(HostProcess.Environment, {}),
           );
           expect(recentOnly).toEqual([]);
         }),
@@ -520,13 +541,12 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
     it.effect("returns the imported project ID through a realpath alias", () =>
       Effect.gen(function* () {
         const path = yield* Path.Path;
-        const fileSystem = yield* FileSystem.FileSystem;
         const claudeHomePath = yield* makeTempDir("t3code-claude-home-");
         const codexHomePath = yield* makeTempDir("t3code-codex-home-");
         const workspace = yield* makeTempDir("t3code-workspace-");
         const linkParent = yield* makeTempDir("t3code-scanner-links-");
         const workspaceAlias = path.join(linkParent, "workspace-alias");
-        yield* fileSystem.symlink(workspace, workspaceAlias);
+        yield* directoryAlias(workspace, workspaceAlias);
 
         yield* writeTranscript({
           filePath: path.join(claudeHomePath, "projects", "-slug", "a.jsonl"),
@@ -856,45 +876,89 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
       }),
     );
 
-    it.effect("does not scan provider instances disabled by the envelope or config", () =>
-      Effect.gen(function* () {
-        const path = yield* Path.Path;
-        const claudeHomePath = yield* makeTempDir("t3code-claude-home-");
-        const codexHomePath = yield* makeTempDir("t3code-codex-home-");
-        const envelopeDisabledHome = yield* makeTempDir("t3code-codex-disabled-envelope-");
-        const configDisabledHome = yield* makeTempDir("t3code-codex-disabled-config-");
-        const envelopeWorkspace = yield* makeTempDir("t3code-workspace-disabled-envelope-");
-        const configWorkspace = yield* makeTempDir("t3code-workspace-disabled-config-");
+    it.effect.each([false, true])(
+      "excludes hidden and disabled accounts with full history = %s",
+      (fullHistory) =>
+        Effect.gen(function* () {
+          const path = yield* Path.Path;
+          const claudeHomePath = yield* makeTempDir("t3code-claude-home-");
+          const codexHomePath = yield* makeTempDir("t3code-codex-home-");
+          const envelopeDisabledHome = yield* makeTempDir("t3code-codex-disabled-envelope-");
+          const configDisabledHome = yield* makeTempDir("t3code-codex-disabled-config-");
+          const hiddenHome = yield* makeTempDir("t3code-codex-hidden-");
+          const hiddenClaude = yield* makeTempDir("mt-claude-hidden-");
+          const hiddenPi = yield* makeTempDir("mt-pi-hidden-");
+          const envelopeWorkspace = yield* makeTempDir("t3code-workspace-disabled-envelope-");
+          const configWorkspace = yield* makeTempDir("t3code-workspace-disabled-config-");
 
-        for (const [home, workspace, session] of [
-          [envelopeDisabledHome, envelopeWorkspace, "envelope-disabled"],
-          [configDisabledHome, configWorkspace, "config-disabled"],
-        ] as const) {
+          for (const [home, workspace, session] of [
+            [envelopeDisabledHome, envelopeWorkspace, "envelope-disabled"],
+            [configDisabledHome, configWorkspace, "config-disabled"],
+            [hiddenHome, configWorkspace, "hidden"],
+          ] as const) {
+            yield* writeTranscript({
+              filePath: path.join(home, "sessions", "2026", "08", "24", `rollout-${session}.jsonl`),
+              contents: codexRolloutLine(workspace),
+              mtimeMs: Date.parse("2026-08-24T12:00:00.000Z"),
+            });
+          }
+
           yield* writeTranscript({
-            filePath: path.join(home, "sessions", "2026", "08", "24", `rollout-${session}.jsonl`),
-            contents: codexRolloutLine(workspace),
+            filePath: path.join(hiddenClaude, "projects", "-slug", "a.jsonl"),
+            contents: claudeSessionLine(configWorkspace),
             mtimeMs: Date.parse("2026-08-24T12:00:00.000Z"),
           });
-        }
-
-        const result = yield* runScan({
-          claudeHomePath,
-          codexHomePath,
-          providerInstances: {
-            [ProviderInstanceId.make("codex-envelope-disabled")]: {
-              driver: ProviderDriverKind.make("codex"),
-              enabled: false,
-              config: { homePath: envelopeDisabledHome },
+          yield* writeTranscript({
+            filePath: path.join(hiddenPi, "sessions", "--slug--", "2026-08-24_pi.jsonl"),
+            contents:
+              encodeTranscriptRecord({
+                type: "session",
+                version: 3,
+                id: "pi",
+                cwd: configWorkspace,
+              }) + "\n",
+            mtimeMs: Date.parse("2026-08-24T12:00:00.000Z"),
+          });
+          const result = yield* runScan({
+            claudeHomePath,
+            codexHomePath,
+            ...(fullHistory ? { fullHistoryHome: yield* makeTempDir("t3code-full-history-") } : {}),
+            providerInstances: {
+              [ProviderInstanceId.make("claude-hidden")]: {
+                driver: ProviderDriverKind.make("claudeAgent"),
+                enabled: true,
+                hidden: true,
+                config: { homePath: hiddenClaude },
+              },
+              [ProviderInstanceId.make("pi-hidden")]: {
+                driver: ProviderDriverKind.make("pi"),
+                enabled: true,
+                hidden: true,
+                environment: [
+                  { name: "PI_CODING_AGENT_DIR", value: hiddenPi, sensitive: false },
+                  { name: "PI_CODING_AGENT_SESSION_DIR", value: "", sensitive: false },
+                ],
+              },
+              [ProviderInstanceId.make("codex-hidden")]: {
+                driver: ProviderDriverKind.make("codex"),
+                enabled: true,
+                hidden: true,
+                config: { homePath: hiddenHome },
+              },
+              [ProviderInstanceId.make("codex-envelope-disabled")]: {
+                driver: ProviderDriverKind.make("codex"),
+                enabled: false,
+                config: { homePath: envelopeDisabledHome },
+              },
+              [ProviderInstanceId.make("codex-config-disabled")]: {
+                driver: ProviderDriverKind.make("codex"),
+                config: { enabled: false, homePath: configDisabledHome },
+              },
             },
-            [ProviderInstanceId.make("codex-config-disabled")]: {
-              driver: ProviderDriverKind.make("codex"),
-              config: { enabled: false, homePath: configDisabledHome },
-            },
-          },
-        });
+          });
 
-        expect(result.candidates).toEqual([]);
-      }),
+          expect(result.candidates).toEqual([]);
+        }),
     );
 
     it.effect("drops candidates whose directory no longer exists", () =>
@@ -1022,7 +1086,7 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
         const links = yield* makeTempDir("t3code-workspace-links-");
         const unknown = yield* makeTempDir("t3code-workspace-unknown-");
         yield* fileSystem.makeDirectory(path.join(configBaseDir, "state-repo"));
-        yield* fileSystem.symlink(path.join(configBaseDir, "state-repo"), path.join(links, "repo"));
+        yield* directoryAlias(path.join(configBaseDir, "state-repo"), path.join(links, "repo"));
         const hiddenCheckouts: Array<string> = [];
         for (const [main, config] of [
           [unknown, null],
@@ -1437,7 +1501,7 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
         const worktreeCwd = path.join(configBaseDir, "worktrees", "t3code", "wt-3");
         yield* fileSystem.makeDirectory(worktreeCwd, { recursive: true });
         const symlinkCwd = path.join(linkParent, "innocent-project");
-        yield* fileSystem.symlink(worktreeCwd, symlinkCwd);
+        yield* directoryAlias(worktreeCwd, symlinkCwd);
         yield* writeTranscript({
           filePath: path.join(claudeHomePath, "projects", "-slug", "a.jsonl"),
           contents: claudeSessionLine(symlinkCwd),
@@ -3874,6 +3938,7 @@ describe("parseAgentSessionTranscript", () => {
                   "",
                   "## My request for Codex:",
                   '<mt_work_profile name="economy">Use fewer tokens.</mt_work_profile>',
+                  '<mt_work_profile name="context">Private preferences and skill context.</mt_work_profile>',
                   "",
                   "Initialize Git and add a README.",
                 ].join("\n"),

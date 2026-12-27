@@ -1,4 +1,5 @@
 import { useStableCallback } from "~/hooks/useStableCallback";
+import { downloadPercent } from "@t3tools/shared/downloadProgress";
 import {
   listBrowserMicrophones,
   updateMicrophoneOrder,
@@ -81,8 +82,7 @@ export function VoiceInputSetup(props: {
     : "System default";
   const status = props.status?.supported ? props.status : null;
   const model = props.model;
-  const progress =
-    model?.downloaded === undefined ? null : Math.round((model.downloaded / model.size) * 100);
+  const progress = downloadPercent(model?.downloaded, model?.size);
   const openSettings = (hash: string) => {
     props.onOpenChange(false);
     void navigate({ to: "/settings/voice", hash });
@@ -138,7 +138,7 @@ export function VoiceInputSetup(props: {
                           ? "Verifying…"
                           : progress === null
                             ? "Starting download…"
-                            : `${progress}% downloaded`}
+                            : `${progress.toFixed(1)}% downloaded`}
                       </p>
                     </div>
                   ) : null}

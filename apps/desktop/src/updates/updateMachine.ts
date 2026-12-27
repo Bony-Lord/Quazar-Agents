@@ -148,7 +148,7 @@ export function reduceDesktopUpdateStateOnDownloadStart(
   return {
     ...state,
     status: "downloading",
-    downloadPercent: 0,
+    downloadPercent: null,
     message: null,
     errorContext: null,
     canRetry: false,
@@ -171,7 +171,7 @@ export function reduceDesktopUpdateStateOnDownloadFailure(
 
 export function reduceDesktopUpdateStateOnDownloadProgress(
   state: DesktopUpdateState,
-  percent: number,
+  percent: number | null,
 ): DesktopUpdateState {
   return {
     ...state,

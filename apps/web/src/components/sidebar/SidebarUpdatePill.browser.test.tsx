@@ -120,7 +120,7 @@ describe("SidebarUpdatePill release notes", () => {
     const dialog = page.getByRole("dialog");
     await expect.element(dialog.getByText("Faster sidebar.")).toBeVisible();
     expect(downloadUpdate).not.toHaveBeenCalled();
-    await dialog.getByRole("button", { name: "Установить" }).click();
+    await dialog.getByRole("button", { name: "Install" }).click();
     expect(downloadUpdate).toHaveBeenCalledWith(offer.availableVersion);
     await vi.waitFor(() => expect(installUpdate).toHaveBeenCalledWith(offer.availableVersion));
   });
@@ -222,7 +222,7 @@ describe("SidebarUpdatePill update everything", () => {
 
     const table = page.getByRole("table");
     await expect.element(table.getByRole("columnheader", { name: "Machine" })).toBeVisible();
-    await expect.element(table.getByRole("columnheader", { name: "T3 Code" })).toBeVisible();
+    await expect.element(table.getByRole("columnheader", { name: "MT Code" })).toBeVisible();
     await expect.element(table.getByRole("columnheader", { name: "Providers" })).toBeVisible();
     const row = table.getByRole("row", { name: new RegExp(label) });
     await expect.element(row.getByRole("cell", { name: label, exact: true })).toBeVisible();

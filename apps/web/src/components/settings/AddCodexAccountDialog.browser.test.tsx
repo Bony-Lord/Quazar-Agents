@@ -113,7 +113,7 @@ describe("AddCodexAccountDialog", () => {
     await expect.element(sharing).toHaveAttribute("aria-checked", "false");
     await userEvent.click(sharing);
     await expect.element(sharing).toHaveAttribute("aria-checked", "true");
-    await userEvent.selectOptions(page.getByLabelText("Срок действия входа"), "60");
+    await userEvent.selectOptions(page.getByLabelText("Sign-in expiration"), "60");
     await userEvent.click(page.getByRole("button", { name: "Continue" }));
     await vi.waitFor(() => expect(onAccountCreated).toHaveBeenCalledOnce());
     const instanceId = onAccountCreated.mock.calls[0]![0] as ProviderInstanceId;

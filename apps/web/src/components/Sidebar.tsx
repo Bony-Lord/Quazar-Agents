@@ -1,3 +1,4 @@
+import { uiFormat, uiText } from "~/i18n/uiText";
 import { attachSidebarTree } from "../lib/sidebarTree";
 import { type EnvironmentId, type ScopedProjectRef } from "@t3tools/contracts";
 import type { EnvironmentServerConfig } from "@t3tools/client-runtime/connection";
@@ -1066,7 +1067,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         type: "success",
         title,
         actionProps: {
-          children: "Отменить",
+          children: uiText("Undo"),
           onClick: () => {
             toastManager.close(id);
             if (useUiStateStore.getState().folderLayout?.[key] === updated)
@@ -1319,19 +1320,19 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         const clicked = await settlePromise(() =>
           api.contextMenu.show(
             [
-              { id: "new-thread", label: "Новый чат" },
-              { id: "copy-path", label: "Скопировать путь" },
+              { id: "new-thread", label: uiText("New thread") },
+              { id: "copy-path", label: uiText("Copy path") },
               ...(canPinProject(group)
                 ? [
                     group.pinned
                       ? { id: "unpin", label: "Unpin project", icon: "pin-off" }
                       : { id: "pin", label: "Pin project", icon: "pin" },
                     group.archived
-                      ? { id: "restore-project", label: "Восстановить проект" }
-                      : { id: "archive-project", label: "Архивировать проект" },
+                      ? { id: "restore-project", label: uiText("Restore project") }
+                      : { id: "archive-project", label: uiText("Archive project") },
                   ]
                 : []),
-              { id: "project-settings", label: "Настройки проекта", icon: "settings" },
+              { id: "project-settings", label: uiText("Project settings"), icon: "settings" },
             ],
             position,
           ),
@@ -1353,7 +1354,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             await updateProjectGroup(
               group.memberProjects,
               { archived: clicked.value === "archive-project" },
-              "Не удалось изменить состояние проекта",
+              uiText("Could not change the project status"),
             );
             return;
           case "project-settings":
@@ -1847,8 +1848,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       ) {
         toastManager.add({
           type: "warning",
-          title: "Выберите папку на том же компьютере",
-          description: "Для перемещения нужна одна доступная папка для каждого чата.",
+          title: uiText("Choose a folder on the same computer"),
+          description: uiText("Each thread needs one accessible destination folder."),
         });
         return;
       }
@@ -1859,7 +1860,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         if (!current || (current.folderProjectId ?? null) !== (undo ? after : before)) {
           toastManager.add({
             type: "warning",
-            title: "Папка чата уже изменилась",
+            title: uiText("The thread folder has already changed"),
             description: thread.title,
           });
           return false;
@@ -1874,7 +1875,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           toastManager.add(
             stackedThreadToast({
               type: "error",
-              title: "Не удалось переместить чат",
+              title: uiText("Could not move the thread"),
               description: error instanceof Error ? error.message : String(error),
             }),
           );
@@ -1888,11 +1889,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         type: "success",
         title:
           moved.length === 1
-            ? `Чат в папке «${group.displayName}»`
-            : `Перемещено чатов в «${group.displayName}» · ${moved.length}`,
-        description: "Рабочий каталог сохранён",
+            ? uiFormat("Thread in “{0}”", [group.displayName])
+            : uiFormat("Threads moved to “{0}” · {1}", [group.displayName, moved.length]),
+        description: uiText("Working directory preserved"),
         actionProps: {
-          children: "Отменить",
+          children: uiText("Undo"),
           onClick: async () => {
             toastManager.close(toast);
             for (const change of moved) await apply(change, true);
@@ -1968,7 +1969,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             insertion.after,
             layouts?.[folder.projectKey],
           );
-          if (order) changeFolderLayout(folder.projectKey, order, "Порядок чатов изменён");
+          if (order) changeFolderLayout(folder.projectKey, order, uiText("Thread order changed"));
           return true;
         }
       }
@@ -2888,10 +2889,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               ? { order: [], pinned: layout?.pinned ?? [] }
               : toggleFolderPin(threadKey, layout),
             reset
-              ? "Сортировка по активности"
+              ? uiText("Sorted by activity")
               : clicked.value === "pin-in-folder"
-                ? "Чат закреплён в проекте"
-                : "Чат откреплён",
+                ? uiText("Thread pinned in this project")
+                : uiText("Thread unpinned"),
           );
           return;
         }
@@ -3447,7 +3448,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               ) && (
                 <div className="absolute inset-x-1 top-full z-10 max-h-40 overflow-auto rounded-xl border border-sidebar-border bg-sidebar p-1 shadow-lg">
                   <div className="px-2 py-1 text-2xs text-sidebar-muted-foreground">
-                    Перетащите в папку
+                    Drag to a folder
                   </div>
                   {scopeGroups
                     .filter(
@@ -3763,7 +3764,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                     changeFolderLayout(
                                       folderKey,
                                       toggleFolderPin(threadKey, layouts?.[folderKey]),
-                                      "Чат откреплён",
+                                      uiText("Thread unpinned"),
                                     )
                                 : attemptUnpin
                             }

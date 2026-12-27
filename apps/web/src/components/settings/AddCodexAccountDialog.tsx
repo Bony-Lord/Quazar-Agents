@@ -1,3 +1,4 @@
+import { uiText } from "~/i18n/uiText";
 import { AuthProvidersManageScope } from "@t3tools/contracts";
 import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
 import { useAtomValue } from "@effect/atom-react";
@@ -48,7 +49,7 @@ export function AddCodexAccountDialog({
   const [expiration, setExpiration] = useState("never");
   const [expirationDate, setExpirationDate] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const displayName = name.trim() ? `ChatGPT · ${name.trim()}` : "Аккаунт ChatGPT";
+  const displayName = name.trim() ? `ChatGPT · ${name.trim()}` : uiText("ChatGPT account");
   const [instanceId, setInstanceId] = useState<ProviderInstanceId | null>(null);
   const [pending, setPending] = useState(false);
   const provider = providers?.find((candidate) => candidate.instanceId === instanceId);
@@ -110,7 +111,7 @@ export function AddCodexAccountDialog({
     const deadline =
       expiration === "date" ? Date.parse(expirationDate) : now + Number(expiration) * 60_000;
     if (expiration !== "never" && (!Number.isFinite(deadline) || deadline <= now)) {
-      setError("Выберите дату и время в будущем.");
+      setError(uiText("Choose a date and time in the future."));
       return;
     }
     setError(null);
@@ -142,7 +143,7 @@ export function AddCodexAccountDialog({
       onAccountCreated?.(id, displayName);
       setInstanceId(id);
     } else {
-      setError("Не удалось добавить вход Codex. Проверьте права и настройки подключения.");
+      setError(uiText("Could not add a Codex sign-in. Check permissions and connection settings."));
     }
     setPending(false);
   };
@@ -160,7 +161,7 @@ export function AddCodexAccountDialog({
       <WizardPopup size="wide">
         <WizardHeader
           title={instanceId ? displayName : "Add ChatGPT account"}
-          description="Для каждого аккаунта создаётся свой вход в Codex. Имя можно заполнить автоматически после входа."
+          description="Each account has a separate Codex sign-in. The name can be filled in automatically after sign-in."
         />
         <WizardPanel>
           {instanceId ? (
@@ -188,20 +189,20 @@ export function AddCodexAccountDialog({
             >
               <SettingsRow
                 title="Account name"
-                description="Необязательно. Можно оставить пустым и использовать имя из аккаунта."
+                description="Optional. Leave this blank to use the account name."
                 control={
                   <Input
                     aria-label="Account name"
                     value={name}
                     disabled={pending}
                     onChange={(event) => setName(event.target.value)}
-                    placeholder="Автоматически после входа"
+                    placeholder="Automatically after sign-in"
                   />
                 }
               />
               <SettingsRow
                 title="Use ChatGPT Sharing"
-                description="Способ подключения для этого входа. Sharing требует разрешения ChatGPT. Прямой вход использует Codex."
+                description="Choose how to connect. Sharing requires permission from ChatGPT. Direct sign-in uses Codex."
                 control={
                   <Switch
                     aria-label="Use ChatGPT Sharing"
@@ -212,11 +213,11 @@ export function AddCodexAccountDialog({
                 }
               />
               <SettingsRow
-                title="Срок действия входа"
-                description="По истечении срока MT удалит вход. История чатов сохранится."
+                title="Sign-in expiration"
+                description="MT removes this sign-in when it expires. Your chat history is preserved."
                 control={
                   <select
-                    aria-label="Срок действия входа"
+                    aria-label="Sign-in expiration"
                     className="rounded-md border bg-background px-2 py-1 text-sm"
                     value={expiration}
                     disabled={pending}
@@ -225,22 +226,22 @@ export function AddCodexAccountDialog({
                       setError(null);
                     }}
                   >
-                    <option value="never">Бессрочно</option>
-                    <option value="60">Через час</option>
-                    <option value="480">Через 8 часов</option>
-                    <option value="1440">Через сутки</option>
-                    <option value="date">В указанное время</option>
+                    <option value="never">Never</option>
+                    <option value="60">In one hour</option>
+                    <option value="480">In 8 hours</option>
+                    <option value="1440">In 24 hours</option>
+                    <option value="date">At a specific time</option>
                   </select>
                 }
               />
               {expiration === "date" ? (
                 <SettingsRow
-                  title="Дата и время удаления"
-                  description="В часовом поясе этого устройства."
+                  title="Removal date and time"
+                  description="In this device’s time zone."
                   control={
                     <Input
                       type="datetime-local"
-                      aria-label="Дата и время удаления"
+                      aria-label="Removal date and time"
                       value={expirationDate}
                       disabled={pending}
                       onChange={(event) => setExpirationDate(event.target.value)}

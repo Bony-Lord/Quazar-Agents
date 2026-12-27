@@ -1,10 +1,13 @@
+import { useAtom } from "@effect/atom-react";
 import { useNavigate } from "@tanstack/react-router";
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import {
   AuthOrchestrationOperateScope,
   type OrchestrationV2ThreadProjection,
   type ScopedThreadRef,
 } from "@t3tools/contracts";
+import { Atom } from "effect/reactivity";
 import {
   ArrowUpIcon,
   CircleStopIcon,
@@ -14,7 +17,7 @@ import {
   PlayIcon,
   XIcon,
 } from "lucide-react";
-import { type Dispatch, type SetStateAction, useEffect, useRef, useState } from "react";
+import { type Dispatch, type SetStateAction, useRef, useState } from "react";
 import { useEnvironmentSettings } from "../../hooks/useSettings";
 import { newMessageId } from "../../lib/utils";
 import {
@@ -25,14 +28,19 @@ import { usePrimaryEnvironment } from "../../state/environments";
 import { readEnvironmentScope } from "../../state/session";
 import { threadEnvironment } from "../../state/threads";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
+import { MtAssistantSwitch } from "./MtAssistantSwitch";
 import { VoiceInputSetup } from "./VoiceInputSetup";
 import { assistantActivity, assistantGuidance } from "./assistantControls.logic";
+import { useComputerUsePause } from "./useComputerUsePause";
+import type { workPanelRunState } from "./workPanel.logic";
+
+const sendingAtom = Atom.family((_key: string) => Atom.make(false).pipe(Atom.keepAlive));
 
 type Props = {
   threadRef: ScopedThreadRef;
   projection: OrchestrationV2ThreadProjection;
   ru: boolean;
-  busy: boolean;
+  runState: ReturnType<typeof workPanelRunState>;
   text: string;
   setText: Dispatch<SetStateAction<string>>;
 };
@@ -43,7 +51,7 @@ export default function AssistantControls({
   threadRef,
   projection,
   ru,
-  busy,
+  runState,
   text,
   setText,
 }: Props) {
@@ -58,8 +66,8 @@ export default function AssistantControls({
   });
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const [control, setControl] = useState(false);
-  const [paused, setPaused] = useState(false);
-  const [sending, setSending] = useState(false);
+  const { paused, changing: changingPause, failure, changePause } = useComputerUsePause(local);
+  const [sending, setSending] = useAtom(sendingAtom(scopedThreadKey(threadRef)));
   const [stopping, setStopping] = useState(false);
   const [error, setError] = useState("");
   const [receipt, setReceipt] = useState("");
@@ -91,9 +99,8 @@ export default function AssistantControls({
       });
     },
   });
-  const active = projection.runs.some((run) =>
-    ["preparing", "starting", "running", "waiting"].includes(run.status),
-  );
+  const busy = runState !== "idle";
+  const dispatchMode = !busy ? "auto" : queued || runState === "queued" ? "queue" : "steer";
   const pending = projection.runtimeRequests.some((request) => request.status === "pending");
   const actions = assistantActivity(projection.turnItems, ru);
   const doing = busy && actions.some((action) => action.running);
@@ -104,46 +111,23 @@ export default function AssistantControls({
     !speech.blocksSubmission &&
     !pending &&
     !!text.trim() &&
-    !(desktop && local && paused);
+    !(desktop && local && (paused !== false || changingPause || failure));
   const last = projection.messages.findLast((message) => message.role === "assistant")?.text;
   const excerpt = last
     ?.split(/(?:\x60{3,}|~{3,})mt-panel/)[0]
     ?.trim()
     .slice(-460);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes to global Escape and the native pause lock
-  useEffect(() => {
-    if (!local) return;
-    let live = true;
-    let received = false;
-    const unsubscribe = window.desktopBridge?.onComputerUsePauseChange?.((value) => {
-      received = true;
-      setPaused(value);
-    });
-    void window.desktopBridge
-      ?.computerUsePause?.()
-      .then((value) => {
-        if (live && !received) setPaused(value);
-      })
-      .catch(() => {});
-    return () => {
-      live = false;
-      unsubscribe?.();
-    };
-  }, [local]);
+  const pauseError =
+    failure === "change"
+      ? ru
+        ? "Не удалось изменить паузу управления ПК"
+        : "Could not change the desktop pause state"
+      : failure === "read" && desktop
+        ? ru
+          ? "Не удалось проверить паузу ПК. Нажми «Пауза ПК» и затем сними паузу."
+          : "Could not check the desktop pause state. Pause the PC and then resume."
+        : "";
   const allow = () => readEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
-  const changePause = async (resume: boolean) => {
-    if (!local || !allow()) return;
-    try {
-      const value = await window.desktopBridge?.computerUsePause?.(resume ? true : "pause");
-      if (value === undefined || value === resume) throw new Error();
-      setPaused(value);
-      setError("");
-    } catch {
-      setError(
-        ru ? "Не удалось изменить паузу управления ПК" : "Could not change the desktop pause state",
-      );
-    }
-  };
   const submit = async () => {
     if (!safeToSend || !allow()) return;
     setSending(true);
@@ -163,13 +147,15 @@ export default function AssistantControls({
           },
           runtimeMode: projection.thread.runtimeMode,
           interactionMode: projection.thread.interactionMode,
-          dispatchMode: busy && queued ? "queue" : active ? "steer" : "auto",
+          dispatchMode,
           resendAfterSocketLoss: false,
         },
       });
       if (result._tag === "Failure") throw squashAtomCommandFailure(result);
       setText((current) => (current === original ? "" : current));
-      setReceipt(busy && queued ? (ru ? "В очереди" : "Queued") : ru ? "Отправлено" : "Sent");
+      setReceipt(
+        dispatchMode === "queue" ? (ru ? "В очереди" : "Queued") : ru ? "Отправлено" : "Sent",
+      );
     } catch {
       setError(
         ru
@@ -223,6 +209,16 @@ export default function AssistantControls({
           {ru ? "Стоп" : "Stop"}
         </button>
       </div>
+      <MtAssistantSwitch
+        environmentId={environmentId}
+        projectId={projection.thread.projectId}
+        ru={ru}
+        disabled={sending || speech.blocksSubmission || !!text.trim()}
+        onDraft={(value) => {
+          setText(value);
+          inputRef.current?.focus();
+        }}
+      />
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
         {desktopEnabled && projection.thread.interactionMode !== "plan" ? (
           <label className="flex items-center gap-1.5">
@@ -246,7 +242,10 @@ export default function AssistantControls({
           <button
             type="button"
             className="flex items-center gap-1"
-            onClick={() => void changePause(paused)}
+            disabled={changingPause}
+            onClick={() => {
+              if (allow()) void changePause(paused === true);
+            }}
           >
             {paused ? <PlayIcon size={12} /> : <PauseIcon size={12} />}
             {paused ? (ru ? "Снять паузу ПК" : "Resume PC") : ru ? "Пауза ПК" : "Pause PC"}
@@ -301,9 +300,9 @@ export default function AssistantControls({
           </p>
         )}
       </div>
-      {error || speech.state.error ? (
+      {error || pauseError || speech.state.error ? (
         <p role="alert" className="text-xs text-destructive">
-          {error || speech.state.error}
+          {error || pauseError || speech.state.error}
         </p>
       ) : null}
       {speech.preview ? (
@@ -383,7 +382,8 @@ export default function AssistantControls({
             <label className="flex items-center gap-1.5 text-xs">
               <input
                 type="checkbox"
-                checked={queued}
+                checked={dispatchMode === "queue"}
+                disabled={runState === "queued"}
                 onChange={(event) => setQueued(event.target.checked)}
               />
               {ru ? "В очередь" : "Queue"}

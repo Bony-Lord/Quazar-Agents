@@ -85,7 +85,7 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
           {group.displayName}
         </span>
         {props.dropTarget ? (
-          <span className="text-2xs font-medium text-primary">Переместить</span>
+          <span className="text-2xs font-medium text-primary">Move</span>
         ) : dot ? (
           <span className={cn("size-1.5 shrink-0 rounded-full", FOLDER_DOT_CLASS_NAME[dot])}>
             <span className="sr-only">{FOLDER_DOT_LABEL[dot]}</span>

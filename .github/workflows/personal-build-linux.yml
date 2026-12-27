@@ -88,6 +88,33 @@ jobs:
           install-args: --filter=@t3tools/desktop... --filter=t3... --filter=@t3tools/scripts...
           save-pnpm-store: "false"
 
+      - name: Cache Electron download
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/electron
+          key: electron-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('node_modules/.pnpm/electron@*/node_modules/electron/package.json') }}
+
+      - name: Ensure Electron runtime is installed before integration tests
+        run: vp run --filter @t3tools/desktop ensure:electron
+
+      - name: Test Linux desktop integration and the AppImage launcher
+        shell: bash
+        working-directory: apps/desktop
+        run: |
+          set -euo pipefail
+          # Exercise real POSIX modes, local sockets, executable shims and symlinks.
+          # The unit fixtures cover the default identity. Packaged smoke tests use MT below.
+          unset T3CODE_DESKTOP_DISTRO
+          vp test run --maxWorkers=2 \
+            src/app/DesktopCliShim.test.ts \
+            src/snapShot/GnomeCaptureSetup.test.ts \
+            src/snapShot/HyprlandSnapShot.test.ts \
+            src/snapShot/KdeSnapShot.test.ts \
+            src/snapShot/NiriSnapShot.test.ts \
+            src/preview/BrowserSession.test.ts \
+            src/window/DesktopWindow.test.ts \
+            src/app/DesktopStartupRecovery.test.ts
+
       - name: Build Linux x64 artifacts
         shell: bash
         env:
@@ -133,6 +160,19 @@ jobs:
             fi
           done
 
+          python3 - "$feed" "$appimage" "$deb" <<'PY'
+          import base64, hashlib, pathlib, re, sys
+          feed = pathlib.Path(sys.argv[1]).read_text()
+          records = re.findall(r"^  - url: (.+)\n    sha512: (.+)\n    size: (\d+)$", feed, re.M)
+          if len(records) != 2:
+              raise SystemExit("Expected exactly two packages in the update feed")
+          for package in map(pathlib.Path, sys.argv[2:]):
+              with package.open("rb") as stream:
+                  digest = base64.b64encode(hashlib.file_digest(stream, "sha512").digest()).decode()
+              if (package.name, digest, str(package.stat().st_size)) not in records:
+                  raise SystemExit(f"Wrong size or SHA-512 for {package.name}")
+          PY
+
           scratch="$RUNNER_TEMP/mtcode-linux"
           mkdir -p "$scratch"
           dpkg-deb -x "$deb" "$scratch/deb"
@@ -169,7 +209,7 @@ jobs:
               --executable "$resources/../mtcode" \
               --fixture-db scripts/fixtures/desktop-launch/mt-statev2.sqlite \
               --artifacts-dir "$RUNNER_TEMP/desktop-launch-check/$package" \
-              --check-direct-chat --check-account-menu
+              --check-direct-chat --check-profile-transfer --check-account-menu
           done
 
       - name: Upload launch diagnostics
@@ -190,5 +230,5 @@ jobs:
             dist-artifacts/MT-Code-${{ inputs.version }}-amd64.deb
             dist-artifacts/latest-linux.yml
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 5
           compression-level: 0

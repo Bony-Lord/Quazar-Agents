@@ -7,13 +7,14 @@ import {
   type ServerSettings,
 } from "@t3tools/contracts";
 import { ArrowLeftRightIcon } from "lucide-react";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 
 import {
   useEnvironmentSettings,
   usePersistEnvironmentProviderInstanceMutation,
   useUpdateEnvironmentSettings,
 } from "../../hooks/useSettings";
+import { GitHubSetup } from "./GitHubSetup";
 import { useUiLocale } from "../../i18n/uiText";
 import { useEnvironments } from "../../state/environments";
 import { useEnvironmentScope } from "../../state/session";
@@ -25,14 +26,18 @@ import {
   encryptProfile,
   exportProfile,
   fileForProfile,
+  omittedAccountLabelCount,
   planProfile,
   type TransferProfile,
 } from "./ProfileSync.logic";
 import { SettingsSection } from "./settingsLayout";
 
+const ProfileHistory = lazy(() => import("./ProfileHistory"));
+
 type Plan = ReturnType<typeof planProfile>;
 type Props = {
   ru: boolean;
+  environmentId?: EnvironmentId;
   settings: Pick<ServerSettings, "providerInstances" | "agentWorkModes" | "agentSkillPreferences">;
   sync?: DesktopBridge["syncProfile"];
   apply: (plan: Plan) => Promise<void>;
@@ -66,6 +71,7 @@ function ProfileOnMachine({ environmentId, ru }: { environmentId: EnvironmentId;
   };
   return (
     <ProfileSyncForm
+      environmentId={environmentId}
       ru={ru}
       settings={settings}
       apply={apply}
@@ -106,7 +112,63 @@ export function ProfileSync() {
   );
 }
 
-export function ProfileSyncForm({ ru, settings, sync, apply }: Props) {
+function ArchivePasswordChange({
+  ru,
+  replace,
+}: {
+  ru: boolean;
+  replace: (password: string) => void;
+}) {
+  const [next, setNext] = useState("");
+  const [confirm, setConfirm] = useState("");
+  return (
+    <details className="rounded border p-2 text-xs">
+      <summary className="cursor-pointer font-medium">
+        {ru ? "Изменить пароль архива в GitHub" : "Change GitHub archive password"}
+      </summary>
+      <div className="mt-2 grid gap-2">
+        <p className="text-muted-foreground">
+          {ru
+            ? "Будет заново зашифрован весь открытый архив. Прошлые версии в истории Git останутся доступны по старому паролю."
+            : "Re-encrypt the entire open archive. Earlier copies in Git history still use the old password."}
+        </p>
+        <label>
+          {ru ? "Новый пароль · от 12 символов" : "New password · at least 12 characters"}
+          <Input
+            type="password"
+            autoComplete="new-password"
+            maxLength={1024}
+            value={next}
+            onChange={(event) => setNext(event.target.value)}
+          />
+        </label>
+        <label>
+          {ru ? "Повтори пароль" : "Confirm password"}
+          <Input
+            type="password"
+            autoComplete="new-password"
+            maxLength={1024}
+            value={confirm}
+            onChange={(event) => setConfirm(event.target.value)}
+          />
+        </label>
+        {confirm && next !== confirm && (
+          <span role="alert">{ru ? "Пароли не совпадают." : "Passwords do not match."}</span>
+        )}
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={next.trim().length < 12 || next !== confirm}
+          onClick={() => replace(next)}
+        >
+          {ru ? "Зашифровать заново и заменить в GitHub" : "Re-encrypt and replace on GitHub"}
+        </Button>
+      </div>
+    </details>
+  );
+}
+
+export function ProfileSyncForm({ ru, settings, sync, apply, environmentId }: Props) {
   const t = (ruText: string, enText: string) => (ru ? ruText : enText);
   const [github, setGithub] = useState(false);
   const [repository, setRepository] = useState("");
@@ -115,12 +177,14 @@ export function ProfileSyncForm({ ru, settings, sync, apply }: Props) {
   const [preferences, setPreferences] = useState(true);
   const [note, setNote] = useState("");
   const [file, setFile] = useState<File>();
+  const [showHistory, setShowHistory] = useState(false);
   const [preview, setPreview] = useState<TransferProfile>();
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [revision, setRevision] = useState<string | null>();
   const repo = repository.trim();
+  const omittedLabels = !preview && accounts ? omittedAccountLabelCount(settings) : 0;
   const canOpen = password.trim().length >= 12 && (!github || repo.includes("/"));
   const plan = preview
     ? planProfile(
@@ -133,6 +197,7 @@ export function ProfileSyncForm({ ru, settings, sync, apply }: Props) {
       )
     : undefined;
   const clear = () => {
+    setShowHistory(false);
     setPassword("");
     setPreview(undefined);
     setRevision(undefined);
@@ -170,6 +235,18 @@ export function ProfileSyncForm({ ru, settings, sync, apply }: Props) {
           "Check your connection and GitHub CLI permissions.",
         ),
         empty: t("В репозитории пока нет архива.", "There is no archive in this repository yet."),
+        account: t(
+          "В архиве есть недопустимые или повторяющиеся профили.",
+          "The archive contains invalid or duplicate accounts.",
+        ),
+        archive: t(
+          "Формат архива повреждён или несовместим с этой версией MT Code.",
+          "Damaged archive or incompatible MT Code version.",
+        ),
+        size: t(
+          "Архив слишком большой. Сократи текст или выбери файл меньшего размера.",
+          "Archive too large. Shorten the text or choose a smaller file.",
+        ),
         file: t(
           "Выбери текст UTF-8 до 256 КиБ без секретов.",
           "Select UTF-8 text up to 256 KiB without credentials.",
@@ -199,9 +276,8 @@ export function ProfileSyncForm({ ru, settings, sync, apply }: Props) {
   };
   const open = async (source?: File) => {
     if (source && source.size > MT_PROFILE_ARCHIVE_LIMIT) throw new Error("archive");
-    const archive = source
-      ? await source.text()
-      : (await request({ action: "read", repository: repo })).archive;
+    const remote = source ? undefined : await request({ action: "read", repository: repo });
+    const archive = source ? await source.text() : remote?.archive;
     if (!archive) throw new Error("empty");
     const data = await decryptProfile(archive, password);
     clear();
@@ -212,6 +288,7 @@ export function ProfileSyncForm({ ru, settings, sync, apply }: Props) {
     setAccounts(data.accounts.length > 0);
     setPreferences(Boolean(data.preferences));
     setPreview(data);
+    if (remote?.revision) setRevision(remote.revision);
   };
   const save = async () => {
     const data = exportProfile(settings, {
@@ -273,6 +350,39 @@ export function ProfileSyncForm({ ru, settings, sync, apply }: Props) {
             )}
             {github && (
               <div className="flex flex-wrap items-end gap-2">
+                {window.desktopBridge?.desktopSetup ? (
+                  <GitHubSetup
+                    ru={ru}
+                    onAccount={(login) => {
+                      const name = repo.split("/").at(-1) || "mt-private";
+                      const target = login + "/" + name;
+                      if (target !== repo) {
+                        clear();
+                        setRepository(target);
+                      }
+                    }}
+                  />
+                ) : (
+                  window.desktopBridge?.profileGitHubAccount && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      type="button"
+                      onClick={() =>
+                        void run(async () => {
+                          const account = await window.desktopBridge?.profileGitHubAccount?.();
+                          if (!account) throw new Error("cli");
+                          if ("error" in account) throw new Error(account.error);
+                          const name = repo.split("/").at(-1) || "mt-private";
+                          clear();
+                          setRepository(account.login + "/" + name);
+                        })
+                      }
+                    >
+                      {t("Использовать аккаунт GitHub CLI", "Use GitHub CLI account")}
+                    </Button>
+                  )
+                )}
                 <label className="min-w-40 flex-1">
                   {t("Репозиторий", "Repository")}
                   <Input
@@ -355,6 +465,16 @@ export function ProfileSyncForm({ ru, settings, sync, apply }: Props) {
             {t("Провайдеры и названия аккаунтов", "Providers and account names")}
           </label>
         )}
+        {omittedLabels > 0 && (
+          <p role="status" className="text-xs text-muted-foreground">
+            {t("Без названия в архив попадут аккаунты", "Accounts exported without a display name")}{" "}
+            · {omittedLabels}.{" "}
+            {t(
+              "В названиях возможны секреты или неподдерживаемые символы.",
+              "Names may contain credentials or unsupported characters.",
+            )}
+          </p>
+        )}
         {showPreferences && (
           <label className="flex items-center gap-2">
             <input
@@ -387,20 +507,42 @@ export function ProfileSyncForm({ ru, settings, sync, apply }: Props) {
                 ))}
               </ul>
             )}
-            {preferences && preview.preferences && (
+            {plan.unknownSkills > 0 && (
+              <p role="status" className="text-xs text-muted-foreground">
+                {t("Неизвестных навыков", "Unknown skills")} · {plan.unknownSkills}.{" "}
+                {t(
+                  "Порядок и отключения на этом устройстве сохранятся.",
+                  "Local skill order and disabled skills will be kept.",
+                )}
+              </p>
+            )}
+            {preferences && Object.keys(plan.patch).length > 0 && (
               <p className="break-words text-xs text-muted-foreground">
                 {t("Заменить локальные настройки", "Replace local preferences")} ·{" "}
                 {[
-                  ...(preview.preferences.agentWorkModes ?? []),
-                  ...(preview.preferences.agentSkillPreferences?.order ?? []),
+                  ...(plan.patch.agentWorkModes ?? []),
+                  ...(plan.patch.agentSkillPreferences?.order ?? []),
                 ].join(", ")}
-                {preview.preferences.agentSkillPreferences?.disabled.length
+                {plan.patch.agentSkillPreferences?.disabled.length
                   ? " · " +
                     t("Отключить", "Disable") +
                     " " +
-                    preview.preferences.agentSkillPreferences.disabled.join(", ")
+                    plan.patch.agentSkillPreferences.disabled.join(", ")
                   : ""}
               </p>
+            )}
+            {github && revision && (
+              <ArchivePasswordChange
+                ru={ru}
+                replace={(next) =>
+                  void run(async () => {
+                    const archive = await encryptProfile(preview, next);
+                    await request({ action: "write", repository: repo, revision, archive });
+                    clear();
+                    setMessage(t("Пароль архива изменён.", "Archive password changed."));
+                  })
+                }
+              />
             )}
             {preview.note && (
               <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded bg-muted p-2 text-xs">
@@ -451,20 +593,63 @@ export function ProfileSyncForm({ ru, settings, sync, apply }: Props) {
             <label>
               {t("Контекст или фрагмент истории", "Context or history excerpt")}
               <Textarea
-                rows={2}
+                rows={note ? 5 : 2}
                 maxLength={16384}
                 value={note}
                 onChange={(event) => setNote(event.target.value)}
               />
             </label>
-            <label>
-              {t("Текстовый файл до 256 КиБ", "Text file up to 256 KiB")}
-              <Input
-                type="file"
-                accept=".md,.txt,.csv,.log,.json"
-                onChange={(event) => setFile(event.target.files?.[0])}
-              />
-            </label>
+            {environmentId && (
+              <>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  aria-expanded={showHistory}
+                  onClick={() => setShowHistory(!showHistory)}
+                >
+                  {showHistory
+                    ? t("Закрыть выбор чата", "Close chat picker")
+                    : t("Выбрать переписку из MT Code", "Choose a chat from MT Code")}
+                </Button>
+                {showHistory && (
+                  <Suspense
+                    fallback={<p role="status">{t("Загружаю список…", "Loading chats…")}</p>}
+                  >
+                    <ProfileHistory
+                      environmentId={environmentId}
+                      ru={ru}
+                      noteSpace={Math.max(0, 16384 - note.length - (note ? 2 : 0))}
+                      canAttach={!file}
+                      append={(text) => {
+                        setNote(note ? note + "\n\n" + text : text);
+                        setShowHistory(false);
+                      }}
+                      attach={(history) => {
+                        setFile(history);
+                        setShowHistory(false);
+                      }}
+                    />
+                  </Suspense>
+                )}
+              </>
+            )}
+            {file ? (
+              <div className="flex items-center justify-between gap-2">
+                <span className="truncate">{file.name}</span>
+                <Button size="sm" variant="outline" onClick={() => setFile(undefined)}>
+                  {t("Убрать файл", "Remove file")}
+                </Button>
+              </div>
+            ) : (
+              <label>
+                {t("Текстовый файл до 256 КиБ", "Text file up to 256 KiB")}
+                <Input
+                  type="file"
+                  accept=".md,.txt,.csv,.log,.json"
+                  onChange={(event) => setFile(event.target.files?.[0])}
+                />
+              </label>
+            )}
             <p className="text-xs text-muted-foreground">
               {t(
                 "Проверь текст и файл на наличие секретов. Пароль восстановить нельзя.",
@@ -473,7 +658,7 @@ export function ProfileSyncForm({ ru, settings, sync, apply }: Props) {
             </p>
             <Button
               size="sm"
-              disabled={!canOpen || !(accounts || preferences || note || file)}
+              disabled={showHistory || !canOpen || !(accounts || preferences || note || file)}
               onClick={() => void run(save)}
             >
               {github

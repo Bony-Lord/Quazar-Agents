@@ -7,6 +7,7 @@ const launched = {
   shellCachesRead: true,
   homeRowsPending: false,
   waitEnded: false,
+  fallbackDue: false,
 };
 
 it.each([
@@ -36,7 +37,19 @@ it.each([
     hides: true,
   },
   {
-    name: "waits for preferences even after the limit",
+    name: "shows the default theme if preferences never resolve",
+    input: {
+      ...launched,
+      preferencesReady: false,
+      shellCachesRead: false,
+      homeRowsPending: true,
+      waitEnded: true,
+      fallbackDue: true,
+    },
+    hides: true,
+  },
+  {
+    name: "waits for preferences after the shorter shell cache limit",
     input: { ...launched, preferencesReady: false, waitEnded: true },
     hides: false,
   },

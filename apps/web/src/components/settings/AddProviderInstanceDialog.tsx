@@ -187,7 +187,12 @@ export function AddProviderInstanceDialog({
     ReadonlyArray<ProviderInstanceEnvironmentVariable>
   >([]);
   const [isManualAcpConfiguration, setIsManualAcpConfiguration] = useState(false);
-  const [showMoreProviders, setShowMoreProviders] = useState(initialShowMoreProviders);
+  const [showMoreProviders, setShowMoreProviders] = useState(
+    initialShowMoreProviders ||
+      (initialAccountDriver !== undefined &&
+        (driver === ACP_REGISTRY_DRIVER_KIND ||
+          moreDriverOptions.some((option) => option.driverKind === driver))),
+  );
   const [configByDriver, setConfigByDriver] = useState<Record<string, Record<string, unknown>>>({});
   const [hasAttemptedSubmit, setHasAttemptedSubmit] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -442,7 +447,7 @@ export function AddProviderInstanceDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <WizardPopup size="wide">
         <WizardHeader
-          title={initialAccountDriver ? "Добавить аккаунт" : "Добавить провайдера"}
+          title={initialAccountDriver ? "Add account" : "Add provider"}
           description={<>Add an account or configure a provider on {environmentLabel}.</>}
         >
           {isAcpRegistry ? (

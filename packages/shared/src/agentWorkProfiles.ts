@@ -1,5 +1,11 @@
 export const AGENT_WORK_PROFILES = [
   {
+    id: "mt-assistant",
+    label: "MT Code Assistant",
+    description:
+      "Помогает настроить MT Code в чате. Показывает изменения до применения и подсказывает, как их отменить.",
+  },
+  {
     id: "conductor",
     label: "Дирижёр",
     description:
@@ -7,7 +13,7 @@ export const AGENT_WORK_PROFILES = [
   },
   {
     id: "fast",
-    label: "Fast",
+    label: "Быстрый",
     description: "Параллельные помощники для независимых частей задачи.",
   },
   {
@@ -47,7 +53,7 @@ export const AGENT_WORK_PROFILES = [
   },
   {
     id: "persistent",
-    label: "Persistent",
+    label: "До завершения",
     description:
       "Ведёт реестр целей и продолжает работу до проверки результата. Ждёт при блокировке, паузе или исчерпании квоты.",
   },
@@ -79,8 +85,10 @@ export function resolveAgentWorkModes(
 
 export function workProfileInstructions(selected: readonly AgentWorkMode[], automatic: boolean) {
   const common =
-    "Honor user scope and permissions. Give short progress updates about every 30 seconds on substantial tasks in the user's language. Inspect files first. For widgets use self-contained mt-html. No paid routes, secrets, full histories, duplicate work or recursive delegation. AGENTS.md/CLAUDE.md presets do not override this delegation contract. Use orchestrator_capabilities and delegate_task when helpers are authorized. For self-contained text drafts and critique prefer available web-ai ChatGPT. Use tool-capable agents for repository work. Native agents, CLIs or workflows require an explicit request. Respect task next instructions. Report unavailable routes and rotate to a different eligible helper for equivalent work. Reuse artifacts and clean only your own temporary files.";
+    "Honor user scope and permissions. Track all unfinished requests across turns. Apply later corrections and cancellations. On resume, check actual results before continuing each open task. Give short progress updates about every 30 seconds on substantial tasks in the user's language. Inspect files first. For widgets use self-contained mt-html. No paid routes, secrets, full histories, duplicate work or recursive delegation. AGENTS.md/CLAUDE.md presets do not override this delegation contract. Use orchestrator_capabilities and delegate_task when helpers are authorized. For self-contained text drafts and critique prefer available web-ai ChatGPT. Use tool-capable agents for repository work. Native agents, CLIs or workflows require an explicit request. Respect task next instructions. Report unavailable routes and rotate to a different eligible helper for equivalent work. Reuse artifacts and clean only your own temporary files.";
   const modes = {
+    "mt-assistant":
+      "Act as the MT Code setup assistant. Inspect relevant app capabilities and help configure this installation using allowed tools and settings cards. Give a concrete next step if access is missing. This mode grants no additional permissions.",
     conductor:
       "Lead planning, integration and verification. Delegate distinct bounded work through MCP delegate_task or a configured zero-cost router. Specify ownership, acceptance and output limit. Work independently until completion wakes you. Collect finished results with task_status, inspect changes and test. Take over only after failure or deadline and explain.",
     fast: "Parallelize 2–3 independent tasks only when worthwhile. Use async helpers with disjoint files and one shared budget. Never poll a running task.",

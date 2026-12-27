@@ -37,9 +37,9 @@ describe("ThreadErrorBanner", () => {
   it.each([
     [
       "unexpected status 403 Forbidden: The ChatGPT user is not eligible for subscription sharing.",
-      "Выбрать провайдер",
+      "Choose a provider",
     ],
-    ["The model is at capacity. Please try a different model.", "Выбрать модель"],
+    ["The model is at capacity. Please try a different model.", "Choose a model"],
   ])("offers a recovery action for %s", (error, button) => {
     const markup = renderToStaticMarkup(
       <ThreadErrorBanner error={error} onChooseProvider={() => {}} />,

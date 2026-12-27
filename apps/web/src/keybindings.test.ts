@@ -254,6 +254,29 @@ const DEFAULT_BINDINGS = compile([
 ]);
 
 describe("effectiveShortcutsForCommand", () => {
+  it("resolves jump hints in one pass and respects context-specific overrides", () => {
+    let checks = 0;
+    const rules: ResolvedKeybindingsConfig = [
+      { shortcut: modShortcut("1"), command: "thread.jump.1" },
+      {
+        shortcut: modShortcut("1"),
+        command: "modelPicker.jump.1",
+        get whenAst() {
+          checks++;
+          return whenIdentifier("modelPickerOpen");
+        },
+      },
+    ];
+    const modifiers = event({ ctrlKey: true });
+    const options = { platform: "Win32", context: { modelPickerOpen: true } };
+    assert.isFalse(shouldShowThreadJumpHintsForModifiers(modifiers, rules, options));
+    assert.equal(checks, 1);
+    assert.isTrue(shouldShowThreadJumpHintsForModifiers(modifiers, rules, { platform: "Win32" }));
+    assert.isFalse(
+      shouldShowThreadJumpHintsForModifiers(modifiers, rules, { platform: "MacIntel" }),
+    );
+  });
+
   it("passes only effective preview shortcuts to the desktop bridge", () => {
     const reopen = modShortcut("t", { shiftKey: true });
     const second = modShortcut("y", { shiftKey: true });
@@ -1136,10 +1159,9 @@ describe("current chat search shortcut", () => {
         resolveShortcutCommand(event({ key: "f", ...modifiers }), DEFAULT_RESOLVED_KEYBINDINGS, {
           platform,
         }),
-        "thread.search",
+        "chat.find",
       );
-      // A focused terminal takes the shortcut for its own find bar; the preview
-      // keeps the browser's native find.
+      // The focused terminal and browser preview own their respective find bars.
       assert.equal(
         resolveShortcutCommand(event({ key: "f", ...modifiers }), DEFAULT_RESOLVED_KEYBINDINGS, {
           platform,
@@ -1152,7 +1174,7 @@ describe("current chat search shortcut", () => {
           platform,
           context: { previewFocus: true },
         }),
-        null,
+        "preview.find",
       );
       assert.equal(
         resolveShortcutCommand(

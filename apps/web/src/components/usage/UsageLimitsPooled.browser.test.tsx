@@ -5,7 +5,8 @@ import {
   type ServerProvider,
 } from "@t3tools/contracts";
 import { CHATGPT_USAGE_URL } from "@t3tools/shared/usageLimits";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
+import { ensureLocalApi } from "~/localApi";
 
 import { render } from "../../../test/render";
 import { UsageLimitsPooled } from "./UsageLimitsPooled";
@@ -123,25 +124,61 @@ describe("UsageLimitsPooled ChatGPT usage card", () => {
       />,
     );
 
-    await screen.getByRole("button", { name: "Другие аккаунты" }).click();
+    await screen.getByRole("button", { name: "Other accounts" }).click();
     const rows = screen.getByRole("list");
     await expect.element(rows.getByText("mama", { exact: true })).toBeVisible();
     await expect.element(screen.getByText("86% left", { exact: true })).toBeVisible();
+    {
+      using menu = vi.spyOn(ensureLocalApi().contextMenu, "show").mockResolvedValue("summary");
+      using write = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+      const row = rows.getByText("mama", { exact: true }).element().closest("li")!;
+      row.dispatchEvent(
+        new MouseEvent("contextmenu", {
+          bubbles: true,
+          cancelable: true,
+          clientX: 30,
+          clientY: 82,
+        }),
+      );
+      await vi.waitFor(() => expect(write).toHaveBeenCalledOnce());
+      expect(menu.mock.calls[0]?.[0].map((item) => item.id)).toEqual(["settings", "summary"]);
+      expect(write.mock.calls[0]?.[0]).toContain("86%");
+      expect(JSON.stringify([menu.mock.calls, write.mock.calls])).not.toMatch(
+        /mama|desk|native_|example.test/i,
+      );
+    }
     await expect.element(screen.getByText("smith", { exact: true })).toBeVisible();
-    await expect.element(screen.getByText("Числовые лимиты пока недоступны")).toBeVisible();
+    await expect.element(screen.getByText("Numeric limits are not available yet")).toBeVisible();
     await expect
       .element(screen.getByText("mama quota source", { exact: true }))
       .not.toBeInTheDocument();
 
-    await screen.getByRole("button", { name: "Показать лимиты всех провайдеров" }).click();
+    await screen.getByRole("button", { name: "Show usage limits for all providers" }).click();
     await expect.element(screen.getByText("OpenCode Custom")).toBeVisible();
-    await expect.element(screen.getByText("Провайдер выключен")).toBeVisible();
-    await screen.getByRole("searchbox", { name: "Поиск аккаунтов" }).fill("OpenCode");
+    await expect.element(screen.getByText("Provider disabled")).toBeVisible();
+    await screen.getByRole("searchbox", { name: "Search accounts" }).fill("OpenCode");
     await expect.element(screen.getByText("OpenCode Custom")).toBeVisible();
-    await screen.getByRole("combobox", { name: "Состояние аккаунтов" }).selectOptions("ready");
-    await expect.element(screen.getByText("Нет подходящих аккаунтов")).toBeVisible();
-    await screen.getByRole("button", { name: "Сбросить фильтры" }).click();
+    await screen.getByRole("combobox", { name: "Account status" }).selectOptions("ready");
+    await expect.element(screen.getByText("No matching accounts")).toBeVisible();
+    await screen.getByRole("button", { name: "Reset filters" }).click();
     await expect.element(screen.getByText("OpenCode Custom")).toBeVisible();
+    using settingsMenu = vi
+      .spyOn(ensureLocalApi().contextMenu, "show")
+      .mockResolvedValue("settings");
+    const selected = screen
+      .getByRole("region", { name: "Account overview" })
+      .getByRole("link", { name: "mama", exact: true })
+      .element()
+      .closest("li")!;
+    selected.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+    await vi.waitFor(() => {
+      expect(screen.router?.state.location.pathname).toBe("/settings/providers");
+      expect(screen.router?.state.location.search).toMatchObject({
+        environmentId: "desk",
+        instanceId: "managed_mama",
+      });
+    });
+    expect(settingsMenu).toHaveBeenCalledOnce();
   });
 
   it("reports one free budget per service and marks missing forecasts without inventing a balance", async () => {
@@ -203,9 +240,18 @@ describe("UsageLimitsPooled ChatGPT usage card", () => {
     await using screen = await render(
       <UsageLimitsPooled presentations={presentations} now={Date.parse(checkedAt)} />,
     );
-    const summary = screen.getByRole("region", { name: "Бесплатные каталоги" });
-    await expect.element(summary.getByText("Моделей в каталогах 2", { exact: true })).toBeVisible();
-    await expect.element(summary.getByText("≈ 5 запусков", { exact: true })).toBeVisible();
-    await expect.element(summary.getByText("Без прогноза 1 из 2", { exact: true })).toBeVisible();
+    const summary = screen.getByRole("region", { name: "Free catalogs" });
+    await expect.element(summary.getByText("Models in catalogs 2", { exact: true })).toBeVisible();
+    await expect.element(summary.getByText("≈ 5 runs", { exact: true })).toBeVisible();
+    await expect.element(summary.getByText("No estimate 1 of 2", { exact: true })).toBeVisible();
+    await expect
+      .element(summary.getByText("No known restrictions 2", { exact: true }))
+      .toBeVisible();
+    await expect.element(summary.getByText("Known balance", { exact: true })).toBeVisible();
+    await summary.getByText("By service").click();
+    await expect.element(summary.getByText("Kilo", { exact: true })).toBeVisible();
+    await expect.element(summary.getByText("Forecast ≈ 5 runs", { exact: true })).toBeVisible();
+    await expect.element(summary.getByText("OpenCode Zen", { exact: true })).toBeVisible();
+    await expect.element(summary.getByText("No forecast", { exact: true })).toBeVisible();
   });
 });

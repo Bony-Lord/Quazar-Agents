@@ -327,7 +327,10 @@ export function conversationPreview(conversation: LocalChatConversation): string
   return `${normalized.slice(0, maxLength - 1).trimEnd()}…`;
 }
 
-export function conversationMessageCountLabel(count: number): string {
+export type ChatTranslator = (text: string, values?: Record<string, string | number>) => string;
+
+export function conversationMessageCountLabel(count: number, gt?: ChatTranslator): string {
+  if (gt) return gt("{count, plural, one {# message} other {# messages}}", { count });
   return count === 1 ? "1 message" : `${count} messages`;
 }
 
@@ -347,18 +350,33 @@ const MONTH_NAMES = [
 ] as const;
 
 /** Compact age label for history rows. */
-export function formatRelativeTime(timestamp: number, now: number): string {
+export function formatRelativeTime(timestamp: number, now: number, gt?: ChatTranslator): string {
   const elapsed = Math.max(0, now - timestamp);
   const minute = 60_000;
   const hour = 60 * minute;
   const day = 24 * hour;
-  if (elapsed < minute) return "Just now";
-  if (elapsed < hour) return `${Math.floor(elapsed / minute)}m ago`;
-  if (elapsed < day) return `${Math.floor(elapsed / hour)}h ago`;
-  if (elapsed < 2 * day) return "Yesterday";
-  if (elapsed < 7 * day) return `${Math.floor(elapsed / day)}d ago`;
+  if (elapsed < minute) return gt?.("Just now") ?? "Just now";
+  if (elapsed < hour) {
+    const count = Math.floor(elapsed / minute);
+    return gt?.("{count}m ago", { count }) ?? `${count}m ago`;
+  }
+  if (elapsed < day) {
+    const count = Math.floor(elapsed / hour);
+    return gt?.("{count}h ago", { count }) ?? `${count}h ago`;
+  }
+  if (elapsed < 2 * day) return gt?.("Yesterday") ?? "Yesterday";
+  if (elapsed < 7 * day) {
+    const count = Math.floor(elapsed / day);
+    return gt?.("{count}d ago", { count }) ?? `${count}d ago`;
+  }
   const date = new Date(timestamp);
   const month = MONTH_NAMES[date.getMonth()] ?? "";
+  if (gt)
+    return gt("{month} {day}, {year}", {
+      month: gt(month),
+      day: date.getDate(),
+      year: String(date.getFullYear()),
+    });
   return `${month} ${date.getDate()}, ${date.getFullYear()}`;
 }
 

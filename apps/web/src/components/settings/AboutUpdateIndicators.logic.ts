@@ -1,3 +1,4 @@
+import { uiFormat, uiText } from "~/i18n/uiText";
 import type { DesktopUpdateState } from "@t3tools/contracts";
 
 import { getDesktopUpdateOfferedVersion } from "../desktopUpdate.logic";
@@ -28,8 +29,8 @@ export function getAboutUpdateIndicators({
   if (appVersion) {
     indicators.push({
       kind: "app",
-      label: "Доступно обновление приложения",
-      title: `Версия ${appVersion} доступна для установки`,
+      label: uiText("App update available"),
+      title: uiFormat("Version {0} is ready to install", [appVersion]),
     });
   }
 
@@ -37,11 +38,11 @@ export function getAboutUpdateIndicators({
     const names = providerNames.filter((name) => name.trim().length > 0);
     indicators.push({
       kind: "providers",
-      label: `Доступны обновления провайдеров: ${providerUpdateCount}`,
+      label: uiFormat("Provider updates available: {0}", [providerUpdateCount]),
       title:
         names.length > 0
-          ? `Обновления доступны: ${names.join(", ")}`
-          : "Обновления провайдеров доступны",
+          ? uiFormat("Updates available: {0}", [names.join(", ")])
+          : uiText("Provider updates available"),
     });
   }
 

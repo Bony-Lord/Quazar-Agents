@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 import { useRef, useState } from "react";
+import { ImageIcon, OrbitIcon, PaletteIcon } from "lucide-react";
 import {
   DEFAULT_APP_ICON_SELECTION,
   DEFAULT_ENVIRONMENT_IDENTIFICATION_MODE,
@@ -23,8 +24,10 @@ import {
   useEnvironmentStageLabel,
 } from "../SidebarStageBackdrop";
 import { useCustomThemes } from "../../hooks/useCustomThemes";
+import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { useEnvironmentIdentificationMode } from "../../hooks/useSettings";
 import { useTheme } from "../../hooks/useTheme";
+import { useUiLocale } from "../../i18n/uiText";
 import { usePrimarySettings, useUpdatePrimarySettings } from "../../hooks/useSettings";
 import { isLocalSky, SKY_OPTIONS } from "../../artwork/skyArtwork";
 import { useScopedSettings, useUpdateScopedSettings } from "./useScopedSettings";
@@ -44,6 +47,12 @@ import { AdvancedSettings } from "./AdvancedSettings";
 import { PanelAnimationsPreview } from "./PanelAnimationsPreview";
 import { TypographySection } from "./TypographySettings";
 import { ThreadDetailsItemsRow } from "./ThreadDetailsItemsRow";
+
+const SPACE_SCENES = [
+  { value: "cinematic", icon: OrbitIcon, ru: "Живой", en: "Live" },
+  { value: "still", icon: ImageIcon, ru: "Статичный", en: "Still" },
+  { value: "off", icon: PaletteIcon, ru: "Без фона", en: "Colors only" },
+] as const;
 
 const ENVIRONMENT_IDENTIFICATION_LABELS: Record<EnvironmentIdentificationMode, string> = {
   artwork: "Artwork",
@@ -103,6 +112,8 @@ export function AppearanceSettingsPanel() {
     theme,
     themeHalves,
   } = useTheme();
+  const ru = useUiLocale().startsWith("ru");
+  const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
   const customThemes = useCustomThemes();
   const [isImportThemeOpen, setIsImportThemeOpen] = useState(false);
   const settings = useScopedSettings();
@@ -166,6 +177,49 @@ export function AppearanceSettingsPanel() {
             theme={theme}
             themeHalves={themeHalves}
             onImportOpenChange={setIsImportThemeOpen}
+            spaceControl={
+              (appearanceMode === "space" ||
+                theme === "mt-nebula" ||
+                themeHalves?.dark === "mt-nebula") && (
+                <SettingsRow
+                  data-space-scene-settings=""
+                  title={ru ? "Фон чата" : "Chat background"}
+                  description={
+                    reducedMotion && settings.nebulaEffects === "cinematic"
+                      ? ru
+                        ? "Система ограничивает движение. Небо останется неподвижным."
+                        : "Your system limits motion, so the sky stays still."
+                      : ru
+                        ? "Цвета и оформление сохраняются при любом фоне."
+                        : "All three options keep the Space colors and controls."
+                  }
+                  control={
+                    <fieldset
+                      aria-label={ru ? "Фон чата в MT Nebula" : "MT Nebula chat background"}
+                      className="flex min-w-0 flex-wrap gap-1 rounded-xl border border-border/70 bg-background/70 p-1"
+                    >
+                      {SPACE_SCENES.map(({ value, icon: Icon, ...label }) => (
+                        <label
+                          key={value}
+                          className="relative flex min-h-8 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-medium whitespace-nowrap text-muted-foreground hover:bg-accent/40 has-checked:bg-accent has-checked:text-accent-foreground has-focus-visible:outline-2 has-focus-visible:outline-ring"
+                        >
+                          <input
+                            type="radio"
+                            name="nebulaEffects"
+                            className="sr-only"
+                            value={value}
+                            checked={settings.nebulaEffects === value}
+                            onChange={() => void updateSettings({ nebulaEffects: value })}
+                          />
+                          <Icon className="size-3.5" aria-hidden="true" />
+                          {ru ? label.ru : label.en}
+                        </label>
+                      ))}
+                    </fieldset>
+                  }
+                />
+              )
+            }
           />
         </div>
       </SettingsSection>

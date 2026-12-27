@@ -94,6 +94,33 @@ const handoff: OrchestrationV2ContextHandoff = {
 };
 
 describe("handoff budget", () => {
+  it("keeps a middle request in a failed turn ahead of tool noise when the user adds a question", () => {
+    const earlier = [
+      message("original", "user", "Prepare a release."),
+      message("middle", "user", "Keep both unfinished tasks, including Linux. ".repeat(9)),
+      message("late", "user", "Also fix the setup dialog. ".repeat(12)),
+    ].map((item) => ({ ...item, runStatus: "failed" as const }));
+    const newer = Array.from({ length: 32 }, (_, i) => ({
+      ...message("build-" + i, "assistant", "build log ".repeat(42)),
+      kind: "command_execution",
+    }));
+    const history = selectHistory({
+      messages: [
+        ...earlier,
+        ...newer,
+        message("latest", "user", "What did you finish?"),
+        message("evidence", "assistant", "The Windows tests passed."),
+      ],
+      coverage: "History",
+      budget: 3000,
+    });
+    assert.deepEqual(
+      history.messages.filter((entry) => entry.role === "user").map((entry) => entry.itemId),
+      ["original", "middle", "late", "latest"],
+    );
+    assert.equal(history.messages.at(-1)?.itemId, "evidence");
+    assert.isAtMost(historyCost(history.messages, history.context), 3000);
+  });
   it("preserves the latest correction and outcome even when both exceed the handoff budget", () => {
     const candidates = [
       message("original", "user", "Work on the original project"),

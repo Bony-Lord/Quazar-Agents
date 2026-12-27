@@ -830,6 +830,20 @@ describe("DesktopUpdates", () => {
         harness.emit("download-progress", { percent: 40.51 });
         yield* flushCallbacks;
         assert.equal((yield* updates.getState).downloadPercent, 40.5);
+
+        harness.emit("download-progress", {});
+        yield* flushCallbacks;
+        assert.equal((yield* updates.getState).downloadPercent, 40.5);
+
+        harness.emit("download-progress", { transferred: 1234, total: 10_000 });
+        yield* flushCallbacks;
+        assert.equal((yield* updates.getState).downloadPercent, 12.3);
+        harness.emit("download-progress", { percent: 99.99 });
+        yield* flushCallbacks;
+        assert.equal((yield* updates.getState).downloadPercent, 99.9);
+        harness.emit("download-progress", { transferred: 0, total: 0, percent: 0 });
+        yield* flushCallbacks;
+        assert.isNull((yield* updates.getState).downloadPercent);
       }),
     ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
   });

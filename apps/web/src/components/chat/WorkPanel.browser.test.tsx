@@ -54,11 +54,13 @@ const options = {
   onChange,
 };
 
-it("retains a private assistant draft across tabs, independent from the goal title", async () => {
-  sessionStorage.removeItem("mtcode:work:environment:chat");
-  await using view = await render(
+it("keeps the assistant tab and private draft separate by chat and environment", async () => {
+  sessionStorage.removeItem("mtcode:work:environment:guidance");
+  const panelFor = (environment: string, chat: string) => (
     <WorkPanelView
       {...options}
+      key={environment + ":" + chat}
+      threadRef={{ environmentId: EnvironmentId.make(environment), threadId: ThreadId.make(chat) }}
       renderControls={(draft, update) => (
         <textarea
           aria-label="Уточнение агенту"
@@ -66,8 +68,9 @@ it("retains a private assistant draft across tabs, independent from the goal tit
           onChange={(event) => update(event.target.value)}
         />
       )}
-    />,
+    />
   );
+  await using view = await render(panelFor("environment", "guidance"));
   const nav = page.getByRole("navigation", { name: "Панели" });
   await nav.getByRole("button", { name: "Ассистент" }).click();
   const field = page.getByRole("textbox", { name: "Уточнение агенту" });
@@ -76,10 +79,25 @@ it("retains a private assistant draft across tabs, independent from the goal tit
   await expect.element(page.getByRole("textbox")).toHaveValue("");
   await nav.getByRole("button", { name: "Ассистент" }).click();
   await expect.element(field).toHaveValue("проверить локально");
-  expect(sessionStorage.getItem("mtcode:work:environment:chat") ?? "").not.toContain(
-    "проверить локально",
+  expect(JSON.stringify(sessionStorage)).not.toContain("проверить локально");
+  expect(JSON.stringify(localStorage)).not.toContain("проверить локально");
+  await view.rerender(panelFor("environment", "other"));
+  await expect.element(field).not.toBeInTheDocument();
+  await nav.getByRole("button", { name: "Ассистент" }).click();
+  await expect.element(field).toHaveValue("");
+  await field.fill("другая задача");
+  await view.rerender(panelFor("remote", "guidance"));
+  await nav.getByRole("button", { name: "Ассистент" }).click();
+  await expect.element(field).toHaveValue("");
+  await view.rerender(panelFor("environment", "guidance"));
+  await expect.element(field).toHaveValue("проверить локально");
+  await view.rerender(
+    <WorkPanelView
+      {...options}
+      threadRef={{ ...threadRef, threadId: ThreadId.make("guidance") }}
+      canEdit={false}
+    />,
   );
-  await view.rerender(<WorkPanelView {...options} canEdit={false} />);
   await expect.element(field).not.toBeInTheDocument();
 });
 

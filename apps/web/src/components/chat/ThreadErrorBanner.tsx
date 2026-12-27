@@ -198,13 +198,13 @@ export const ThreadErrorBanner = memo(function ThreadErrorBanner({
             </div>
           ) : sharingUnavailable ? (
             <p>
-              ChatGPT отклонил Sharing для этого входа. Доступ зависит от аккаунта и его рабочего
-              пространства. Для этого же аккаунта можно попробовать прямой вход Codex.
+              ChatGPT denied Sharing for this sign-in. Access depends on the account and its
+              workspace. Try signing in to Codex directly with the same account.
             </p>
           ) : modelAtCapacity ? (
             <p>
-              Модель перегружена для текущего подключения. Попробуйте позже или выберите другую
-              модель.
+              This model is overloaded for the current connection. Try again later or choose another
+              model.
             </p>
           ) : (
             <ExpandableText text={error} collapsedText={message} />
@@ -221,9 +221,9 @@ export const ThreadErrorBanner = memo(function ThreadErrorBanner({
             onChooseProvider ? (
             <Button variant="default" size="sm" onClick={onChooseProvider}>
               {modelAtCapacity
-                ? "Выбрать модель"
+                ? "Choose a model"
                 : sharingUnavailable
-                  ? "Выбрать провайдер"
+                  ? "Choose a provider"
                   : "Choose provider"}
             </Button>
           ) : null}

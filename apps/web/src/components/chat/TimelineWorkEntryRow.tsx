@@ -36,6 +36,7 @@ import {
 import ChatMarkdown from "../ChatMarkdown";
 import { ChatMarkdownAssetImage } from "./ChatMarkdownMedia";
 import type { ExpandedImagePreview } from "./ExpandedImagePreview";
+import { useUiLocale } from "~/i18n/uiText";
 import { workGroupImageGallery } from "./markdownImageGallery";
 import { ChevronRightIcon, CircleAlertIcon, XIcon, RotateCcwIcon } from "lucide-react";
 import { Button, InlineButton } from "../ui/button";
@@ -221,14 +222,16 @@ function UsageLimitWorkLabel({
   instanceId: ProviderInstanceId | undefined;
   resetTime: string | null;
 }) {
+  const ru = useUiLocale().startsWith("ru");
   const providers = useAtomValue(serverEnvironment.providersValueAtom(environmentId));
   const accountName = instanceId
     ? providers?.find((provider) => provider.instanceId === instanceId)?.displayName
     : undefined;
   return (
     <>
-      {accountName ? `Лимит исчерпан · ${accountName}` : "Лимит исчерпан"}
-      {resetTime && ` · Повторить после ${resetTime}`}
+      {ru ? "Лимит исчерпан" : "Usage limit reached"}
+      {accountName ? ` · ${accountName}` : null}
+      {resetTime && (ru ? ` · Повторить после ${resetTime}` : `. Retry after ${resetTime}.`)}
     </>
   );
 }
@@ -680,7 +683,11 @@ export const ImageBatchSection = memo(function ImageBatchSection({
 
   if (!threadRef || images.length === 0) return null;
   return (
-    <section className="flex flex-wrap items-start gap-2" aria-label="Generated images">
+    <section
+      className="flex flex-wrap items-start gap-2"
+      aria-label="Generated images"
+      data-image-gallery
+    >
       {images.map(({ id, asset }) => (
         <ChatMarkdownAssetImage
           key={id}

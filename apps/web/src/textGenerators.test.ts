@@ -1,7 +1,7 @@
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { nextTextGeneratorId, textGeneratorBrand } from "./textGenerators";
+import { nextTextGeneratorId, textGeneratorBrand, TEXT_GENERATOR_PRESETS } from "./textGenerators";
 
 describe("nextTextGeneratorId", () => {
   it("skips ids that would make a selection name another target", () => {
@@ -36,5 +36,18 @@ describe("textGeneratorBrand", () => {
     ["openaiCompatible", "http://localhost:1234/v1", "openaiCompatible"],
   ] as const)("%s at %s shows the %s icon", (kind, baseUrl, brand) => {
     expect(textGeneratorBrand({ kind, baseUrl })).toBe(brand);
+  });
+});
+
+describe("text generator presets", () => {
+  it("includes cloud, free-router, and local OpenAI-compatible endpoints", () => {
+    expect(TEXT_GENERATOR_PRESETS.length).toBeGreaterThanOrEqual(18);
+    expect(TEXT_GENERATOR_PRESETS).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: "openrouter-free", apiKeyEnv: "OPENROUTER_API_KEY" }),
+        expect.objectContaining({ id: "ollama", baseUrl: "http://localhost:11434/v1" }),
+        expect.objectContaining({ id: "custom", baseUrl: "" }),
+      ]),
+    );
   });
 });

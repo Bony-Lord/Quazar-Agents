@@ -40,8 +40,8 @@ describe("getAboutUpdateIndicators", () => {
       expect(getAboutUpdateIndicators({ appState: state, providerUpdateCount: 0 })).toEqual([
         {
           kind: "app",
-          label: "Доступно обновление приложения",
-          title: "Версия 0.1.71 доступна для установки",
+          label: "App update available",
+          title: "Version 0.1.71 is ready to install",
         },
       ]);
     }
@@ -57,8 +57,8 @@ describe("getAboutUpdateIndicators", () => {
     ).toEqual([
       {
         kind: "providers",
-        label: "Доступны обновления провайдеров: 2",
-        title: "Обновления доступны: Codex, Claude",
+        label: "Provider updates available: 2",
+        title: "Updates available: Codex, Claude",
       },
     ]);
   });

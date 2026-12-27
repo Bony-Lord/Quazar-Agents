@@ -1,3 +1,4 @@
+import { uiText } from "~/i18n/uiText";
 import type { DesktopSkillUpdateRequest, DesktopSkillUpdateResult } from "@t3tools/contracts";
 import { useEffect, useState } from "react";
 import { DownloadIcon, RefreshCwIcon } from "lucide-react";
@@ -26,7 +27,7 @@ export function SkillSubscriptions({ onSaved }: { onSaved: () => void }) {
         }
       })
       .catch(() => {
-        if (current) setError("Не удалось прочитать список подписок.");
+        if (current) setError(uiText("Could not read the subscription list."));
       });
     return () => {
       current = false;
@@ -55,12 +56,14 @@ export function SkillSubscriptions({ onSaved }: { onSaved: () => void }) {
         onSaved();
         setSource("");
         setNotice(
-          "Файл сохранён в ~/.agents/skills. Откройте новый диалог, чтобы агент увидел изменения.",
+          uiText(
+            "File saved to ~/.agents/skills. Start a new chat for the agent to pick up the changes.",
+          ),
         );
       }
-      if (req.action === "unlink") setNotice("Подписка отключена. Файл навыка остался на месте.");
+      if (req.action === "unlink") setNotice(uiText("Unsubscribed. The skill file was kept."));
     } catch {
-      setError("Нет ответа от приложения. Проверьте подключение.");
+      setError(uiText("The application did not respond. Check your connection."));
     } finally {
       setPending(false);
     }
@@ -69,15 +72,15 @@ export function SkillSubscriptions({ onSaved }: { onSaved: () => void }) {
   return (
     <section
       className="mx-3 mb-3 space-y-3 rounded-xl border border-border p-3 text-sm sm:mx-4"
-      aria-label="Обновление навыков"
+      aria-label="Skill updates"
     >
       <div className="flex items-center gap-2 font-medium">
         <DownloadIcon className="size-4 text-muted-foreground" />
-        Обновление навыков
+        Skill updates
       </div>
       <p className="max-w-2xl text-xs leading-relaxed text-muted-foreground">
-        Вставьте ссылку на отдельный SKILL.md в публичном репозитории GitHub. MT проверит текст и
-        покажет его до установки. Скрипты и дополнительные файлы не скачиваются.
+        Paste a link to a single SKILL.md in a public GitHub repository. MT will check the text and
+        show it before installation. Scripts and additional files are not downloaded.
       </p>
       <form
         className="flex flex-wrap gap-2"
@@ -94,7 +97,7 @@ export function SkillSubscriptions({ onSaved }: { onSaved: () => void }) {
           value={source}
           disabled={pending}
           placeholder="https://github.com/owner/repo/blob/main/notes/SKILL.md"
-          aria-label="Ссылка на SKILL.md"
+          aria-label="Link to SKILL.md"
           className="min-w-36 flex-1"
           onChange={(event) => {
             setSource(event.target.value);
@@ -104,12 +107,12 @@ export function SkillSubscriptions({ onSaved }: { onSaved: () => void }) {
           }}
         />
         <Button type="submit" size="sm" variant="outline" disabled={pending || !source.trim()}>
-          Проверить
+          Check
         </Button>
       </form>
       {pending ? (
         <p role="status" className="text-xs">
-          Проверяем…
+          Checking…
         </p>
       ) : null}
       {error ? (
@@ -131,7 +134,7 @@ export function SkillSubscriptions({ onSaved }: { onSaved: () => void }) {
           </pre>
           {preview.findings.length ? (
             <div role="alert" className="space-y-1 text-xs text-destructive">
-              <p>Установка остановлена</p>
+              <p>Installation stopped</p>
               {preview.findings.map((reason) => (
                 <p key={reason}>{reason}</p>
               ))}
@@ -139,8 +142,8 @@ export function SkillSubscriptions({ onSaved }: { onSaved: () => void }) {
           ) : (
             <>
               <p className="text-xs text-muted-foreground">
-                Совпадений с опасными шаблонами нет. Проверьте текст самостоятельно. Включайте
-                автоматическую замену только для доверенного автора.
+                No dangerous patterns detected. Review the text yourself. Enable automatic
+                replacement only for a trusted author.
               </p>
               <label className="flex items-center gap-2 text-xs">
                 <input
@@ -149,7 +152,7 @@ export function SkillSubscriptions({ onSaved }: { onSaved: () => void }) {
                   onChange={(event) => setAutomatic(event.target.checked)}
                   disabled={pending}
                 />
-                Автоматически применять проверенные обновления раз в сутки
+                Automatically apply checked updates daily
               </label>
               <Button
                 type="button"
@@ -164,7 +167,7 @@ export function SkillSubscriptions({ onSaved }: { onSaved: () => void }) {
                   })
                 }
               >
-                Установить эту версию
+                Install this version
               </Button>
             </>
           )}
@@ -175,7 +178,7 @@ export function SkillSubscriptions({ onSaved }: { onSaved: () => void }) {
             disabled={pending}
             onClick={() => setResult({ installed: result.installed })}
           >
-            Закрыть
+            Close
           </Button>
         </div>
       ) : null}
@@ -193,7 +196,7 @@ export function SkillSubscriptions({ onSaved }: { onSaved: () => void }) {
                   void run({ action: "automatic", name: sub.name, enabled: event.target.checked })
                 }
               />
-              Автообновление
+              Automatic updates
             </label>
             <Button
               type="button"
@@ -204,7 +207,7 @@ export function SkillSubscriptions({ onSaved }: { onSaved: () => void }) {
               onClick={() => void run({ action: "check", name: sub.name })}
             >
               <RefreshCwIcon className="size-3" />
-              Проверить версию
+              Check version
             </Button>
             <Button
               type="button"
@@ -213,7 +216,7 @@ export function SkillSubscriptions({ onSaved }: { onSaved: () => void }) {
               disabled={pending}
               onClick={() => void run({ action: "unlink", name: sub.name })}
             >
-              Отписаться
+              Unsubscribe
             </Button>
           </div>
           <p className="break-all text-muted-foreground">{sub.source}</p>

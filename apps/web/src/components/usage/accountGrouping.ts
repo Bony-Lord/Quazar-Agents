@@ -1,10 +1,16 @@
+import { uiText } from "~/i18n/uiText";
+import { getI18nSnapshot } from "~/i18n/snapshot";
 import {
   activeUsageWindow,
+  exhaustedUsageWindow,
   usageAccountIndex,
   usageBudgetBlock,
 } from "@t3tools/shared/usageLimits";
+import { quotaForecastForModel } from "@t3tools/shared/smartModelRouting";
 import { DELEGATED_QUOTA_HISTORY_MS } from "@t3tools/shared/delegatedQuota";
 import {
+  FREE_CHAT_SERVICES,
+  REMOTE_GATEWAYS,
   freeCatalogService,
   isAnonymousFreeModel,
   isFreeOpenRouterModel,
@@ -16,16 +22,16 @@ import {
 
 export type AccountGrouping = "provider" | "subscription" | "connection";
 export const groupingChoices = {
-  provider: "Провайдер",
-  subscription: "Подписка",
-  connection: "Подключение",
+  provider: "Provider",
+  subscription: "Subscription",
+  connection: "Connection",
 } as const;
-const unknown = "Тариф неизвестен";
+const unknown = "Unknown plan";
 const tiers: Record<NonNullable<ProviderInstanceConfig["accountTier"]>, string> = {
-  free: "Бесплатный",
-  subscription: "Подписка",
-  "paid-api": "Платный API",
-  local: "Локальный",
+  free: "Free",
+  subscription: "Subscription",
+  "paid-api": "Paid API",
+  local: "Local",
   unknown,
 };
 const plans: Readonly<Record<string, string>> = {
@@ -67,7 +73,7 @@ export function accountLabels(
   source?: ServerProvider,
 ) {
   const subscription =
-    planOf(provider) ?? planOf(source) ?? tiers[instance?.accountTier ?? "unknown"];
+    planOf(provider) ?? planOf(source) ?? uiText(tiers[instance?.accountTier ?? "unknown"]);
   const driver = provider?.driver ?? instance?.driver;
   const config = instance?.config && typeof instance.config === "object" ? instance.config : {};
   const setup = "setupMode" in config ? config.setupMode : undefined;
@@ -75,26 +81,25 @@ export function accountLabels(
     "directChat" in config && config.directChat && typeof config.directChat === "object"
       ? config.directChat
       : undefined;
-  let connection = "Другое подключение";
+  let connection = "Other connection";
   if (driver === "codex") {
     connection =
       setup === "managed" || provider?.auth.subscriptionSharing
         ? "ChatGPT · Sharing"
         : provider?.auth.type === "apiKey" || provider?.auth.type === "api_key"
-          ? "Ключ API"
+          ? "API key"
           : setup === "native" || provider?.auth.type === "chatgpt"
             ? "ChatGPT · Codex"
             : "Codex";
-  } else if (isWebChatInstance(provider?.instanceId)) connection = "Веб-чат";
+  } else if (isWebChatInstance(provider?.instanceId)) connection = "Web chat";
   else if (direct)
-    connection =
-      "service" in direct && direct.service === "loopback" ? "Локальный API" : "Прямой API";
+    connection = "service" in direct && direct.service === "loopback" ? "Local API" : "Direct API";
   else if (provider?.auth.type === "direct" || provider?.auth.type === "apiKey")
-    connection = "Прямой API";
-  else if (instance?.accountTier === "local") connection = "Локальный";
-  else if (driver === "acpRegistry") connection = "Агент ACP";
+    connection = "Direct API";
+  else if (instance?.accountTier === "local") connection = "Local";
+  else if (driver === "acpRegistry") connection = "ACP agent";
   else if (driver) connection = "CLI";
-  return { subscription, connection };
+  return { subscription, connection: uiText(connection) };
 }
 
 /** Group only for presentation. Provider mutation and budget keys stay unchanged. */
@@ -122,20 +127,21 @@ export function groupAccounts<T>(
   }
   return [...groups].sort(
     ([a], [b]) =>
-      Number(a === unknown) - Number(b === unknown) || a.localeCompare(b, "ru", { numeric: true }),
+      Number(a === uiText(unknown)) - Number(b === uiText(unknown)) ||
+      a.localeCompare(b, getI18nSnapshot().locale, { numeric: true }),
   );
 }
 
 export const quotaStates = {
-  ready: "В норме",
-  estimated: "Есть прогноз",
-  low: "Мало осталось",
-  partial: "Часть моделей",
-  limited: "Лимит исчерпан",
-  unknown: "Нет данных",
-  disabled: "Выключен",
-  signIn: "Нужен вход",
-  unavailable: "Недоступен",
+  ready: "Healthy",
+  estimated: "Estimate available",
+  low: "Low remaining quota",
+  partial: "Some models",
+  limited: "Usage limit reached",
+  unknown: "No data",
+  disabled: "Disabled",
+  signIn: "Sign-in required",
+  unavailable: "Unavailable",
 } as const;
 export type QuotaState = keyof typeof quotaStates;
 
@@ -215,6 +221,84 @@ interface QuotaRow {
   readonly profile: ServerProvider;
   readonly source: ServerProvider;
   readonly instance?: ProviderInstanceConfig | undefined;
+  readonly status?: ReturnType<typeof accountQuotaStatus>;
+}
+
+type Catalog = NonNullable<ReturnType<typeof freeCatalogService>>;
+interface FreeBudget {
+  readonly service: Catalog;
+  readonly reports: QuotaRow[];
+  readonly models: Set<string>;
+  readonly ready: Set<string>;
+}
+
+/** Quota windows follow the account. A model can still be available through a
+ * different account, but another alias of the same account cannot clear a block. */
+function summarizeFreeCatalogs(
+  catalogs: ReadonlyMap<string, FreeBudget>,
+  estimates: ReadonlyMap<string, number | null>,
+  now: number,
+) {
+  const groups = new Map<
+    Catalog,
+    {
+      models: Set<string>;
+      usable: Set<string>;
+      budgets: number;
+      missing: number;
+      remaining: number;
+    }
+  >();
+  for (const [id, budget] of catalogs) {
+    const group = groups.get(budget.service) ?? {
+      models: new Set<string>(),
+      usable: new Set<string>(),
+      budgets: 0,
+      missing: 0,
+      remaining: 0,
+    };
+    groups.set(budget.service, group);
+    group.budgets++;
+    for (const slug of budget.models) group.models.add(slug);
+    let usable = false;
+    for (const slug of budget.ready) {
+      if (
+        budget.reports.some(({ profile, source }) => {
+          if (source.usageLimits?.zeroSpendCap || exhaustedUsageWindow(source, now, slug))
+            return true;
+          const retry = quotaForecastForModel(profile, slug, now, source)?.retryAt;
+          return retry != null && retry > now;
+        })
+      )
+        continue;
+      group.usable.add(slug);
+      usable = true;
+    }
+    const estimate = estimates.get(id);
+    if (!usable || estimate == null) group.missing++;
+    else group.remaining += estimate;
+  }
+  const services = Array.from(groups, ([service, g]) => ({
+    label:
+      service === "openrouter-free"
+        ? REMOTE_GATEWAYS[service].label
+        : FREE_CHAT_SERVICES[service].label,
+    models: g.models.size,
+    usable: g.usable.size,
+    budgets: g.budgets,
+    missing: g.missing,
+    remaining: g.missing === g.budgets ? null : g.remaining,
+  })).sort((a, b) => a.label.localeCompare(b.label));
+  return {
+    services,
+    models: services.reduce((sum, s) => sum + s.models, 0),
+    usable: services.reduce((sum, s) => sum + s.usable, 0),
+    budgets: services.reduce((sum, s) => sum + s.budgets, 0),
+    missing: services.reduce((sum, s) => sum + s.missing, 0),
+    remaining: services.some((s) => s.remaining !== null)
+      ? services.reduce((sum, s) => sum + (s.remaining ?? 0), 0)
+      : null,
+  };
 }
 
 /** Forecast units are runs, even if an estimate was derived from token consumption.
@@ -222,9 +306,10 @@ interface QuotaRow {
 export function forecastTotal(rows: readonly QuotaRow[], now: number) {
   const index = usageAccountIndex(rows.map((row) => row.source));
   const accounts = new Map<string, number | null>();
-  const catalogs = new Map<string, number | null>();
-  const models = new Set<string>();
-  for (const { profile, source, instance } of rows) {
+  const catalogEstimates = new Map<string, number | null>();
+  const catalogs = new Map<string, FreeBudget>();
+  for (const row of rows) {
+    const { profile, source, instance } = row;
     if (
       !profile.enabled ||
       !profile.installed ||
@@ -238,41 +323,53 @@ export function forecastTotal(rows: readonly QuotaRow[], now: number) {
     const service = freeCatalogService(instance);
     const anonymous = service === "kilo" || service === "zen";
     const key = anonymous ? service : index.key(source);
-    if (service) {
-      for (const { slug } of profile.models) {
-        if (
-          service === "openrouter-free"
-            ? isFreeOpenRouterModel(slug)
-            : isAnonymousFreeModel(service, slug)
-        ) {
-          models.add(service + "/" + slug);
-        }
-      }
-    }
     // A keyed gateway with no stable identity can be listed but cannot add its quota.
     if (!key && !service) continue;
-    const id = key ?? "unidentified:" + service;
-    const pool = service ? catalogs : accounts;
-    const { state, globalEstimate: estimate } = accountQuotaStatus(profile, source, now);
+    const id = service ? service + ":" + (key ?? "unidentified") : key!;
+    const pool = service ? catalogEstimates : accounts;
+    const { state, globalEstimate: estimate } =
+      row.status ?? accountQuotaStatus(profile, source, now);
+    const ready =
+      profile.auth.status === "authenticated" &&
+      source.auth.status === "authenticated" &&
+      source.enabled &&
+      source.installed &&
+      !source.hidden &&
+      source.status === "ready" &&
+      isProviderAvailable(source) &&
+      profile.status === "ready" &&
+      isProviderAvailable(profile) &&
+      !profile.usageLimits?.zeroSpendCap;
+    if (service) {
+      let budget = catalogs.get(id);
+      if (!budget) {
+        budget = { service, models: new Set(), ready: new Set(), reports: [] };
+        catalogs.set(id, budget);
+      }
+      budget.reports.push(row);
+      for (const model of profile.models) {
+        const { slug } = model;
+        if (
+          model.isLegacy ||
+          model.supportsTextGeneration === false ||
+          !(service === "openrouter-free"
+            ? isFreeOpenRouterModel(slug)
+            : isAnonymousFreeModel(service, slug))
+        )
+          continue;
+        budget.models.add(slug);
+        if (ready && !usageBudgetBlock(source, instance?.usagePolicy, now, slug))
+          budget.ready.add(slug);
+      }
+    }
     if (
       !key ||
       !estimate ||
       estimate.cycles < 2 ||
       estimate.remaining === null ||
       (state !== "estimated" && state !== "low") ||
-      profile.auth.status !== "authenticated" ||
-      source.auth.status !== "authenticated" ||
-      !source.enabled ||
-      !source.installed ||
-      source.status !== "ready" ||
-      !isProviderAvailable(source) ||
-      usageBudgetBlock(source, instance?.usagePolicy, now) ||
-      (service &&
-        !profile.models.some(({ slug }) =>
-          service === "openrouter-free"
-            ? isFreeOpenRouterModel(slug)
-            : isAnonymousFreeModel(service, slug),
-        ))
+      !ready ||
+      usageBudgetBlock(source, instance?.usagePolicy, now)
     ) {
       pool.set(id, null);
       continue;
@@ -281,15 +378,9 @@ export function forecastTotal(rows: readonly QuotaRow[], now: number) {
     if (previous !== null) pool.set(id, Math.min(previous ?? Infinity, estimate.remaining));
   }
   const reliable = [...accounts.values()].filter((n): n is number => n !== null);
-  const known = [...catalogs.values()].filter((n): n is number => n !== null);
   return {
     accounts: reliable.length,
     remaining: reliable.reduce((a, b) => a + b, 0),
-    free: {
-      models: models.size,
-      budgets: catalogs.size,
-      missing: catalogs.size - known.length,
-      remaining: known.length ? known.reduce((a, b) => a + b, 0) : null,
-    },
+    free: summarizeFreeCatalogs(catalogs, catalogEstimates, now),
   };
 }

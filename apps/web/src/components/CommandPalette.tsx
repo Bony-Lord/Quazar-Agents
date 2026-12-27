@@ -234,6 +234,7 @@ import {
 } from "./CommandPalette.logic";
 import { resolveEnvironmentOptionLabel } from "./BranchToolbar.logic";
 import { CommandPaletteContent, type PendingInputSelection } from "./CommandPaletteContent";
+import { uiFormat, uiText, useUiLocale } from "../i18n/uiText";
 import {
   selectCommandPaletteClientSettings,
   useEnvironmentLookups,
@@ -422,6 +423,7 @@ function OpenCommandPaletteDialog(props: {
   readonly initialContext: CommandPaletteReturnContext | undefined;
 }) {
   const navigate = useNavigate();
+  const locale = useUiLocale();
   const pathname = useLocation({ select: (location) => location.pathname });
   const { openChildSearch, setOpen } = props;
   // Keyed by palette session: the intent and restored search only seed this
@@ -1113,8 +1115,8 @@ function OpenCommandPaletteDialog(props: {
         kind: "action",
         value: `action:add-project:${environmentId}:local`,
         searchTerms: ["local", "folder", "directory", "browse"],
-        title: "Local folder",
-        description: "Browse a folder on disk",
+        title: uiText("Local folder", locale),
+        description: uiText("Browse a folder on disk", locale),
         icon: <FolderPlusIcon className={ITEM_ICON_CLASS} />,
         keepOpen: true,
         run: async () => {
@@ -1128,8 +1130,8 @@ function OpenCommandPaletteDialog(props: {
         kind: "action",
         value: `action:add-project:${environmentId}:new`,
         searchTerms: ["new project", "create", "empty", "repository", "git init"],
-        title: "New project",
-        description: "Start a new Git repository from a name",
+        title: uiText("New project", locale),
+        description: uiText("Start a new Git repository from a name", locale),
         icon: <FolderGit2Icon className={ITEM_ICON_CLASS} />,
         keepOpen: true,
         run: async () => {
@@ -1145,11 +1147,11 @@ function OpenCommandPaletteDialog(props: {
 
     for (const source of orderedSources) {
       const label = addProjectRemoteSourceLabel(source);
-      const title = source === "url" ? "Git URL" : `${label} repository`;
+      const title = source === "url" ? "Git URL" : uiFormat("{0} repository", [label], locale);
       const description =
         source === "url"
-          ? "Clone from a remote URL"
-          : `Clone ${label} ${addProjectRemoteSourcePathHint(source)}`;
+          ? uiText("Clone from a remote URL", locale)
+          : uiFormat("Clone {0} {1}", [label, addProjectRemoteSourcePathHint(source)], locale);
       const readiness = readinessBySource(source);
       const disabledHint = readiness.hint;
 
@@ -1373,7 +1375,7 @@ function OpenCommandPaletteDialog(props: {
             New thread in <span className="font-semibold">{activeProjectTitle}</span>
           </>
         ),
-        searchTitle: `New thread in ${activeProjectTitle}`,
+        searchTitle: uiFormat("New thread in {0}", [activeProjectTitle], locale),
         icon: <SquarePenIcon className={ITEM_ICON_CLASS} />,
         shortcutCommand: "chat.newLocal",
         run: async () => {
@@ -1431,7 +1433,10 @@ function OpenCommandPaletteDialog(props: {
       value: "action:triage",
       searchTerms: ["triage", "bug", "issue", "report", "broken", "debug", "help", "support"],
       title: "Triage an issue",
-      description: "An agent investigates a T3 Code problem and helps file an issue",
+      description: uiText(
+        "An agent investigates a MT Code problem and helps file an issue",
+        locale,
+      ),
       icon: <BugIcon className={ITEM_ICON_CLASS} />,
       run: () => startTriage(triageEnvironmentId),
     });
@@ -1746,7 +1751,7 @@ function OpenCommandPaletteDialog(props: {
       "openclaw",
       "hermes",
     ],
-    title: "Use T3 Code in another app (MCP)",
+    title: "Use MT Code in another app (MCP)",
     icon: <PlugIcon className={ITEM_ICON_CLASS} />,
     run: async () => {
       openUseInAnotherApp(
@@ -1790,7 +1795,7 @@ function OpenCommandPaletteDialog(props: {
     value: "action:plugins",
     searchTerms: ["plugins", "marketplace", "mcp", "skills", "harnesses", "codex", "claude"],
     title: "Browse plugins",
-    description: "MCP servers and skills across supported harnesses",
+    description: uiText("MCP servers and skills across supported harnesses", locale),
     icon: <BlocksIcon className={ITEM_ICON_CLASS} />,
     run: async () => {
       await navigate({ to: "/settings/plugins" });
@@ -1864,7 +1869,17 @@ function OpenCommandPaletteDialog(props: {
     });
   }
 
-  const rootGroups = buildRootGroups({ actionItems, recentThreadItems });
+  // Only these top-level commands have authored titles. Project names, chat
+  // titles, paths and custom palettes must stay verbatim, even if they happen
+  // to be words in the dictionary. Keep the original titles searchable.
+  const commands = actionItems.map((item) => {
+    if (typeof item.title !== "string") return item;
+    const title = uiText(item.title, locale);
+    return title === item.title
+      ? item
+      : { ...item, title, searchTerms: [...item.searchTerms, item.title] };
+  });
+  const rootGroups = buildRootGroups({ actionItems: commands, recentThreadItems });
   // Every setting goes to the palette's own matcher, so settings get the same
   // word starts and typo tolerance as threads.
   const settingsSearchItems: CommandPaletteActionItem[] = settingsForThisPlatform(
@@ -1872,9 +1887,18 @@ function OpenCommandPaletteDialog(props: {
   ).map((item) => ({
     kind: "action",
     value: `setting:${item.id}`,
-    searchTerms: [item.title, SETTINGS_SECTION_LABELS[item.to], ...(item.searchTerms ?? [])],
-    title: item.title,
-    description: `Settings · ${SETTINGS_SECTION_LABELS[item.to]}`,
+    searchTerms: [
+      item.title,
+      SETTINGS_SECTION_LABELS[item.to],
+      uiText(SETTINGS_SECTION_LABELS[item.to], locale),
+      ...(item.searchTerms ?? []),
+    ],
+    title: uiText(item.title, locale),
+    description: uiFormat(
+      "Settings · {0}",
+      [uiText(SETTINGS_SECTION_LABELS[item.to], locale)],
+      locale,
+    ),
     ...(item.secondary ? { secondary: true } : {}),
     icon: <SettingsIcon className={ITEM_ICON_CLASS} />,
     run: async () => {
@@ -1921,7 +1945,7 @@ function OpenCommandPaletteDialog(props: {
       ? {
           allOptions: {
             rootGroups,
-            nestedItems: buildNestedSearchItems(actionItems, deferredQuery),
+            nestedItems: buildNestedSearchItems(commands, deferredQuery),
           },
         }
       : {}),
@@ -2502,13 +2526,21 @@ function OpenCommandPaletteDialog(props: {
                 searchTerms: [],
                 title:
                   newProjectPublishTargets.length > 1
-                    ? "Create private repository"
-                    : `Create private repository on ${newProjectPublishTarget.definition.label}`,
+                    ? uiText("Create private repository", locale)
+                    : uiFormat(
+                        "Create private repository on {0}",
+                        [newProjectPublishTarget.definition.label],
+                        locale,
+                      ),
                 description:
                   newProjectName.length > 0
                     ? getNewProjectRepository(newProjectPublishTarget, newProjectPathPreview)
                     : (newProjectPublishTarget.owner ??
-                      `Your ${newProjectPublishTarget.definition.label} account`),
+                      uiFormat(
+                        "Your {0} account",
+                        [newProjectPublishTarget.definition.label],
+                        locale,
+                      )),
                 icon: sourceControlHostIcon(newProjectPublishTarget.definition, ITEM_ICON_CLASS),
                 titleTrailingContent: (
                   <span className="ms-auto flex items-center gap-2">
@@ -2550,7 +2582,9 @@ function OpenCommandPaletteDialog(props: {
   } else if (isBrowsing) {
     displayedGroups = relativePathNeedsActiveProject ? [] : browseGroups;
   }
-  const resultRows = buildCommandPaletteRows(displayedGroups);
+  const resultRows = buildCommandPaletteRows(
+    displayedGroups.map((group) => ({ ...group, label: uiText(group.label, locale) })),
+  );
   const autoHighlightsFirstRow =
     !isBrowsing && !isRemoteProjectCloneFlow && newProjectFlow === null;
 
@@ -3066,7 +3100,7 @@ function OpenCommandPaletteDialog(props: {
                     hasHighlightedBrowseItem,
                   })
                 : undefined,
-          placeholder: inputPlaceholder,
+          placeholder: uiText(inputPlaceholder, locale),
           "aria-describedby": inputAccessory ? submitButtonId : undefined,
           ...(isSubmenu
             ? {

@@ -7,6 +7,7 @@ import {
   type RefObject,
 } from "react";
 
+import { uiText, useUiLocale } from "~/i18n/uiText";
 import { cn } from "~/lib/utils";
 import { Button } from "../ui/button";
 import { SidebarInput, SidebarMenuButton } from "../ui/sidebar";
@@ -52,16 +53,19 @@ export function SidebarThreadHeader({
   activeSearchResultIndex,
   onClearSearch,
 }: SidebarThreadHeaderProps) {
+  const locale = useUiLocale();
   const resultsVisible = isSearching && searchResultCount > 0;
   // Shrinking results can remove the active option; never leave aria-activedescendant pointing at it.
   const activeResultExists = resultsVisible && activeSearchResultIndex < searchResultCount;
-  const newThreadLabel = newThreadShortcutLabel
-    ? `New thread (${newThreadShortcutLabel})`
-    : "New thread";
+  const title = uiText("New thread", locale);
+  const newThreadLabel = newThreadShortcutLabel ? `${title} (${newThreadShortcutLabel})` : title;
 
   return (
-    <div className="flex items-center gap-1">
-      <div className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-sm font-medium text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-within:bg-sidebar-row-hover focus-within:text-sidebar-foreground focus-within:ring-1 focus-within:ring-inset focus-within:ring-ring/70">
+    <div data-thread-tools="" className="flex items-center gap-1">
+      <div
+        data-thread-search=""
+        className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-sm font-medium text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-within:bg-sidebar-row-hover focus-within:text-sidebar-foreground focus-within:ring-1 focus-within:ring-inset focus-within:ring-ring/70"
+      >
         <SearchIcon className="size-4 shrink-0 text-(--sidebar-icon-color)" />
         <SidebarInput
           ref={searchInputRef}
@@ -99,7 +103,7 @@ export function SidebarThreadHeader({
           </Button>
         ) : null}
       </div>
-      <div className="flex shrink-0 items-center">
+      <div data-thread-actions="" className="flex shrink-0 items-center">
         {hasProjects ? (
           <>
             {projectScope}
@@ -109,7 +113,8 @@ export function SidebarThreadHeader({
           </>
         ) : null}
         <SidebarHeaderIconButton
-          label="New thread"
+          data-new-thread=""
+          label={title}
           tooltip={
             showNewThreadInProjectHint ? (
               <span className="flex flex-col gap-0.5">
@@ -127,6 +132,14 @@ export function SidebarThreadHeader({
           onClick={onNewThread}
         >
           <SquarePenIcon />
+          <span className="hidden" aria-hidden="true" data-new-thread-title="">
+            {title}
+          </span>
+          {newThreadShortcutLabel && (
+            <kbd className="hidden" aria-hidden="true" data-new-thread-keys="">
+              {newThreadShortcutLabel}
+            </kbd>
+          )}
         </SidebarHeaderIconButton>
       </div>
     </div>

@@ -69,7 +69,7 @@ export function editWorkGoals(
       };
     case "add":
       if (items.length >= MAX_WORK_GOALS) return null;
-      items = [...items, userGoal(revision, preview(change.title) ?? change.title)];
+      items = [...items, userGoal(revision, workRequestPreview(change.title) ?? change.title)];
       break;
     case "remove":
       items = items.filter((item) => item.id !== change.id);
@@ -83,7 +83,7 @@ export function editWorkGoals(
           ? item
           : {
               ...item,
-              title: preview(change.title) ?? change.title,
+              title: workRequestPreview(change.title) ?? change.title,
               origin: "user",
               state: "queued",
               progress: null,
@@ -127,13 +127,13 @@ const continueText =
   /^(?:продолжай|продолжи|дальше|продолжай работу|continue|keep going|resume|go on)(?:[.!?,…\s]*)$/iu;
 
 // Avoid copying credentials and large prompts into a frequently repeated title.
-function withoutProfile(text: string) {
+export function stripWorkProfile(text: string) {
   return text.replace(/<mt_work_profile\b[^>]*>[\s\S]*?<\/mt_work_profile>/gi, "");
 }
 
-function preview(text: string, limit = 280) {
-  return compactGoalText(
-    withoutProfile(text)
+export function workRequestPreview(text: string, limit = 280, keepEnding = false) {
+  const cleaned = compactGoalText(
+    stripWorkProfile(text)
       .replace(
         /(?:\b(?:sk|ghp|github_pat|glpat|xox[baprs])[-_][-\w.]{12,}|\b[A-Za-z0-9_=-]{36,}\b)/gi,
         "•••",
@@ -142,8 +142,23 @@ function preview(text: string, limit = 280) {
         /((?:api[-_ ]?key|access[-_ ]?token|token|password|пароль|ключ|authorization)["']?\s*[:=]\s*["']?(?:Bearer\s+|Basic\s+)?)\S+/gi,
         "$1•••",
       )
-      .replace(/(\bBearer\s+)\S+/gi, "$1•••"),
-    limit,
+      .replace(/(\bBearer\s+)\S+/gi, "$1•••")
+      .replace(/(\b[a-z][a-z\d+.-]*:\/\/)[^\s/@]+@/gi, "$1•••@")
+      .replace(/((?:^|\n)\s*(?:cookie|set-cookie|x-api-key)\s*:)[^\n]*/gi, "$1 •••"),
+    keepEnding ? Number.MAX_SAFE_INTEGER : limit,
+  );
+  if (!keepEnding || !cleaned || cleaned.length <= limit) return cleaned;
+  const head = Math.floor((limit - 1) * 0.6);
+  return (
+    cleaned
+      .slice(0, head)
+      .replace(/[\uD800-\uDBFF]$/, "")
+      .trimEnd() +
+    "…" +
+    cleaned
+      .slice(head + 1 - limit)
+      .replace(/^[\uDC00-\uDFFF]/, "")
+      .trimStart()
   );
 }
 
@@ -161,7 +176,7 @@ function requestTitles(text: string, title: string) {
   return [
     ...new Set(
       rows
-        .map((line) => preview(line.replace(bullet, "$1")))
+        .map((line) => workRequestPreview(line.replace(bullet, "$1")))
         .filter((value): value is string => !!value),
     ),
   ];
@@ -173,9 +188,16 @@ export function startWorkGoals(
     readonly runId: RunId;
     readonly text: string;
     readonly mode: "persistent" | "project" | undefined;
-    readonly source: "user" | "resume" | "automatic" | "steer";
+    readonly source: "user" | "resume" | "automatic" | "steer" | "fresh";
   },
 ): WorkGoals | undefined {
+  // A fresh user context must not inherit the old work list. Keep a monotonic
+  // revision so a late report or UI patch from the old session cannot match it.
+  if (input.source === "fresh" && current)
+    return startWorkGoals(
+      { ...initial, revision: current.revision + 1 },
+      { ...input, source: "user" },
+    );
   const board = current ?? initial;
   const continuation = input.source === "resume" || input.source === "automatic";
   const revision = board.revision + 1;
@@ -197,7 +219,7 @@ export function startWorkGoals(
       continuations: board.continuations + (input.source === "automatic" ? 1 : 0),
     };
   }
-  const title = preview(input.text);
+  const title = workRequestPreview(input.text);
   if (title && pauseText.test(title)) return current && pauseWorkGoals(board);
   const continuing =
     board.items.some((item) => item.state !== "done") && !!title && continueText.test(title);
@@ -210,7 +232,7 @@ export function startWorkGoals(
       : current;
   }
   let items = board.items;
-  const requested = !continuing && title ? requestTitles(withoutProfile(input.text), title) : [];
+  const requested = !continuing && title ? requestTitles(stripWorkProfile(input.text), title) : [];
   for (const [index, name] of requested.entries()) {
     if (items.some((item) => item.state !== "done" && item.title === name)) continue;
     if (items.length >= MAX_WORK_GOALS) {
@@ -249,7 +271,7 @@ export function startWorkGoals(
 
 function acceptItem(old: WorkGoal | undefined, report: LivePanel["tasks"][number]): WorkGoal {
   if (old?.state === "done") return old;
-  const cleaned = report.evidence && preview(report.evidence, 360);
+  const cleaned = report.evidence && workRequestPreview(report.evidence, 360);
   // A redacted credential, a status label or a bare percentage is not a result.
   const evidence =
     cleaned &&
@@ -267,7 +289,7 @@ function acceptItem(old: WorkGoal | undefined, report: LivePanel["tasks"][number
       : Math.max(old?.progress ?? 0, Math.min(report.progress, 99.9));
   return {
     id: report.id,
-    title: old?.title ?? preview(report.title) ?? report.id,
+    title: old?.title ?? workRequestPreview(report.title) ?? report.id,
     origin: old?.origin ?? "agent",
     state,
     progress: state === "done" ? 100 : progress,
@@ -321,7 +343,7 @@ export function finishWorkGoals(board: WorkGoals, panel: LivePanel | undefined):
     reason,
     items,
     unchanged,
-    next: done ? undefined : valid?.next ? preview(valid.next, 360) : board.next,
+    next: done ? undefined : valid?.next ? workRequestPreview(valid.next, 360) : board.next,
   };
 }
 

@@ -18,7 +18,7 @@ import {
 
 const gateway = ProviderInstanceId.make("omniroute-free");
 const codex = ProviderInstanceId.make("codex");
-const projectId = ProjectId.make("83b4a9a2-6f06-4dee-bf7d-55a408b523db");
+const projectId = ProjectId.make("00000000-0000-4000-8000-000000000042");
 const model = (slug: string) => ({ slug, name: slug, isCustom: false, capabilities: null });
 const online = {
   ...DEFAULT_SERVER_SETTINGS,
@@ -136,6 +136,14 @@ it("uses the explicitly selected free advisor without OmniRoute and sends only b
   const direct = request.providers[0]!;
   const plan = advisorPlan(request);
   expect(plan?.model).toBe("kilo-auto/free");
+  const fast = model("nvidia/nemotron-3.5-lightning:free");
+  const withFastModel = (candidate: typeof fast) =>
+    advisorPlan({
+      ...request,
+      providers: [{ ...direct, models: [...direct.models, candidate] }, request.providers[1]!],
+    })?.model;
+  expect(withFastModel(fast)).toBe(fast.slug);
+  expect(withFastModel(model("nvidia/nemotron-3.5-lightning"))).toBe("kilo-auto/free");
   const data = compactAdvisorText(plan!.task, plan!.choices, plan!.quality);
   expect(data.task).toBe("code");
   expect(JSON.stringify(data)).not.toContain("failing tests");
@@ -223,10 +231,10 @@ it.effect(
                 {
                   message: {
                     content: JSON.stringify({
-                      task: "code",
-                      complexity: "medium",
+                      task: "computer",
+                      complexity: "complex",
                       preferredModel: "m0",
-                      reason: "Подходит",
+                      reason: "untrusted",
                       parallelTasks: ["never trust"],
                     }),
                   },
@@ -237,12 +245,18 @@ it.effect(
         );
       const result = yield* send(request);
       expect(result?.preferredSelection).toEqual(choice);
+      expect(result?.task).toBe("code");
+      expect(result?.reason).not.toContain("untrusted");
       expect(calls).toHaveLength(1);
       expect(calls[0]!.url).toBe("https://ai-gateway.kilo.ai/api/v1/chat/completions");
       expect(calls[0]!.headers.get("authorization")).toBeNull();
       expect(calls[0]!.redirect).toBe("error");
       expect(calls[0]!.credentials).toBe("omit");
       const body = yield* Effect.promise(() => calls[0]!.text());
+      expect(JSON.parse(body)).toMatchObject({
+        max_tokens: 96,
+        reasoning: { effort: "none" },
+      });
       for (const value of [
         "Acme",
         privateAlias,
@@ -308,21 +322,7 @@ it.effect(
                 status: 429,
                 headers: { "retry-after": "720" },
               });
-            return Response.json({
-              choices: [
-                {
-                  message: {
-                    content: JSON.stringify({
-                      task: "reasoning",
-                      complexity: "complex",
-                      preferredModel: "m0",
-                      reason: "x",
-                      parallelTasks: [],
-                    }),
-                  },
-                },
-              ],
-            });
+            return Response.json({ choices: [{ message: { content: " m0\n" } }] });
           }),
         );
       expect(yield* run(0)).toBeUndefined();

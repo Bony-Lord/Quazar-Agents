@@ -234,7 +234,10 @@ import { reportMarkdownActionFailure } from "./chat/markdownActionFailure";
 
 const isAssetNotFoundError = Schema.is(AssetWorkspaceAssetNotFoundError);
 
+const MtSettingsCard = React.lazy(() => import("./chat/MtSettingsCard"));
+
 interface ChatMarkdownProps {
+  allowAssistantSettings?: boolean;
   renderInsights?: boolean;
   /** Compact markdown transforms remove blocks before rendering inside a label. */
   inline?: boolean;
@@ -518,6 +521,7 @@ function useChatMarkdownState({
   environmentId: explicitEnvironmentId,
   onTaskListChange,
   isStreaming = false,
+  allowAssistantSettings = false,
   skills = EMPTY_MARKDOWN_SKILLS,
   onUseArtifactTemplate,
   onRunShellCommand,
@@ -988,6 +992,7 @@ function useChatMarkdownState({
     inlineCodeFileLinkMetaByText,
     inline,
     mathEnabled,
+    allowAssistantSettings,
     isStreaming,
     linkTargetPreference,
     markdownFileLinkMetaByHref,
@@ -1681,6 +1686,7 @@ const CHAT_MARKDOWN_COMPONENTS = {
       onRunShellCommand,
       inline,
       mathEnabled,
+      allowAssistantSettings,
       threadRef,
     } = use(ChatMarkdownRendererContext);
     const text = use(ChatMarkdownTextContext);
@@ -1690,6 +1696,20 @@ const CHAT_MARKDOWN_COMPONENTS = {
     }
 
     const language = extractFenceLanguage(codeBlock.className);
+    if (
+      language === "mt-settings" &&
+      allowAssistantSettings &&
+      threadRef &&
+      !inline &&
+      !isStreaming &&
+      isClosedCodeFence(node, text, codeBlock.code)
+    ) {
+      return (
+        <Suspense fallback={<pre>{codeBlock.code}</pre>}>
+          <MtSettingsCard code={codeBlock.code} threadRef={threadRef} />
+        </Suspense>
+      );
+    }
     if (language === "mt-panel") {
       return (
         <WorkPanelLink

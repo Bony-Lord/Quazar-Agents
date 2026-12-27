@@ -1,9 +1,11 @@
 import { assert, it } from "@effect/vitest";
+import { startWorkGoals, stripWorkProfile } from "@t3tools/shared/workGoals";
 import {
   CheckpointScopeId,
   ChatAttachmentId,
   ChatFileAttachment,
   CommandId,
+  EnvironmentId,
   MessageId,
   NodeId,
   type OrchestrationV2AppThread,
@@ -913,6 +915,82 @@ it.effect("rechecks run ownership immediately before calling the provider", () =
     assert.equal(yield* Ref.get(guardCalls), 2);
     assert.equal(yield* Ref.get(providerStarts), 0);
   }).pipe(Effect.provide(layerRunExecutionTest)),
+);
+
+it.effect.each(["resume", "restart", "portable"] as const)(
+  "delivers every open goal exactly once on %s and preserves the native protocol",
+  (kind) =>
+    Effect.gen(function* () {
+      const service = yield* RunExecutionService.RunExecutionServiceV2;
+      const threadId = ThreadId.make("continued");
+      const runId = RunId.make("continued");
+      const attemptId = RunAttemptId.make("attempt");
+      const providerInstanceId = ProviderInstanceId.make(
+        kind === "portable" ? "claudeAgent" : "codex",
+      );
+      const started = yield* Deferred.make<
+        | ProviderAdapter.ProviderAdapterV2TurnInput
+        | ProviderAdapter.ProviderAdapterV2ResumeTurnInput
+      >();
+      const session = {
+        events: Stream.never,
+        startTurn: (value: ProviderAdapter.ProviderAdapterV2TurnInput) =>
+          Deferred.succeed(started, value),
+        resumeTurn: (value: ProviderAdapter.ProviderAdapterV2ResumeTurnInput) =>
+          Deferred.succeed(started, value),
+      } as unknown as ProviderAdapter.ProviderAdapterV2SessionRuntime;
+      const board = startWorkGoals(undefined, {
+        mode: "persistent",
+        source: "user",
+        runId,
+        text: "- Собери релиз\n- Проверь Linux",
+      });
+      yield* service.startRootRun({
+        commandId: CommandId.make("resume"),
+        appThread: { ...rootAppThread(threadId), workGoals: board },
+        providerSessionId: ProviderSessionId.make("session"),
+        session,
+        resume: kind !== "restart",
+        run: {
+          id: runId,
+          threadId,
+          ordinal: 2,
+          providerInstanceId,
+          ...(kind === "restart" ? { restartContinuationOfRunId: RunId.make("before") } : {}),
+        } as OrchestrationV2Run,
+        rootNode: { id: NodeId.make("node") } as OrchestrationV2ExecutionNode,
+        checkpointScope: { id: CheckpointScopeId.make("scope") } as OrchestrationV2CheckpointScope,
+        providerThread: {
+          id: ProviderThreadId.make("provider"),
+          driver: kind === "portable" ? ProviderDriverKind.make("claudeAgent") : driver,
+        } as OrchestrationV2ProviderThread,
+        attempt: { id: attemptId, providerTurnId: null } as OrchestrationV2RunAttempt,
+        attemptId,
+        providerTurnOrdinal: 1,
+        message: {
+          messageId: MessageId.make("msg"),
+          text: "",
+          attachments: [],
+          createdBy: "user",
+          creationSource: "web",
+        },
+        modelSelection: { instanceId: providerInstanceId, model: "test" },
+        runtimePolicy: {
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          cwd: process.cwd(),
+        },
+      });
+      const value = yield* Deferred.await(started);
+      const recovery = value.appContext?.find((entry) => entry.key === "mt_unfinished_work");
+      assert.equal("message" in value, kind !== "resume");
+      assert.equal(!!recovery, kind !== "portable");
+      const text = "message" in value ? value.message.text : "";
+      for (const task of ["Собери релиз", "Проверь Linux"]) {
+        assert.include(recovery?.text ?? text, task);
+        if (recovery) assert.notInclude(text, task);
+      }
+    }).pipe(Effect.provide(layerRunExecutionTest)),
 );
 
 it.effect("passes the thread's MCP app context to the provider under a safe key", () =>
@@ -3278,6 +3356,41 @@ it.effect("records a provider's input rejection at turn start in the terminal er
   }),
 );
 
+it.effect.each(["main", "subagent", "linked"] as const)(
+  "passes only relevant skill context to the %s turn and keeps it out of portable history",
+  (role) =>
+    Effect.gen(function* () {
+      const sent = yield* Ref.make("");
+      const text = "$context-mode $free-api $agent-work Проверь навык перед установкой.";
+      yield* captureRootRunTermination({
+        key: "skills-" + role,
+        role,
+        settings: {
+          agentWorkModes: ["project", "conductor"],
+          agentSkillPreferences: { order: ["context-mode", "agent-work"], disabled: ["free-api"] },
+          agentPersonalization: {
+            name: "Private name",
+            language: "ru",
+            detail: "brief",
+            instructions: "Private note",
+          },
+        },
+        shouldFinalizeRun: () => Effect.succeed(true),
+        messageText: text,
+        startTurn: (turn) => Ref.set(sent, turn.message.text),
+      });
+      const prompt = yield* Ref.get(sent);
+      assert.equal(stripWorkProfile(prompt).trim(), text);
+      assert.include(prompt, "$context-mode ·");
+      assert.equal(prompt.includes("$free-api ·"), false);
+      assert.equal(prompt.includes("Private note"), role === "main");
+      assert.equal(prompt.includes("$agent-work ·"), role === "main");
+      assert.equal(prompt.includes("mt-panel"), role === "main");
+      assert.equal(prompt.includes("$skill-vetter ·"), role === "main");
+      assert.equal(prompt.includes("bounded helper"), role !== "main");
+    }),
+);
+
 it.effect("tells the user why /compact failed on a provider without compaction", () =>
   Effect.gen(function* () {
     const { written } = yield* captureRootRunTermination({
@@ -3755,6 +3868,8 @@ it.effect("keeps completed runs completed when pull request refresh fails", () =
 
 function captureRootRunTermination(input: {
   readonly key: string;
+  readonly role?: "main" | "subagent" | "linked";
+  readonly settings?: Parameters<typeof ServerSettings.layerTest>[0];
   readonly shouldFinalizeRun: () => Effect.Effect<boolean, ProjectionStore.ProjectionStoreV2Error>;
   readonly rejectTerminalWrite?: boolean;
   readonly hasUnpairedRunInterruptRequest?: () => Effect.Effect<boolean, never>;
@@ -3863,7 +3978,7 @@ function captureRootRunTermination(input: {
           Layer.mock(ProviderEventIngestor.ProviderEventIngestorV2)({
             ingestNormalized: input.ingestNormalized ?? (() => Effect.succeed([])),
           }),
-          ServerSettings.layerTest(),
+          ServerSettings.layerTest(input.settings),
           Layer.succeed(RunFinalizationService.RunFinalizationObserver, {
             refresh: () => Effect.void,
             refreshAfterTurn: () =>
@@ -3880,7 +3995,27 @@ function captureRootRunTermination(input: {
       const runExecution = yield* RunExecutionService.RunExecutionServiceV2;
       const start = runExecution.startRootRun({
         commandId: CommandId.make(`command:${input.key}`),
-        appThread: rootAppThread(ids.threadId),
+        appThread: {
+          ...rootAppThread(ids.threadId),
+          ...(input.role === "subagent"
+            ? {
+                lineage: {
+                  parentThreadId: ids.childThreadId,
+                  rootThreadId: ids.childThreadId,
+                  relationshipToParent: "subagent" as const,
+                },
+              }
+            : {}),
+          ...(input.role === "linked"
+            ? {
+                delegatedFrom: {
+                  environmentId: EnvironmentId.make("desk"),
+                  threadId: ids.childThreadId,
+                  title: "Caller",
+                },
+              }
+            : {}),
+        },
         providerSessionId: ProviderSessionId.make(`session:${input.key}`),
         session: {
           driver,

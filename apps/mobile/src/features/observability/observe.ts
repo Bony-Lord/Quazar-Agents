@@ -1,11 +1,21 @@
 import Constants from "expo-constants";
-import { Observe } from "expo-observe";
 
-// Importing expo-observe installs its global JS error handler; reports leave only through the relay.
+// The native module requires an EAS project at import time, even with dispatch disabled.
+// Standalone builds have no project and must reach registerRootComponent without it.
+const projectId: unknown = Constants.expoConfig?.extra?.eas?.projectId;
+const observer =
+  typeof projectId === "string" && projectId.trim() !== ""
+    ? (require("expo-observe") as typeof import("expo-observe")).Observe
+    : undefined;
 const relayUrl: unknown = Constants.expoConfig?.extra?.relay?.url;
 const appVariant: unknown = Constants.expoConfig?.extra?.appVariant;
 
-export const crashReportingAvailable = typeof relayUrl === "string" && relayUrl.trim() !== "";
+export const crashReportingAvailable =
+  observer !== undefined && typeof relayUrl === "string" && relayUrl.trim() !== "";
+
+export function reportRenderError(error: unknown) {
+  observer?.reportError(error);
+}
 
 interface PromiseRejectionTracker {
   readonly enablePromiseRejectionTracker?: (options: {
@@ -15,11 +25,11 @@ interface PromiseRejectionTracker {
 }
 
 // React Native tracks unhandled rejections only in development, for LogBox; Observe has no hook.
-if (!__DEV__) {
+if (observer && !__DEV__) {
   const hermes: PromiseRejectionTracker | undefined = Reflect.get(globalThis, "HermesInternal");
   hermes?.enablePromiseRejectionTracker?.({
     allRejections: true,
-    onUnhandled: (_id, rejection) => Observe.reportError(rejection),
+    onUnhandled: (_id, rejection) => observer.reportError(rejection),
   });
 }
 
@@ -28,13 +38,14 @@ let latestConfiguration = 0;
 // While sending is off, a dispatch pass drops what it finds, so one runs before turning it back on.
 // Best effort: Observe skips the pass while it is backing off from a failed send.
 export async function setCrashReportsEnabled(enabled: boolean) {
+  if (!observer) return;
   const configuration = ++latestConfiguration;
   const dispatchingEnabled = crashReportingAvailable && enabled;
   if (dispatchingEnabled) {
-    await Observe.dispatchEvents();
+    await observer.dispatchEvents();
     if (configuration !== latestConfiguration) return;
   }
-  Observe.configure({
+  observer.configure({
     dispatchingEnabled,
     ...(typeof appVariant === "string" ? { environment: appVariant } : {}),
   });

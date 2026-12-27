@@ -28,26 +28,153 @@ import { formatEnvironmentQueryError } from "./state/query";
 import { serverEnvironment } from "./state/server";
 
 export interface TextGeneratorPreset {
-  readonly id: "openai" | "openrouter" | "anthropic" | "custom";
+  readonly id: string;
   readonly label: string;
   readonly kind: TextGeneratorKind;
   /** Empty for a custom server, whose URL the user enters. */
   readonly baseUrl: string;
+  /** Common server environment variable. The token itself is never put in settings. */
+  readonly apiKeyEnv?: string;
+  /** Cloud endpoints need a token unless one is supplied by apiKeyEnv. */
+  readonly requiresApiKey?: boolean;
 }
 
 export const TEXT_GENERATOR_PRESETS: ReadonlyArray<TextGeneratorPreset> = [
-  { id: "openai", label: "OpenAI", kind: "openaiCompatible", baseUrl: "https://api.openai.com/v1" },
   {
-    id: "openrouter",
-    label: "OpenRouter",
+    id: "openrouter-free",
+    label: "OpenRouter (free models)",
     kind: "openaiCompatible",
     baseUrl: "https://openrouter.ai/api/v1",
+    apiKeyEnv: "OPENROUTER_API_KEY",
+    requiresApiKey: true,
+  },
+  {
+    id: "openai",
+    label: "OpenAI",
+    kind: "openaiCompatible",
+    baseUrl: "https://api.openai.com/v1",
+    apiKeyEnv: "OPENAI_API_KEY",
+    requiresApiKey: true,
+  },
+  {
+    id: "groq",
+    label: "Groq",
+    kind: "openaiCompatible",
+    baseUrl: "https://api.groq.com/openai/v1",
+    apiKeyEnv: "GROQ_API_KEY",
+    requiresApiKey: true,
+  },
+  {
+    id: "cerebras",
+    label: "Cerebras",
+    kind: "openaiCompatible",
+    baseUrl: "https://api.cerebras.ai/v1",
+    apiKeyEnv: "CEREBRAS_API_KEY",
+    requiresApiKey: true,
+  },
+  {
+    id: "together",
+    label: "Together AI",
+    kind: "openaiCompatible",
+    baseUrl: "https://api.together.xyz/v1",
+    apiKeyEnv: "TOGETHERAI_API_KEY",
+    requiresApiKey: true,
+  },
+  {
+    id: "deepseek",
+    label: "DeepSeek",
+    kind: "openaiCompatible",
+    baseUrl: "https://api.deepseek.com/v1",
+    apiKeyEnv: "DEEPSEEK_API_KEY",
+    requiresApiKey: true,
+  },
+  {
+    id: "gemini",
+    label: "Google Gemini",
+    kind: "openaiCompatible",
+    baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
+    apiKeyEnv: "GEMINI_API_KEY",
+    requiresApiKey: true,
+  },
+  {
+    id: "mistral",
+    label: "Mistral",
+    kind: "openaiCompatible",
+    baseUrl: "https://api.mistral.ai/v1",
+    apiKeyEnv: "MISTRAL_API_KEY",
+    requiresApiKey: true,
+  },
+  {
+    id: "fireworks",
+    label: "Fireworks AI",
+    kind: "openaiCompatible",
+    baseUrl: "https://api.fireworks.ai/inference/v1",
+    apiKeyEnv: "FIREWORKS_API_KEY",
+    requiresApiKey: true,
+  },
+  {
+    id: "huggingface",
+    label: "Hugging Face",
+    kind: "openaiCompatible",
+    baseUrl: "https://router.huggingface.co/v1",
+    apiKeyEnv: "HF_TOKEN",
+    requiresApiKey: true,
+  },
+  {
+    id: "github-models",
+    label: "GitHub Models",
+    kind: "openaiCompatible",
+    baseUrl: "https://models.inference.ai.azure.com",
+    apiKeyEnv: "GITHUB_TOKEN",
+    requiresApiKey: true,
+  },
+  {
+    id: "nvidia-nim",
+    label: "NVIDIA NIM",
+    kind: "openaiCompatible",
+    baseUrl: "https://integrate.api.nvidia.com/v1",
+    apiKeyEnv: "NVIDIA_API_KEY",
+    requiresApiKey: true,
+  },
+  {
+    id: "perplexity",
+    label: "Perplexity",
+    kind: "openaiCompatible",
+    baseUrl: "https://api.perplexity.ai",
+    apiKeyEnv: "PERPLEXITYAI_API_KEY",
+    requiresApiKey: true,
   },
   {
     id: "anthropic",
     label: "Anthropic",
     kind: "anthropic",
     baseUrl: "https://api.anthropic.com/v1",
+    apiKeyEnv: "ANTHROPIC_API_KEY",
+    requiresApiKey: true,
+  },
+  {
+    id: "ollama",
+    label: "Ollama (local)",
+    kind: "openaiCompatible",
+    baseUrl: "http://localhost:11434/v1",
+  },
+  {
+    id: "lm-studio",
+    label: "LM Studio (local)",
+    kind: "openaiCompatible",
+    baseUrl: "http://localhost:1234/v1",
+  },
+  {
+    id: "llama-cpp",
+    label: "llama.cpp (local)",
+    kind: "openaiCompatible",
+    baseUrl: "http://localhost:8080/v1",
+  },
+  {
+    id: "vllm",
+    label: "vLLM (local)",
+    kind: "openaiCompatible",
+    baseUrl: "http://localhost:8000/v1",
   },
   { id: "custom", label: "Custom (OpenAI-compatible)", kind: "openaiCompatible", baseUrl: "" },
 ];
@@ -114,6 +241,7 @@ type ModelsKey = readonly [
   kind: TextGeneratorKind,
   baseUrl: string,
   apiKey: TextGeneratorConfig["apiKey"],
+  apiKeyEnv: TextGeneratorConfig["apiKeyEnv"],
 ];
 
 const refreshCountAtom = Atom.family((key: string) =>
@@ -226,6 +354,7 @@ export function useTextGeneratorModels(
         config.kind,
         config.baseUrl,
         config.apiKey,
+        config.apiKeyEnv,
       ] satisfies ModelsKey),
     ),
   );
@@ -307,6 +436,7 @@ export function useTextGenerationTargets(input: {
               config.kind,
               config.baseUrl,
               config.apiKey,
+              config.apiKeyEnv,
             ] satisfies ModelsKey),
           }));
   const results = useAtomValue(

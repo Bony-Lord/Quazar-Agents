@@ -1991,7 +1991,18 @@ describe("DesktopWindow", () => {
     }),
   );
 
-  it.effect("offers to copy the bare address when right-clicking a mailto link", () =>
+  it.effect.each([
+    {
+      url: "mailto:restaurant%40example.com?subject=Hi",
+      action: "Copy Email Address",
+      value: "restaurant@example.com",
+    },
+    {
+      url: "https://example.com/guide?search=foo#part",
+      action: "Copy Link",
+      value: "https://example.com/guide?search=foo#part",
+    },
+  ])("offers $action without editing a read-only link", ({ url, action, value }) =>
     Effect.gen(function* () {
       const fakeWindow = makeFakeBrowserWindow();
       const createCount = yield* Ref.make(0);
@@ -2017,7 +2028,7 @@ describe("DesktopWindow", () => {
         contextMenu(
           { preventDefault: vi.fn() },
           {
-            linkURL: "mailto:restaurant%40example.com?subject=Hi",
+            linkURL: url,
             misspelledWord: "",
             dictionarySuggestions: [],
             mediaType: "none",
@@ -2026,17 +2037,21 @@ describe("DesktopWindow", () => {
         );
 
         const { template } = yield* Deferred.await(popup);
-        const copyEmail = template.find((item) => item.label === "Copy Email Address");
-        assert.isDefined(
-          copyEmail,
-          `no "Copy Email Address" item in ${JSON.stringify(template.map((item) => item.label ?? item.role ?? item.type))}`,
+        assert.deepEqual(
+          template.map((item) => item.label ?? item.role ?? item.type),
+          [action, "separator", "selectAll"],
         );
-        copyEmail?.click?.(
+        const copyAddress = template.find((item) => item.label === action);
+        assert.isDefined(
+          copyAddress,
+          `no ${action} item in ${JSON.stringify(template.map((item) => item.label ?? item.role ?? item.type))}`,
+        );
+        copyAddress?.click?.(
           {} as Electron.MenuItem,
           fakeWindow.window,
           {} as Electron.KeyboardEvent,
         );
-        assert.equal(yield* Deferred.await(copied), "restaurant@example.com");
+        assert.equal(yield* Deferred.await(copied), value);
       }).pipe(Effect.provide(layer));
     }),
   );
@@ -2069,6 +2084,7 @@ describe("DesktopWindow", () => {
             misspelledWord: "",
             dictionarySuggestions: [],
             mediaType: "none",
+            isEditable: true,
             editFlags: {
               canUndo: true,
               canRedo: false,
@@ -2100,54 +2116,63 @@ describe("DesktopWindow", () => {
     }),
   );
 
-  it.effect("disables undo/redo when nothing can be undone or redone", () =>
-    Effect.gen(function* () {
-      const fakeWindow = makeFakeBrowserWindow();
-      const createCount = yield* Ref.make(0);
-      const mainWindow = yield* Ref.make<Option.Option<Electron.BrowserWindow>>(Option.none());
-      const popup = yield* Deferred.make<ElectronMenu.ElectronMenuTemplateInput>();
-      const layer = layerTest({
-        window: fakeWindow.window,
-        createCount,
-        mainWindow,
-        onPopupTemplate: (input) => Deferred.succeed(popup, input),
-      });
+  it.effect.each([true, false])(
+    "limits inactive edit commands to editable areas (editable=%s)",
+    (isEditable) =>
+      Effect.gen(function* () {
+        const fakeWindow = makeFakeBrowserWindow();
+        const createCount = yield* Ref.make(0);
+        const mainWindow = yield* Ref.make<Option.Option<Electron.BrowserWindow>>(Option.none());
+        const popup = yield* Deferred.make<ElectronMenu.ElectronMenuTemplateInput>();
+        const layer = layerTest({
+          window: fakeWindow.window,
+          createCount,
+          mainWindow,
+          onPopupTemplate: (input) => Deferred.succeed(popup, input),
+        });
 
-      yield* Effect.gen(function* () {
-        const desktopWindow = yield* DesktopWindow.DesktopWindow;
-        yield* desktopWindow.handleBackendReady(new URL("http://127.0.0.1:3773"));
+        yield* Effect.gen(function* () {
+          const desktopWindow = yield* DesktopWindow.DesktopWindow;
+          yield* desktopWindow.handleBackendReady(new URL("http://127.0.0.1:3773"));
 
-        const contextMenu = fakeWindow.webContentsListeners.get("context-menu");
-        if (!contextMenu) {
-          return yield* Effect.die("context-menu listener was not registered");
-        }
-        contextMenu(
-          { preventDefault: vi.fn() },
-          {
-            linkURL: "",
-            misspelledWord: "",
-            dictionarySuggestions: [],
-            mediaType: "none",
-            editFlags: {
-              canUndo: false,
-              canRedo: false,
-              canCut: false,
-              canCopy: false,
-              canPaste: false,
-              canSelectAll: false,
+          const contextMenu = fakeWindow.webContentsListeners.get("context-menu");
+          if (!contextMenu) {
+            return yield* Effect.die("context-menu listener was not registered");
+          }
+          contextMenu(
+            { preventDefault: vi.fn() },
+            {
+              linkURL: "",
+              misspelledWord: "",
+              dictionarySuggestions: [],
+              mediaType: "none",
+              isEditable,
+              editFlags: {
+                canUndo: false,
+                canRedo: false,
+                canCut: false,
+                canCopy: false,
+                canPaste: false,
+                canSelectAll: false,
+              },
             },
-          },
-        );
+          );
 
-        const { template } = yield* Deferred.await(popup);
-        const undo = template.find((item) => item.role === "undo");
-        const redo = template.find((item) => item.role === "redo");
-        const cut = template.find((item) => item.role === "cut");
-        assert.equal(undo?.enabled, false);
-        assert.equal(redo?.enabled, false);
-        assert.equal(cut?.enabled, false);
-      }).pipe(Effect.provide(layer));
-    }),
+          const { template } = yield* Deferred.await(popup);
+          if (isEditable) {
+            assert.deepEqual(
+              template.map((item) => item.role),
+              ["undo", "redo", "cut", "copy", "paste", "selectAll"],
+            );
+            assert.isTrue(template.every((item) => item.enabled === false));
+          } else {
+            assert.deepEqual(
+              template.map((item) => item.label ?? item.role),
+              ["Zoom In", "Zoom Out", "Actual Size"],
+            );
+          }
+        }).pipe(Effect.provide(layer));
+      }),
   );
 
   it.effect(

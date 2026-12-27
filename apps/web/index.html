@@ -52,6 +52,14 @@
         // Keep this small boot-time copy in sync with the built-in palettes so
         // the selected theme is visible before the app has mounted.
         const BUILT_IN_THEME_PALETTES = {
+          "mt-nebula": {
+            dark: {
+              background: "oklch(0.127 0.008 236)",
+              foreground: "oklch(0.948 0.006 234)",
+              accent: "oklch(0.816 0.11 231)",
+              chrome: "oklch(0.18 0.008 239)",
+            },
+          },
           "mt-code": {
             light: {
               background: "oklch(0.991069 0 0)",
@@ -148,6 +156,7 @@
           "light",
           "dark",
           "mt-code",
+          "mt-nebula",
           "t3-chat",
           "grove",
           "ocean",
@@ -192,7 +201,7 @@
         const isThemeLabel = (value) =>
           typeof value === "string" && value.trim().length > 0 && value.trim().length <= 48;
         const isThemePreferenceMode = (value) =>
-          value === "light" || value === "dark" || value === "system";
+          value === "light" || value === "dark" || value === "system" || value === "space";
         const isThemeAppearance = (value) => value === "light" || value === "dark";
         const isStoredCustomTheme = (value) => {
           if (
@@ -290,14 +299,24 @@
           // A valid mix half for the wanted appearance takes over: it decides
           // light vs dark even when the base theme cannot render that mode.
           // Mirrors the runtime's halves-aware resolveThemeAppearance.
-          const wantedMode = appearanceMode === "system" ? systemMode : appearanceMode;
+          const wantedMode =
+            appearanceMode === "space"
+              ? "dark"
+              : appearanceMode === "system"
+                ? systemMode
+                : appearanceMode;
           let halfThemeId = null;
           let halfCustomTheme = null;
           try {
             const halvesRaw = JSON.parse(
               window.localStorage.getItem(THEME_HALVES_STORAGE_KEY) ?? "null",
             );
-            const candidate = isRecord(halvesRaw) ? halvesRaw[wantedMode] : null;
+            const candidate =
+              appearanceMode === "space"
+                ? "mt-nebula"
+                : isRecord(halvesRaw)
+                  ? halvesRaw[wantedMode]
+                  : null;
             if (typeof candidate === "string") {
               const halfId = LEGACY_THEME_IDS[candidate] ?? candidate;
               const halfBuiltIn = BUILT_IN_THEME_MODES[halfId] ?? null;

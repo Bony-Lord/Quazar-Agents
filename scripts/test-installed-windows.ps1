@@ -1,0 +1,89 @@
+# Use two disposable Windows VMs. Never run an installer on a developer's PC.
+param(
+    [Parameter(Mandatory)][ValidateSet('clean', 'upgrade')][string] $Scenario,
+    [Parameter(Mandatory)][ValidatePattern('^\d+\.\d+\.\d+$')][string] $Version,
+    [Parameter(Mandatory)][string] $ReleaseDirectory
+)
+
+$ErrorActionPreference = 'Stop'
+if (!$IsWindows -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:GITHUB_REPOSITORY -cne 'Bony-Lord/mtcode') {
+    throw 'The installation and upgrade checks require a fresh GitHub-hosted Windows runner.'
+}
+$release = (Resolve-Path -LiteralPath $ReleaseDirectory).Path
+$homeDir = Join-Path $env:RUNNER_TEMP "mt-lifecycle-$Scenario"
+$exe = Join-Path $env:LOCALAPPDATA 'Programs/MTCode/MT Code.exe'
+if ((Test-Path -LiteralPath $homeDir) -or (Test-Path -LiteralPath $exe) -or (Get-Process -Name 'MT Code' -ErrorAction SilentlyContinue)) {
+    throw 'Expected a fresh machine with no previous MT installation or test profile.'
+}
+$installerName = "MT-Code-$Version-x64.exe"
+$installer = Join-Path $release $installerName
+$digest = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant()
+if ((Get-Content -LiteralPath (Join-Path $release 'SHA256SUMS.txt')) -cnotcontains "$digest  $installerName") {
+    throw 'The candidate installer changed during transfer.'
+}
+$initialVersion = $Version
+if ($Scenario -eq 'upgrade') {
+    $previous = gh api repos/Bony-Lord/mtcode/releases/latest | ConvertFrom-Json
+    if ($LASTEXITCODE -ne 0 -or $previous.tag_name -cnotmatch '^v(\d+\.\d+\.\d+)$') { throw 'Missing prior stable release.' }
+    $initialVersion = $Matches[1]
+    if ([version]$initialVersion -ge [version]$Version) { throw 'Expected an upgrade to a newer version.' }
+    $name = "MT-Code-$initialVersion-x64.exe"
+    $asset = @($previous.assets | Where-Object name -CEQ $name)
+    if ($asset.Count -ne 1 -or $asset[0].digest -cnotmatch '^sha256:[0-9a-f]{64}$') { throw 'Missing previous installer digest.' }
+    gh release download $previous.tag_name --repo Bony-Lord/mtcode --pattern $name --dir $env:RUNNER_TEMP
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot download the previous installer.' }
+    $installer = Join-Path $env:RUNNER_TEMP $name
+    if ("sha256:$((Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant())" -cne $asset[0].digest) {
+        throw 'Prior installer checksum mismatch.'
+    }
+}
+Remove-Item Env:GH_TOKEN -ErrorAction SilentlyContinue
+$setup = Start-Process -FilePath $installer -ArgumentList '/S' -Wait -WindowStyle Hidden -PassThru
+if ($setup.ExitCode -ne 0 -or !(Test-Path -LiteralPath $exe -PathType Leaf)) {
+    throw "Silent installation of $initialVersion failed (exit $($setup.ExitCode))."
+}
+Write-Output "Installed MT Code $initialVersion in the Windows Programs directory."
+$check = Join-Path $PSScriptRoot 'smoke-windows-install.ts'
+$checkArgs = @('--executable', $exe, '--version', $Version, '--profile', $homeDir)
+node $check @checkArgs --scenario $Scenario --from $initialVersion --feed $release
+if ($LASTEXITCODE -ne 0) { throw "Installed $initialVersion failed the $Scenario check." }
+if ($Scenario -eq 'clean') {
+    Write-Output "Clean install passed for $Version. The app opened twice and retained a changed preference."
+    return
+}
+
+# Waiting for the updater's own relaunch is essential. Launching the executable
+# ourselves here could mask a successful replacement followed by a startup crash.
+$deadline = [DateTime]::UtcNow.AddMinutes(3)
+$trace = Join-Path $homeDir 'mt/userdata/logs/desktop.trace.ndjson'
+$ready = $null
+do {
+    $candidates = @(Get-Process -Name 'MT Code' -ErrorAction SilentlyContinue | Where-Object {
+        $_.Path -eq $exe -and $_.MainWindowHandle -ne 0 -and $_.Responding
+    })
+    foreach ($candidate in $candidates) {
+        $product = (Get-Item -LiteralPath $exe).VersionInfo.ProductVersion
+        if ($product -notin @($Version, "$Version.0")) { continue }
+        $startMs = ([DateTimeOffset]$candidate.StartTime).ToUnixTimeMilliseconds()
+        if (Test-Path -LiteralPath $trace) {
+            $events = Get-Content -LiteralPath $trace -Tail 1500 | Select-String 'desktop.ipc.window.getLocalEnvironmentBootstraps'
+            foreach ($event in $events) {
+                $span = $event.Line | ConvertFrom-Json
+                if ([long]$span.startTimeUnixNano -ge ($startMs * 1000000L)) {
+                    $ready = $candidate
+                    break
+                }
+            }
+        }
+    }
+    if (!$ready) { Start-Sleep -Milliseconds 500 }
+} while (!$ready -and [DateTime]::UtcNow -lt $deadline)
+if (!$ready) { throw 'The installed update did not automatically relaunch with a responsive window and a connected renderer.' }
+Write-Output "Observed the automatic relaunch of $Version after updating $initialVersion."
+# Only this clean runner's own update process can reach this point.
+if (!$ready.CloseMainWindow() -or !$ready.WaitForExit(30000)) {
+    throw 'The updated app did not exit cleanly before the next launch.'
+}
+node $check @checkArgs --scenario reopen
+if ($LASTEXITCODE -ne 0) { throw 'Could not reopen the updated app with the original history and preferences.' }
+Write-Output "Update $initialVersion to $Version passed, including automatic relaunch, next launch, chat history and preferences."

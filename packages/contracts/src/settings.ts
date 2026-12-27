@@ -175,6 +175,7 @@ export type AppearanceContrast = typeof AppearanceContrast.Type;
 const DEFAULT_APPEARANCE_CONTRAST: AppearanceContrast = 100;
 export const MIN_PANEL_ANIMATION_DURATION_MS = 0;
 export const MAX_PANEL_ANIMATION_DURATION_MS = 400;
+const NebulaEffects = Schema.Literals(["cinematic", "still", "off"]);
 export const PanelAnimationDurationMs = Schema.Int.check(
   Schema.isBetween({
     minimum: MIN_PANEL_ANIMATION_DURATION_MS,
@@ -539,6 +540,9 @@ export const ClientSettingsSchema = Schema.Struct({
   loadBalancingWeights: LoadBalancingWeights.pipe(Schema.withDecodingDefault(Effect.succeed({}))),
   externalTerminal: ExternalTerminalId.pipe(
     Schema.withDecodingDefault(Effect.succeed("system" as const)),
+  ),
+  nebulaEffects: NebulaEffects.pipe(
+    Schema.withDecodingDefault(Effect.succeed("cinematic" as const)),
   ),
   appearanceContrast: AppearanceContrast.pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_APPEARANCE_CONTRAST)),
@@ -1156,12 +1160,20 @@ const TextGeneratorBaseUrl = TrimmedNonEmptyString.check(
   }),
 );
 
+/** Optional server-side environment variable that supplies a generator token. */
+const TextGeneratorApiKeyEnv = TrimmedNonEmptyString.check(
+  Schema.isMaxLength(128),
+  Schema.isPattern(/^[A-Za-z_][A-Za-z0-9_]*$/),
+);
+
 /** A model API that only generates text. Its key shares the id namespace with provider instances. */
 export const TextGeneratorConfig = Schema.Struct({
   kind: TextGeneratorKind,
   label: Schema.optional(TrimmedNonEmptyString),
   baseUrl: TextGeneratorBaseUrl,
   apiKey: SettingsSecretValue.pipe(Schema.withDecodingDefault(Effect.succeed("")), secretSetting),
+  /** Read a token from the server process when apiKey is empty. The variable name is not secret. */
+  apiKeyEnv: Schema.optional(TextGeneratorApiKeyEnv),
   enabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
 });
 export type TextGeneratorConfig = typeof TextGeneratorConfig.Type;
@@ -1477,8 +1489,9 @@ const AgentModes = Schema.Array(
     "project",
     "context",
     "persistent",
+    "mt-assistant",
   ]),
-).check(Schema.isMaxLength(11));
+).check(Schema.isMaxLength(12));
 const AgentSkillPreferences = Schema.Struct({
   order: Schema.Array(TrimmedNonEmptyString).check(Schema.isMaxLength(64)),
   disabled: Schema.Array(TrimmedNonEmptyString).check(Schema.isMaxLength(64)),
@@ -2458,6 +2471,7 @@ export const ClientSettingsPatch = Schema.Struct({
   loadBalancingEnabled: Schema.optionalKey(Schema.Boolean),
   loadBalancingWeights: Schema.optionalKey(LoadBalancingWeights),
   externalTerminal: Schema.optionalKey(ExternalTerminalId),
+  nebulaEffects: Schema.optionalKey(NebulaEffects),
   appearanceContrast: Schema.optionalKey(AppearanceContrast),
   panelAnimationDurationMs: Schema.optionalKey(PanelAnimationDurationMs),
   browserDefaultViewport: Schema.optionalKey(PreviewViewportSetting),

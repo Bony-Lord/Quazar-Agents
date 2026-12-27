@@ -840,14 +840,30 @@ export const make = Effect.gen(function* () {
           menuTemplate.push({ type: "separator" });
         }
 
-        menuTemplate.push(
-          { role: "undo", enabled: params.editFlags.canUndo },
-          { role: "redo", enabled: params.editFlags.canRedo },
-          { role: "cut", enabled: params.editFlags.canCut },
-          { role: "copy", enabled: params.editFlags.canCopy },
-          { role: "paste", enabled: params.editFlags.canPaste },
-          { role: "selectAll", enabled: params.editFlags.canSelectAll },
-        );
+        const flags = params.editFlags;
+        if (params.isEditable) {
+          menuTemplate.push(
+            { role: "undo", enabled: flags.canUndo },
+            { role: "redo", enabled: flags.canRedo },
+            { role: "cut", enabled: flags.canCut },
+            { role: "copy", enabled: flags.canCopy },
+            { role: "paste", enabled: flags.canPaste },
+            { role: "selectAll", enabled: flags.canSelectAll },
+          );
+        } else {
+          if (flags.canCopy) menuTemplate.push({ role: "copy" });
+          if (flags.canSelectAll) menuTemplate.push({ role: "selectAll" });
+          if (menuTemplate.at(-1)?.type === "separator") menuTemplate.pop();
+          // Blank space in the workspace still offers useful actions. Do not zoom the host for a guest.
+          if (!menuTemplate.length && contents === window.webContents) {
+            menuTemplate.push(
+              { label: "Zoom In", click: () => runFork(zoomWindow(window, "in")) },
+              { label: "Zoom Out", click: () => runFork(zoomWindow(window, "out")) },
+              { label: "Actual Size", click: () => runFork(zoomWindow(window, "reset")) },
+            );
+          }
+        }
+        if (!menuTemplate.length) return;
 
         void runPromise(
           electronMenu.popupTemplate({

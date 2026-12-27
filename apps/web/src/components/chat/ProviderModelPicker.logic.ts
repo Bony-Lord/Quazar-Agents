@@ -7,8 +7,8 @@ import type { ModelEsque } from "./providerIconUtils";
 
 export const AUTO_APP_MODEL_OPTION: ModelEsque = {
   slug: "mt-auto",
-  name: "Авто · все провайдеры",
-  shortName: "Авто",
+  name: "Auto · all providers",
+  shortName: "Auto",
   badge: "new",
 };
 export const AUTO_APP_MODEL_OPTIONS: ReadonlyArray<ModelEsque> = [
@@ -16,26 +16,26 @@ export const AUTO_APP_MODEL_OPTIONS: ReadonlyArray<ModelEsque> = [
   {
     ...AUTO_APP_MODEL_OPTION,
     slug: "mt-auto/fast",
-    name: "Авто · быстрее",
-    shortName: "Авто · быстро",
+    name: "Auto · faster",
+    shortName: "Auto · fast",
   },
   {
     ...AUTO_APP_MODEL_OPTION,
     slug: "mt-auto/economy",
-    name: "Авто · экономия",
-    shortName: "Авто · эконом",
+    name: "Auto · economy",
+    shortName: "Auto · save",
   },
   {
     ...AUTO_APP_MODEL_OPTION,
     slug: "mt-auto/quality",
-    name: "Авто · сложные задачи",
-    shortName: "Авто · качество",
+    name: "Auto · complex tasks",
+    shortName: "Auto · quality",
   },
   {
     ...AUTO_APP_MODEL_OPTION,
     slug: "mt-auto/subscription",
-    name: "Авто · только подписки",
-    shortName: "Авто · подписки",
+    name: "Auto · subscriptions only",
+    shortName: "Auto · subscriptions",
   },
 ];
 

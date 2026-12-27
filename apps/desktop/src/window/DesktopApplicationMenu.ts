@@ -66,7 +66,9 @@ const runMainContentsCommand = Effect.fn("desktop.menu.runMainContentsCommand")(
 });
 
 const describeUpdate = (version: string | null) =>
-  version === null ? "A new version of T3 Code" : `T3 Code ${version}`;
+  version === null
+    ? `A new version of ${desktopAppDisplayName()}`
+    : `${desktopAppDisplayName()} ${version}`;
 
 const checkForUpdatesFromMenu = Effect.gen(function* () {
   const updates = yield* DesktopUpdates.DesktopUpdates;

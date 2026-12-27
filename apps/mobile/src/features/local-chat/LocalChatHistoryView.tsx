@@ -1,3 +1,4 @@
+import { useGT } from "../../i18n/I18nProvider";
 import { useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 
@@ -9,6 +10,7 @@ import { EmptyState } from "../../components/ui/EmptyState";
 import { IconButton } from "../../components/ui/IconButton";
 import { cn } from "../../lib/cn";
 import {
+  DEFAULT_CONVERSATION_TITLE,
   conversationMessageCountLabel,
   conversationPreview,
   formatRelativeTime,
@@ -23,6 +25,7 @@ export function LocalChatHistoryView(props: {
   readonly onDeleteAll: () => void;
   readonly onNewChat: () => void;
 }) {
+  const gt = useGT();
   // Read the clock once per visit; the list does not need live-updating timestamps.
   const [now] = useState(() => Date.now());
 
@@ -31,10 +34,17 @@ export function LocalChatHistoryView(props: {
       <View className="flex-1 items-center justify-center">
         <EmptyState
           variant="plain"
-          title="No conversations yet"
-          detail="Chats you start on this device are saved here. Nothing is uploaded anywhere else."
+          title={gt("No conversations yet")}
+          detail={gt(
+            "Chats you start on this device are saved here. Nothing is uploaded anywhere else.",
+          )}
           action={
-            <Button label="New chat" tone="primary" icon="plus.bubble" onPress={props.onNewChat} />
+            <Button
+              label={gt("New chat")}
+              tone="primary"
+              icon="plus.bubble"
+              onPress={props.onNewChat}
+            />
           }
         />
       </View>
@@ -43,9 +53,11 @@ export function LocalChatHistoryView(props: {
 
   const confirmDeleteAll = () => {
     Dialog.confirm({
-      title: "Delete all chats?",
-      message: "Every local conversation on this device will be removed. This cannot be undone.",
-      confirmText: "Delete all",
+      title: gt("Delete all chats?"),
+      message: gt(
+        "Every local conversation on this device will be removed. This cannot be undone.",
+      ),
+      confirmText: gt("Delete all"),
       destructive: true,
       onConfirm: props.onDeleteAll,
     });
@@ -59,26 +71,32 @@ export function LocalChatHistoryView(props: {
       <View className="gap-3">
         <View className="flex-row items-center justify-between gap-3">
           <Text textRole="footnote" className="font-t3-medium text-foreground-muted">
-            {props.conversations.length === 1
-              ? "1 conversation"
-              : `${props.conversations.length} conversations`}
+            {gt("{count, plural, one {# conversation} other {# conversations}}", {
+              count: props.conversations.length,
+            })}
           </Text>
           <Button
-            label="Delete all"
+            label={gt("Delete all")}
             tone="text"
             size="compact"
             icon="trash"
-            accessibilityLabel="Delete all chats"
+            accessibilityLabel={gt("Delete all chats")}
             onPress={confirmDeleteAll}
           />
         </View>
         {props.conversations.map((conversation) => {
           const active = conversation.id === props.activeConversationId;
+          const title =
+            !conversation.messages.length && conversation.title === DEFAULT_CONVERSATION_TITLE
+              ? gt("New chat")
+              : conversation.title;
           const confirmDelete = () => {
             Dialog.confirm({
-              title: "Delete chat?",
-              message: `“${conversation.title}” will be removed from this device.`,
-              confirmText: "Delete",
+              title: gt("Delete chat?"),
+              message: gt("“{title}” will be removed from this device.", {
+                title,
+              }),
+              confirmText: gt("Delete"),
               destructive: true,
               onConfirm: () => props.onDelete(conversation.id),
             });
@@ -93,7 +111,7 @@ export function LocalChatHistoryView(props: {
             >
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`Open chat ${conversation.title}`}
+                accessibilityLabel={gt("Open chat {title}", { title })}
                 accessibilityState={{ selected: active }}
                 onPress={() => props.onSelect(conversation.id)}
                 className="min-w-0 flex-1 gap-1.5 rounded-2xl px-4 py-3 active:opacity-70"
@@ -104,7 +122,7 @@ export function LocalChatHistoryView(props: {
                     numberOfLines={1}
                     className="min-w-0 flex-1 font-t3-medium text-foreground"
                   >
-                    {conversation.title}
+                    {title}
                   </Text>
                   {active ? (
                     <View className="flex-row items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5">
@@ -114,21 +132,23 @@ export function LocalChatHistoryView(props: {
                         tintColorClassName="accent-primary-text"
                       />
                       <Text textRole="caption" className="font-t3-medium text-primary-text">
-                        Current
+                        {gt("Current")}
                       </Text>
                     </View>
                   ) : null}
                 </View>
                 <Text textRole="footnote" numberOfLines={2} className="text-foreground-muted">
-                  {conversationPreview(conversation)}
+                  {conversation.messages.length
+                    ? conversationPreview(conversation)
+                    : gt("No messages yet")}
                 </Text>
                 <Text textRole="caption" className="text-foreground-muted">
-                  {conversationMessageCountLabel(conversation.messages.length)} ·{" "}
-                  {formatRelativeTime(conversation.updatedAt, now)}
+                  {conversationMessageCountLabel(conversation.messages.length, gt)} ·{" "}
+                  {formatRelativeTime(conversation.updatedAt, now, gt)}
                 </Text>
               </Pressable>
               <IconButton
-                accessibilityLabel={`Delete ${conversation.title}`}
+                accessibilityLabel={gt("Delete {title}", { title })}
                 icon="trash"
                 tintColorClassName="accent-icon-muted"
                 onPress={confirmDelete}

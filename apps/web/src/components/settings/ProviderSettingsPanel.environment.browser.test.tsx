@@ -20,6 +20,9 @@ import { act, render } from "../../../test/render";
 
 const state = vi.hoisted(() => ({
   providers: null as unknown as Atom.Writable<ReadonlyArray<ServerProvider>>,
+  config: null as unknown as Atom.Writable<unknown>,
+  apiUpdate: vi.fn(),
+  canWriteGatewayFiles: false,
   providerAuthQuery: null as unknown,
   providerAuth: null as ProviderAuthState | null,
   settings: null as unknown as UnifiedSettings,
@@ -46,11 +49,13 @@ vi.mock(import("../../state/server"), async (original) => {
   const { Atom } = await import("effect/reactivity");
   const providers = Atom.make<ReadonlyArray<ServerProvider>>([]).pipe(Atom.keepAlive);
   state.providers = providers;
-  const config = Atom.make(null);
+  const config = Atom.make<unknown>(null).pipe(Atom.keepAlive);
+  state.config = config;
   const providerAuth = Atom.make(null);
   state.providerAuthQuery = providerAuth;
   const commandLabels = {
     refreshProviders: "refresh",
+    updateSettings: "api-update",
     updateProvider: "update",
     uninstallAcpRegistryManagedBinary: "uninstall",
     acceptAcpRegistryUrlAuth: "accept-url-auth",
@@ -78,6 +83,7 @@ vi.mock(import("../../state/use-atom-command"), async (original) => ({
   useAtomCommand: ((command: { label?: string }) =>
     ({
       refresh: state.refresh,
+      "api-update": state.apiUpdate,
       update: state.updateProvider,
       uninstall: state.uninstall,
       "accept-url-auth": state.acceptUrlAuth,
@@ -127,7 +133,9 @@ vi.mock(import("../../state/session"), async (original) => {
       ? state.canManageProviders
       : requested === "settings:write"
         ? state.canWriteSettings
-        : requested === "orchestration:read");
+        : requested === "filesystem:write"
+          ? state.canWriteGatewayFiles
+          : requested === "orchestration:read");
   return {
     ...(await original()),
     useEnvironmentScope: scope as never,
@@ -230,8 +238,10 @@ function panel(options?: {
 }
 
 const button = (name: string) => page.getByRole("button", { name, exact: true });
+const hiddenProfiles = () =>
+  page.getByRole("button", { name: /^Disabled and hidden profiles\s*\d+$/ });
 const select = (name: string) => button(`Select ${name}`);
-const deleteButton = () => button("Удалить вход");
+const deleteButton = () => button("Remove sign-in");
 // The section header and the end of the provider list both offer Add provider.
 
 async function setup() {
@@ -245,6 +255,9 @@ async function setup() {
   state.updateEnvironmentIds = [];
   state.mutationEnvironmentIds = [];
   state.updateSettings.mockReset();
+  state.canWriteGatewayFiles = false;
+  state.apiUpdate.mockReset().mockResolvedValue(AsyncResult.success({}));
+  await act(async () => appAtomRegistry.set(state.config, null));
   state.updateModelPreferences.mockReset();
   state.toggleFavorite.mockReset();
   state.mutateProviderInstance.mockReset().mockResolvedValue(AsyncResult.success({}));
@@ -314,7 +327,7 @@ describe("EnvironmentProviderSettings routing", () => {
     expect(state.updateSettings).not.toHaveBeenCalled();
 
     state.mutateProviderInstance.mockClear();
-    await userEvent.click(button("Отключённые и скрытые профили"));
+    await userEvent.click(hiddenProfiles());
     await userEvent.click(select("Codex"));
     await userEvent.click(button("Reset Codex provider settings to default"));
     const [resetMutation, resetPatch] = state.mutateProviderInstance.mock.lastCall ?? [];
@@ -531,6 +544,257 @@ describe("EnvironmentProviderSettings routing", () => {
 });
 
 describe("EnvironmentProviderSettings provider list", () => {
+  it("finds a disabled imported profile before its driver reports and removes only that account after confirmation", async () => {
+    await setup();
+    state.settings = {
+      ...DEFAULT_UNIFIED_SETTINGS,
+      providerInstances: {
+        [codexId]: { driver: ProviderDriverKind.make("codex"), enabled: true },
+        [customId]: {
+          driver: ProviderDriverKind.make("codex"),
+          enabled: false,
+          displayName: "Imported",
+        },
+      },
+    };
+    await setProviders([provider()]);
+    await using _screen = await render(panel({ targetInstanceId: codexId }));
+    const hidden = hiddenProfiles();
+    await expect.element(hidden).toHaveAttribute("aria-pressed", "false");
+    await expect.element(hidden.getByText("1", { exact: true })).toBeVisible();
+    await expect.element(select("Imported")).not.toBeInTheDocument();
+    await userEvent.click(hidden);
+    await expect.element(hidden).toHaveAttribute("aria-pressed", "true");
+    await expect.element(select("Imported")).toBeVisible();
+    state.showContextMenu.mockResolvedValue("delete");
+    await userEvent.click(select("Imported"), { button: "right" });
+    await vi.waitFor(() => expect(state.confirm).toHaveBeenCalledOnce());
+    expect(state.mutateProviderInstance).not.toHaveBeenCalled();
+    state.confirm.mockResolvedValue(true);
+    await userEvent.click(select("Imported"), { button: "right" });
+    await vi.waitFor(() =>
+      expect(state.mutateProviderInstance).toHaveBeenCalledWith({
+        operation: "remove",
+        instanceId: customId,
+      }),
+    );
+    expect(state.mutateProviderInstance).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    "codex",
+    "claudeAgent",
+    "cursor",
+    "grok",
+    "kiro",
+    "muse",
+    "opencode",
+    "pi",
+    "acpRegistry",
+    "antigravity",
+    "fx",
+    "devin",
+  ])(
+    "restores a hidden %s profile intact and deletes only that profile on confirmation",
+    async (driver) => {
+      await setup();
+      const profile = {
+        driver: ProviderDriverKind.make(driver),
+        enabled: true,
+        hidden: true,
+        displayName: "Private work",
+        accountTier: "free" as const,
+      };
+      state.settings = { ...DEFAULT_UNIFIED_SETTINGS, providerInstances: { [customId]: profile } };
+      await using _screen = await render(panel());
+      await userEvent.click(hiddenProfiles());
+      await userEvent.fill(
+        page.getByRole("searchbox", { name: "Find an account" }),
+        "Private work",
+      );
+      state.showContextMenu.mockResolvedValue("visibility");
+      await userEvent.click(select("Private work"), { button: "right" });
+      expect(state.showContextMenu).toHaveBeenCalledWith(
+        expect.arrayContaining([
+          expect.objectContaining({ id: "visibility", label: "Show account" }),
+        ]),
+        expect.any(Object),
+      );
+      await vi.waitFor(() =>
+        expect(state.mutateProviderInstance).toHaveBeenCalledWith(
+          { operation: "upsert", instanceId: customId, instance: { ...profile, hidden: false } },
+          expect.any(Object),
+        ),
+      );
+      expect(state.mutateProviderInstance).toHaveBeenCalledOnce();
+      state.mutateProviderInstance.mockClear();
+      state.showContextMenu.mockResolvedValue("delete");
+      state.confirm.mockResolvedValue(false);
+      await userEvent.click(select("Private work"), { button: "right" });
+      await vi.waitFor(() => expect(state.confirm).toHaveBeenCalledOnce());
+      expect(state.mutateProviderInstance).not.toHaveBeenCalled();
+      state.confirm.mockResolvedValue(true);
+      await userEvent.click(select("Private work"), { button: "right" });
+      await vi.waitFor(() =>
+        expect(state.mutateProviderInstance).toHaveBeenCalledWith({
+          operation: "remove",
+          instanceId: customId,
+        }),
+      );
+      expect(state.mutateProviderInstance).toHaveBeenCalledOnce();
+    },
+  );
+
+  it("preselects the account driver under the pointer even in the collapsed provider list", async () => {
+    await setup();
+    state.settings = {
+      ...DEFAULT_UNIFIED_SETTINGS,
+      providerInstances: {
+        [codexId]: { driver: ProviderDriverKind.make("codex"), enabled: true },
+        [customId]: { driver: ProviderDriverKind.make("fx"), enabled: true, displayName: "Studio" },
+      },
+    };
+    state.showContextMenu.mockResolvedValue("add-account");
+    await using _screen = await render(panel({ targetInstanceId: codexId }));
+    await userEvent.fill(page.getByRole("searchbox", { name: "Find an account" }), "Studio");
+    await userEvent.click(select("Studio"), { button: "right" });
+    expect(state.showContextMenu).toHaveBeenCalledWith(
+      expect.arrayContaining([
+        expect.objectContaining({ id: "add-account", label: "Add account" }),
+      ]),
+      expect.any(Object),
+    );
+    const modal = page.getByRole("dialog", { name: "Add account" });
+    await expect
+      .element(modal.getByRole("radio", { name: "fx" }))
+      .toHaveAttribute("aria-checked", "true");
+    expect(state.mutateProviderInstance).not.toHaveBeenCalled();
+  });
+
+  it.each(["kilo", "zen", "samp"])(
+    "does not offer an extra %s login for anonymous or read-only API access",
+    async (service) => {
+      await setup();
+      state.canWriteGatewayFiles = service !== "samp";
+      await act(async () =>
+        appAtomRegistry.set(state.config, {
+          environment: { capabilities: { directChatApi: true } },
+        }),
+      );
+      state.settings = {
+        ...DEFAULT_UNIFIED_SETTINGS,
+        providerInstances: {
+          [customId]: {
+            driver: ProviderDriverKind.make("acpRegistry"),
+            enabled: true,
+            displayName: "Catalog",
+            config: { source: "local", directChat: { service } },
+          },
+        },
+      };
+      await using _screen = await render(panel());
+      await userEvent.fill(page.getByRole("searchbox", { name: "Find an account" }), "Catalog");
+      await userEvent.click(select("Catalog"), { button: "right" });
+      const [menu] = state.showContextMenu.mock.lastCall ?? [];
+      expect(menu).toEqual(expect.arrayContaining([expect.objectContaining({ id: "settings" })]));
+      expect(menu).not.toContainEqual(expect.objectContaining({ id: "add-api" }));
+      expect(menu).not.toContainEqual(expect.objectContaining({ id: "add-account" }));
+    },
+  );
+
+  it.each(["custom", "loopback"])(
+    "opens a separate %s API from an empty account search",
+    async (choice) => {
+      await setup();
+      state.canWriteGatewayFiles = true;
+      await act(async () =>
+        appAtomRegistry.set(state.config, {
+          environment: { capabilities: { directChatApi: true } },
+        }),
+      );
+      await using _screen = await render(panel());
+      await userEvent.fill(
+        page.getByRole("searchbox", { name: "Find an account" }),
+        "not-a-provider.invalid",
+      );
+      const local = choice === "loopback";
+      await userEvent.click(
+        page.getByRole("button", {
+          name: local ? "Connect local API" : "Add OpenAI-compatible API",
+        }),
+      );
+      const dialog = page.getByRole("dialog");
+      await expect
+        .element(dialog.getByLabelText("API URL"))
+        .toHaveValue(local ? "http://127.0.0.1:1234/v1" : "");
+      expect(dialog.getByLabelText("API key").query() !== null).toBe(!local);
+      expect(state.mutateProviderInstance).not.toHaveBeenCalled();
+    },
+  );
+
+  it("opens a blank credential form for the API under the pointer and only creates a new login", async () => {
+    await setup();
+    state.canWriteGatewayFiles = true;
+    await act(async () =>
+      appAtomRegistry.set(state.config, { environment: { capabilities: { directChatApi: true } } }),
+    );
+    const apiId = ProviderInstanceId.make("api-samp");
+    state.settings = {
+      ...DEFAULT_UNIFIED_SETTINGS,
+      providerInstances: {
+        [codexId]: { driver: ProviderDriverKind.make("codex"), enabled: true },
+        [apiId]: {
+          driver: ProviderDriverKind.make("acpRegistry"),
+          displayName: "Research",
+          enabled: true,
+          config: {
+            source: "local",
+            directChat: { service: "samp", baseUrl: "https://api.samp.team/v1" },
+            customModels: ["test-qwen"],
+          },
+        },
+      },
+    };
+    state.showContextMenu.mockResolvedValue("add-api");
+    await using _screen = await render(panel({ targetInstanceId: codexId }));
+    await expect.element(page.getByLabelText("API service")).toBeEnabled();
+    await userEvent.fill(page.getByRole("searchbox", { name: "Find an account" }), "Research");
+    await userEvent.click(select("Research"), { button: "right" });
+    expect(state.showContextMenu).toHaveBeenCalledWith(
+      expect.arrayContaining([
+        expect.objectContaining({ id: "add-api", label: "Add API account" }),
+      ]),
+      expect.any(Object),
+    );
+    const modal = page.getByRole("dialog");
+    await expect.element(modal).toBeVisible();
+    await expect.element(modal.getByLabelText("API account")).not.toBeInTheDocument();
+    await expect.element(modal.getByLabelText("Model IDs")).toHaveValue("test-qwen");
+    const key = modal.getByLabelText("API key");
+    await expect.element(key).toHaveValue("");
+    await userEvent.fill(modal.getByLabelText("Account name"), "New account");
+    await userEvent.fill(key, "test-api-key");
+    await userEvent.click(modal.getByRole("button", { name: "Add account", exact: true }));
+    await vi.waitFor(() =>
+      expect(state.apiUpdate).toHaveBeenCalledWith({
+        environmentId,
+        input: {
+          patch: {},
+          gatewayConnection: expect.objectContaining({
+            serviceId: "samp",
+            baseUrl: "https://api.samp.team/v1",
+            displayName: "New account",
+            apiKey: "test-api-key",
+            accountId: expect.any(String),
+            models: "test-qwen",
+          }),
+        },
+      }),
+    );
+    expect(state.mutateProviderInstance).not.toHaveBeenCalled();
+    await expect.element(modal).not.toBeInTheDocument();
+  });
+
   it("uses the account under the pointer when deleting from its context menu", async () => {
     await setup();
     state.settings = {

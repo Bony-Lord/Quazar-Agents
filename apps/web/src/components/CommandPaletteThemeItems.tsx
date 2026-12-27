@@ -1,6 +1,7 @@
 import { BUILT_IN_THEMES } from "@t3tools/shared/themePalettes";
-import { MonitorIcon, MoonIcon, PaletteIcon, SunIcon } from "lucide-react";
+import { MonitorIcon, MoonIcon, OrbitIcon, PaletteIcon, SunIcon } from "lucide-react";
 
+import { uiText, useUiLocale } from "../i18n/uiText";
 import { useCustomThemes } from "../hooks/useCustomThemes";
 import { useEnvironmentThemeDefinitions } from "../hooks/useEnvironmentTheme";
 import { useTheme } from "../hooks/useTheme";
@@ -23,6 +24,7 @@ export const APPEARANCE_OPTIONS = [
   { mode: "system", label: "System", icon: MonitorIcon },
   { mode: "light", label: "Light", icon: SunIcon },
   { mode: "dark", label: "Dark", icon: MoonIcon },
+  { mode: "space", label: "Space", icon: OrbitIcon },
 ] as const;
 
 export function notifyThemeSaveFailure(): void {
@@ -45,7 +47,7 @@ function useThemeCards() {
     ...STANDARD_THEME_CARDS.map((card) => ({ ...card, id: null })),
     ...[...BUILT_IN_THEMES, ...customThemes, ...environmentThemes]
       .filter((definition) => {
-        if (seen.has(definition.id)) return false;
+        if (definition.id === "mt-nebula" || seen.has(definition.id)) return false;
         seen.add(definition.id);
         return true;
       })
@@ -64,6 +66,7 @@ export function useCommandPaletteThemeItems() {
     setThemeHalf,
   } = useTheme();
   const themeCards = useThemeCards();
+  const locale = useUiLocale();
 
   const changeThemeItem: CommandPaletteSubmenuItem = {
     kind: "submenu",
@@ -81,7 +84,8 @@ export function useCommandPaletteThemeItems() {
           kind: "action",
           value: id === null ? "theme:standard" : `theme:palette:${id}`,
           title: label,
-          description: previews.length === 1 ? `For ${previews[0]!.mode} mode` : undefined,
+          description:
+            previews.length === 1 ? uiText(`For ${previews[0]!.mode} mode`, locale) : undefined,
           searchTerms: [label, "theme", "appearance"],
           icon: <PaletteIcon className={ITEM_ICON_CLASS} />,
           titleTrailingContent: (
@@ -105,7 +109,7 @@ export function useCommandPaletteThemeItems() {
             const saved =
               previews.length === 1 && id !== null
                 ? setThemeHalf(previews[0]!.mode, id)
-                : setTheme(id ?? appearanceMode);
+                : setTheme(id ?? (appearanceMode === "space" ? "dark" : appearanceMode));
             if (!saved) notifyThemeSaveFailure();
           },
         })),
@@ -116,7 +120,16 @@ export function useCommandPaletteThemeItems() {
   const changeAppearanceItem: CommandPaletteSubmenuItem = {
     kind: "submenu",
     value: "action:change-appearance",
-    searchTerms: ["change appearance", "light", "dark", "system", "mode", "toggle"],
+    searchTerms: [
+      "change appearance",
+      "light",
+      "dark",
+      "system",
+      "space",
+      "Космос",
+      "mode",
+      "toggle",
+    ],
     title: "Change appearance",
     icon: <MonitorIcon className={ITEM_ICON_CLASS} />,
     addonIcon: <MonitorIcon className={ADDON_ICON_CLASS} />,
@@ -128,8 +141,8 @@ export function useCommandPaletteThemeItems() {
         items: APPEARANCE_OPTIONS.map(({ mode, label, icon: Icon }) => ({
           kind: "action",
           value: `appearance:${mode}`,
-          title: label,
-          searchTerms: [label, "appearance", "mode"],
+          title: uiText(label, locale),
+          searchTerms: [label, uiText(label, locale), "appearance", "mode"],
           icon: <Icon className={ITEM_ICON_CLASS} />,
           titleTrailingContent:
             appearanceMode === mode ? (

@@ -29,6 +29,14 @@ it("distinguishes local deployment, free access and unknown model strengths", ()
   const auto = modelInsights({ slug: "mt-auto", driver: "codex", instanceId: "codex" });
   expect(auto.tags).toContain("Все провайдеры");
   expect(auto.tags).not.toContain("Подписка");
+  const english = modelInsights({
+    slug: "ollama-local/local-model",
+    driver: "opencode",
+    instanceId: "local",
+    locale: "en-US",
+  });
+  expect(english.tags).toContain("Local");
+  expect(english.detail).not.toMatch(/[а-яё]/iu);
 });
 
 it("extracts the streamed Terminal-Bench board and keeps the best result per matching agent", () => {

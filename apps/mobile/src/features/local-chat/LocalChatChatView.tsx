@@ -1,3 +1,5 @@
+import { localChatNotice } from "./local-chat-notice";
+import { useGT } from "../../i18n/I18nProvider";
 import { useRef, useState } from "react";
 import { Pressable, ScrollView, View, type ScrollViewInstance } from "react-native";
 import { useKeyboardState } from "react-native-keyboard-controller";
@@ -22,6 +24,7 @@ import {
 import type { LocalChatState } from "./local-chat-store";
 
 function MessageBubble(props: { readonly message: LocalChatStoredMessage }) {
+  const gt = useGT();
   if (props.message.role === "user") {
     return (
       <View className="items-end">
@@ -42,14 +45,14 @@ function MessageBubble(props: { readonly message: LocalChatStoredMessage }) {
         <View className="mt-1.5 flex-row justify-end">
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Copy reply"
+            accessibilityLabel={gt("Copy reply")}
             hitSlop={8}
             onPress={() => copyTextWithHaptic(props.message.content)}
             className="flex-row items-center gap-1 rounded-full px-2 py-1 active:opacity-60"
           >
             <SymbolView name="doc.on.doc" size={13} tintColorClassName="accent-icon-muted" />
             <Text textRole="caption" className="font-t3-medium text-foreground-muted">
-              Copy
+              {gt("Copy")}
             </Text>
           </Pressable>
         </View>
@@ -59,12 +62,13 @@ function MessageBubble(props: { readonly message: LocalChatStoredMessage }) {
 }
 
 function PendingBubble() {
+  const gt = useGT();
   return (
     <View className="items-start">
       <View className="flex-row items-center gap-2 rounded-2xl rounded-bl-md border border-border bg-card px-4 py-3">
         <AppActivityIndicator colorClassName="accent-icon-muted" />
         <Text textRole="body" className="text-foreground-muted">
-          Thinking…
+          {gt("Thinking…")}
         </Text>
       </View>
     </View>
@@ -75,6 +79,7 @@ function WelcomePanel(props: {
   readonly config: LocalChatConfig;
   readonly onPickSuggestion: (suggestion: string) => void;
 }) {
+  const gt = useGT();
   const host = endpointHostLabel(props.config.baseUrl);
   return (
     <View className="items-center gap-4 py-8">
@@ -87,30 +92,36 @@ function WelcomePanel(props: {
       </View>
       <View className="gap-1.5">
         <Text textRole="title" className="text-center font-t3-bold text-foreground">
-          Chat without a PC
+          {gt("Chat without a PC")}
         </Text>
         <Text textRole="footnote" className="text-center text-foreground-muted">
-          {`Replies come from ${props.config.model} at ${host}. Messages go straight to that server.`}
+          {gt("Replies come from {model} at {host}. Messages go straight to that server.", {
+            model: props.config.model,
+            host,
+          })}
         </Text>
       </View>
       <View className="w-full gap-2 pt-2">
         <Text textRole="caption" className="font-t3-medium text-foreground-muted">
-          Try asking
+          {gt("Try asking")}
         </Text>
-        {LOCAL_CHAT_SUGGESTIONS.map((suggestion) => (
-          <Pressable
-            key={suggestion}
-            accessibilityRole="button"
-            accessibilityLabel={suggestion}
-            onPress={() => props.onPickSuggestion(suggestion)}
-            className="flex-row items-center justify-between gap-3 rounded-2xl border border-border bg-card px-4 py-3 active:opacity-70"
-          >
-            <Text textRole="footnote" className="min-w-0 flex-1 text-foreground">
-              {suggestion}
-            </Text>
-            <SymbolView name="chevron.right" size={14} tintColorClassName="accent-icon-muted" />
-          </Pressable>
-        ))}
+        {LOCAL_CHAT_SUGGESTIONS.map((example) => {
+          const suggestion = gt(example);
+          return (
+            <Pressable
+              key={suggestion}
+              accessibilityRole="button"
+              accessibilityLabel={suggestion}
+              onPress={() => props.onPickSuggestion(suggestion)}
+              className="flex-row items-center justify-between gap-3 rounded-2xl border border-border bg-card px-4 py-3 active:opacity-70"
+            >
+              <Text textRole="footnote" className="min-w-0 flex-1 text-foreground">
+                {suggestion}
+              </Text>
+              <SymbolView name="chevron.right" size={14} tintColorClassName="accent-icon-muted" />
+            </Pressable>
+          );
+        })}
       </View>
     </View>
   );
@@ -125,6 +136,7 @@ export function LocalChatChatView(props: {
   readonly onDismissError: () => void;
   readonly onDismissStorageError: () => void;
 }) {
+  const gt = useGT();
   const { state } = props;
   const insets = useSafeAreaInsets();
   const keyboardVisible = useKeyboardState((keyboard) => keyboard.isVisible);
@@ -149,7 +161,7 @@ export function LocalChatChatView(props: {
             <Notice
               tone="danger"
               icon="exclamationmark.triangle"
-              message={state.storageError}
+              message={localChatNotice(gt, state.storageError)}
               onDismiss={props.onDismissStorageError}
             />
           </View>
@@ -157,11 +169,13 @@ export function LocalChatChatView(props: {
         <View className="flex-1 items-center justify-center">
           <EmptyState
             variant="plain"
-            title="Set up local chat"
-            detail="This app has no built-in model. Connect to an Ollama or OpenAI-compatible server you run yourself. No account or cloud needed."
+            title={gt("Set up local chat")}
+            detail={gt(
+              "This app has no built-in model. Connect to an Ollama or OpenAI-compatible server you run yourself. No account or cloud needed.",
+            )}
             action={
               <Button
-                label="Open settings"
+                label={gt("Open settings")}
                 tone="primary"
                 icon="gearshape"
                 onPress={props.onOpenSettings}
@@ -223,7 +237,7 @@ export function LocalChatChatView(props: {
           <Notice
             tone="danger"
             icon="exclamationmark.triangle"
-            message={state.storageError}
+            message={localChatNotice(gt, state.storageError)}
             onDismiss={props.onDismissStorageError}
           />
         ) : null}
@@ -232,13 +246,13 @@ export function LocalChatChatView(props: {
             <Notice
               tone="danger"
               icon="exclamationmark.triangle"
-              message={state.error}
+              message={localChatNotice(gt, state.error)}
               onDismiss={props.onDismissError}
             />
             {canRetry ? (
               <View className="self-start">
                 <Button
-                  label="Try again"
+                  label={gt("Try again")}
                   tone="secondary"
                   size="compact"
                   icon="arrow.clockwise"
@@ -250,18 +264,18 @@ export function LocalChatChatView(props: {
         ) : null}
         <View className="flex-row items-end gap-2">
           <TextInput
-            accessibilityLabel="Message"
+            accessibilityLabel={gt("Message")}
             multiline
             value={draft}
             onChangeText={setDraft}
-            placeholder="Message…"
+            placeholder={gt("Message…")}
             maxLength={MAX_LOCAL_CHAT_MESSAGE_LENGTH}
             className="max-h-36 min-h-12 min-w-0 flex-1 rounded-3xl py-3"
           />
           {isSending ? (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Stop generating"
+              accessibilityLabel={gt("Stop generating")}
               onPress={props.onStop}
               className="size-12 items-center justify-center rounded-full bg-foreground active:opacity-70"
             >
@@ -270,7 +284,7 @@ export function LocalChatChatView(props: {
           ) : (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Send message"
+              accessibilityLabel={gt("Send message")}
               accessibilityState={{ disabled: !canSend }}
               disabled={!canSend}
               onPress={handleSend}

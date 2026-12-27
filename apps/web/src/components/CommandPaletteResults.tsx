@@ -7,6 +7,7 @@ import { type ReactNode, type RefObject, useState } from "react";
 import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
 import { shortcutLabelForCommand } from "../keybindings";
+import { uiText, useUiLocale } from "../i18n/uiText";
 import {
   type CommandPaletteActionItem,
   type CommandPaletteGroup,
@@ -37,12 +38,16 @@ interface CommandPaletteResultsProps {
 }
 
 function CommandPaletteEmptyState(props: { emptyStateMessage?: string; isActionsOnly: boolean }) {
+  const locale = useUiLocale();
   return (
     <div className="py-10 text-center text-sm text-muted-foreground">
-      {props.emptyStateMessage ??
-        (props.isActionsOnly
-          ? "No matching actions."
-          : "No matching commands, projects, or threads.")}
+      {uiText(
+        props.emptyStateMessage ??
+          (props.isActionsOnly
+            ? "No matching actions."
+            : "No matching commands, projects, or threads."),
+        locale,
+      )}
     </div>
   );
 }

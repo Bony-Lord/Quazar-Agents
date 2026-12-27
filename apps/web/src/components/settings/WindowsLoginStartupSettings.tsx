@@ -1,11 +1,11 @@
+import { uiText } from "~/i18n/uiText";
 import { useEffect, useState } from "react";
 import { SettingsRow, SettingsSection } from "./settingsLayout";
 import { Switch } from "../ui/switch";
 import { toastManager } from "../ui/toast";
 
-const label = "Запускать MT Code при входе в Windows";
-
 export function WindowsLoginStartupSettings() {
+  const label = uiText("Launch MT Code when you sign in to Windows");
   const startup = window.desktopBridge?.windowsLoginStartup;
   const [enabled, setEnabled] = useState<boolean | null>(null);
   const [pending, setPending] = useState(false);
@@ -24,7 +24,7 @@ export function WindowsLoginStartupSettings() {
 
   if (enabled === null || !startup) return null;
   return (
-    <SettingsSection title="Запуск приложения">
+    <SettingsSection title="Application startup">
       <SettingsRow
         title={label}
         control={
@@ -37,12 +37,13 @@ export function WindowsLoginStartupSettings() {
               void startup(next)
                 .then((value) => {
                   setEnabled(value);
-                  if (value !== next) throw new Error("Параметр автозагрузки не изменился.");
+                  if (value !== next)
+                    throw new Error(uiText("The startup setting did not change."));
                 })
                 .catch(() =>
                   toastManager.add({
                     type: "error",
-                    title: "Не удалось изменить автозагрузку Windows",
+                    title: uiText("Could not change Windows startup settings"),
                   }),
                 )
                 .finally(() => setPending(false));

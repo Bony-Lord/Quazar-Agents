@@ -7,15 +7,17 @@ import { QuickUsageLimits } from "./QuickUsageLimits";
 
 it("closes the compact limits panel before opening all limits", async () => {
   const onOpenUsage = vi.fn(() => {
-    expect(document.querySelector('[aria-label="Лимиты аккаунта"]')).toBeNull();
+    expect(document.querySelector('[aria-label="Account limits"]')).toBeNull();
   });
   await using screen = await render(
     <SidebarProvider>
       <QuickUsageLimits onOpenUsage={onOpenUsage} />
     </SidebarProvider>,
   );
-  await screen.getByRole("button", { name: "Лимиты · Лимиты" }).click();
-  await page.getByRole("button", { name: "Все лимиты" }).click();
+  await screen.getByRole("button", { name: "Usage limits · Usage limits" }).click();
+  await page.getByRole("button", { name: "All usage limits" }).click();
   expect(onOpenUsage).toHaveBeenCalledOnce();
-  await expect.element(page.getByRole("button", { name: "Все лимиты" })).not.toBeInTheDocument();
+  await expect
+    .element(page.getByRole("button", { name: "All usage limits" }))
+    .not.toBeInTheDocument();
 });

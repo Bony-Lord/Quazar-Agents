@@ -449,7 +449,8 @@ it("recovers from a failed download progress poll without notifying, but reports
     id: "tiny",
     name: "Tiny",
     description: "",
-    size: 100,
+    size: 1000,
+    downloaded: 123,
     languages: ["en"],
     accuracy: 1,
     speed: 1,
@@ -497,6 +498,10 @@ it("recovers from a failed download progress poll without notifying, but reports
         </SettingsScopeProvider>
       );
       await using screen = await render(panel("first"));
+      await expect.element(screen.getByText("12.3% downloaded")).toBeVisible();
+      await expect
+        .element(screen.getByRole("progressbar", { name: "Tiny download progress" }))
+        .toHaveAttribute("aria-valuenow", "12.3");
       await expect.element(screen.getByRole("button", { name: "Use model" })).toBeVisible();
       expect(readModels.mock.calls.map(([withBenchmarks]) => withBenchmarks)).toEqual([
         true,

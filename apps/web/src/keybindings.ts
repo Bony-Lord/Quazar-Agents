@@ -129,15 +129,28 @@ function shortcutForContext(binding: ResolvedKeybindingRule, context: ShortcutMa
   return shortcut;
 }
 
-export function effectiveShortcutsForCommand(
+// Shortcut labels and the nine jump hints share one pass for a given immutable binding list and focus context.
+const lastShortcuts = new WeakMap<
+  ResolvedKeybindingsConfig,
+  { contextKey: string; commands: Map<KeybindingCommand, KeybindingShortcut[]> }
+>();
+
+function effectiveShortcuts(
   keybindings: ResolvedKeybindingsConfig,
-  command: KeybindingCommand,
   options?: ShortcutMatchOptions,
-): KeybindingShortcut[] {
+) {
   const platform = resolvePlatform(options);
   const context = resolveContext(options);
+  const contextKey = JSON.stringify([
+    platform,
+    Object.keys(context)
+      .filter((key) => context[key])
+      .sort(),
+  ]);
+  const previous = lastShortcuts.get(keybindings);
+  if (previous?.contextKey === contextKey) return previous.commands;
   const claimedShortcuts = new Set<string>();
-  const effective: KeybindingShortcut[] = [];
+  const commands = new Map<KeybindingCommand, KeybindingShortcut[]>();
 
   for (let index = keybindings.length - 1; index >= 0; index -= 1) {
     const binding = keybindings[index];
@@ -151,12 +164,21 @@ export function effectiveShortcutsForCommand(
     }
 
     claimedShortcuts.add(conflictKey);
-    if (binding.command === command) {
-      effective.push(shortcut);
-    }
+    const list = commands.get(binding.command);
+    if (list) list.push(shortcut);
+    else commands.set(binding.command, [shortcut]);
   }
 
-  return effective;
+  lastShortcuts.set(keybindings, { contextKey, commands });
+  return commands;
+}
+
+export function effectiveShortcutsForCommand(
+  keybindings: ResolvedKeybindingsConfig,
+  command: KeybindingCommand,
+  options?: ShortcutMatchOptions,
+): KeybindingShortcut[] {
+  return effectiveShortcuts(keybindings, options).get(command)?.slice() ?? [];
 }
 
 function findEffectiveShortcutForCommand(
@@ -164,7 +186,7 @@ function findEffectiveShortcutForCommand(
   command: KeybindingCommand,
   options?: ShortcutMatchOptions,
 ): KeybindingShortcut | null {
-  return effectiveShortcutsForCommand(keybindings, command, options)[0] ?? null;
+  return effectiveShortcuts(keybindings, options).get(command)?.[0] ?? null;
 }
 
 function matchesCommandShortcut(
@@ -323,8 +345,9 @@ export function shouldShowThreadJumpHintsForModifiers(
 
   const platform = resolvePlatform(options);
 
+  const commands = effectiveShortcuts(keybindings, options);
   for (const command of THREAD_JUMP_KEYBINDING_COMMANDS) {
-    const shortcut = findEffectiveShortcutForCommand(keybindings, command, options);
+    const shortcut = commands.get(command)?.[0];
     if (!shortcut) continue;
     if (matchesKeybindingShortcutModifiers(modifiers, shortcut, platform)) {
       return true;

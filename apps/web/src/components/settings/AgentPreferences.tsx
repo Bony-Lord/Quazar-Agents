@@ -4,7 +4,8 @@ import {
   type ServerSettings,
   type ServerSettingsPatch,
 } from "@t3tools/contracts";
-import { orderedBuiltInSkills } from "@t3tools/shared/builtInSkills";
+import { resolveAgentWorkModes } from "@t3tools/shared/agentWorkProfiles";
+import { orderedBuiltInSkills, selectBuiltInSkills } from "@t3tools/shared/builtInSkills";
 import { ArrowDownIcon, ArrowUpIcon, ListOrderedIcon, SlidersHorizontalIcon } from "lucide-react";
 import { useState } from "react";
 import { useEnvironmentSettings, useUpdateEnvironmentSettings } from "../../hooks/useSettings";
@@ -14,6 +15,7 @@ import { useEnvironmentScope } from "../../state/session";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Switch } from "../ui/switch";
+import { Textarea } from "../ui/textarea";
 import { SettingsSection } from "./settingsLayout";
 
 type Profile = NonNullable<ServerSettings["agentPersonalization"]>;
@@ -42,6 +44,7 @@ function SettingsForMachine({
     <AgentPreferencesForm
       settings={settings}
       area={area}
+      discover={resolveAgentWorkModes(settings).includes("skills")}
       canWrite={canWrite}
       ru={ru}
       save={update}
@@ -110,9 +113,116 @@ const english = {
   ],
   "skill-search": ["Skill discovery", "Check available skills and their sources."],
   "deep-dive": ["Deep verification", "Compare alternatives and reproduce failures."],
+  "project-map": [
+    "Project navigation",
+    "Locate entry points, dependencies and nearby tests from a project map.",
+  ],
+  "token-budget": ["Token budget", "Reuse verified results and read only changes."],
+  "mt-guide": ["Using MT Code", "Check available tools, profiles and permissions before acting."],
+  "model-comparison": [
+    "Model comparison",
+    "Compare equivalent metrics, sources and observed tests.",
+  ],
+  "release-check": ["Release checks", "Verify builds, updates and artifacts before publishing."],
+  "change-review": [
+    "Change review",
+    "Look for regressions, data loss and permission errors in a change.",
+  ],
 } as const;
 
+function SkillPreview({
+  priority,
+  ru,
+  discover,
+}: {
+  priority: Order;
+  ru: boolean;
+  discover: boolean;
+}) {
+  const [query, setQuery] = useState("");
+  const [search, setSearch] = useState(discover);
+  const local = (r: string, e: string) => (ru ? r : e);
+  return (
+    <details className="min-w-0 rounded-lg border border-border/70 bg-muted/20 p-3">
+      <summary className="cursor-pointer select-none font-medium">
+        {local("Проверить подбор навыков", "Preview skill selection")}
+      </summary>
+      <div className="mt-3 grid gap-2.5 text-xs">
+        <label className="grid gap-1">
+          <span>{local("Пример запроса", "Sample request")}</span>
+          <Textarea
+            rows={2}
+            maxLength={6000}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder={local(
+              "Найди бесплатный API и проверь $context-mode",
+              "Find free models with $context-mode",
+            )}
+          />
+        </label>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <label className="flex items-center gap-2">
+            <Switch size="sm" checked={search} onCheckedChange={setSearch} />
+            {local("Учесть режим поиска навыков", "Include skill discovery mode")}
+          </label>
+          {query && (
+            <Button size="xs" type="button" variant="ghost" onClick={() => setQuery("")}>
+              {local("Очистить пример", "Clear sample")}
+            </Button>
+          )}
+        </div>
+        {query.trim() && (
+          <div className="grid gap-2" aria-live="polite">
+            {[false, true].map((helper) => {
+              const matches = selectBuiltInSkills(query, priority, search, helper);
+              const label = helper
+                ? local("Помощник", "Helper")
+                : local("Основной агент", "Main agent");
+              return (
+                <div
+                  key={label}
+                  role="group"
+                  aria-label={label}
+                  className="flex flex-wrap items-center gap-1.5"
+                >
+                  <span className="min-w-28 text-muted-foreground">{label}</span>
+                  {matches.length ? (
+                    matches.map((skill, index) => (
+                      <span
+                        key={skill.name}
+                        data-skill={skill.name}
+                        className="rounded-md border bg-background px-2 py-1 font-medium"
+                      >
+                        <span className="mr-1.5 text-muted-foreground tabular-nums">
+                          {index + 1}
+                        </span>
+                        {ru ? skill.label : english[skill.name][0]}
+                      </span>
+                    ))
+                  ) : (
+                    <span className="text-muted-foreground">
+                      {local("Нет совпадений", "No matches")}
+                    </span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+        <p className="leading-relaxed text-muted-foreground">
+          {local(
+            "Пример остаётся на устройстве. Подбор учитывает несохранённый порядок. Помощник получает только явно названные в его задании навыки без управления другими агентами.",
+            "The sample stays on this device. Preview includes unsaved changes. Helpers only receive permitted skills named in their own brief.",
+          )}
+        </p>
+      </div>
+    </details>
+  );
+}
+
 export function AgentPreferencesForm({
+  discover = false,
   area,
   settings,
   canWrite,
@@ -120,6 +230,7 @@ export function AgentPreferencesForm({
   ru,
 }: {
   area: Area;
+  discover?: boolean;
   settings: Pick<ServerSettings, "agentPersonalization" | "agentSkillPreferences">;
   canWrite: boolean;
   save: Save;
@@ -184,6 +295,7 @@ export function AgentPreferencesForm({
         persist();
       }}
     >
+      {skills && <SkillPreview priority={priority} ru={ru} discover={discover} />}
       {skills ? (
         <ol className="divide-y divide-border/60">
           {ordered.map((entry, i) => {

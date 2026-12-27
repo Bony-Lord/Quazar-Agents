@@ -23,6 +23,12 @@ const THREAD_TITLE = "Release launch check";
 const THREAD_MESSAGE = "The release opens and shows this thread.";
 const STEP_TIMEOUT_MS = 60_000;
 
+// Playwright exposes the window handle without Electron's main-process types in this package.
+type ArchiveDownload = {
+  setSavePath(path: string): void;
+  once(event: "done", listener: (event: unknown, state: string) => void): void;
+};
+
 const { values } = NodeUtil.parseArgs({
   options: {
     executable: { type: "string" },
@@ -31,10 +37,19 @@ const { values } = NodeUtil.parseArgs({
     "fixture-db": { type: "string", default: FIXTURE_DB },
     "artifacts-dir": { type: "string" },
     "check-account-menu": { type: "boolean" },
+    "check-team": { type: "boolean" },
+    "check-catalog": { type: "boolean" },
+    "check-nebula": { type: "boolean" },
+    russian: { type: "boolean" },
     "check-direct-chat": { type: "boolean" },
+    "check-mt-assistant": { type: "boolean" },
+    "check-rendering": { type: "boolean" },
+    "check-profile-transfer": { type: "boolean" },
     "capture-workspace": { type: "boolean" },
     "check-floating-panel": { type: "boolean" },
     "measure-tree": { type: "boolean" },
+    "measure-interactions": { type: "boolean" },
+    "profile-interactions": { type: "boolean" },
     "compare-memory": { type: "boolean" },
     "check-workspace": { type: "boolean" },
   },
@@ -81,6 +96,14 @@ const answer = "MT loopback reply verified";
 const measureWorkload =
   values["measure-tree"] && platform === "win32" && values["check-direct-chat"];
 const requestCount = measureWorkload ? 3 : 1;
+if (values["check-team"] && !values["check-direct-chat"])
+  throw new Error("Team checks require a loopback provider.");
+if (values["check-mt-assistant"] && !values["check-direct-chat"])
+  throw new Error("MT setup checks require a loopback provider.");
+const setupCard = '\n\n```mt-settings\n{"changes":{"wordWrap":false},"open":"appearance"}\n```';
+const expectedTotal = values["check-direct-chat"]
+  ? requestCount + (values["check-team"] ? 2 : 0)
+  : 0;
 const workloadSamples: number[] = [];
 const marker = (text: string, index: number) => (requestCount === 1 ? text : `${text} #${index}`);
 
@@ -143,14 +166,21 @@ const loopback = values["check-direct-chat"]
         try {
           received.push(JSON.parse(payload));
           // Capture the entire process tree while MT is waiting for each response.
-          if (measureWorkload) {
+          if (measureWorkload && received.length <= requestCount) {
             workloadSamples.push(measureProcessTree(`request-${received.length}`));
           }
           response.writeHead(200, { "Content-Type": "application/json" });
           response.end(
             JSON.stringify({
               choices: [
-                { message: { role: "assistant", content: marker(answer, received.length) } },
+                {
+                  message: {
+                    role: "assistant",
+                    content:
+                      marker(answer, received.length) +
+                      (values["check-mt-assistant"] && received.length === 1 ? setupCard : ""),
+                  },
+                },
               ],
             }),
           );
@@ -219,6 +249,9 @@ try {
       ...cleanEnv,
       CODEX_HOME: NodePath.join(home, "codex"),
       MTCODE_IMPORT_ALL_HISTORY: "0",
+      ...(values["measure-interactions"] && process.env.MTCODE_MEMORY_MODE === "default"
+        ? { MTCODE_MEMORY_MODE: "default" }
+        : {}),
       T3CODE_DESKTOP_ISOLATED_LAUNCH: "true",
       MTCODE_CHROME_EXTENSION_AUTOINSTALL: "0",
       ...(platform === "win32"
@@ -246,6 +279,123 @@ try {
     step = "opening the thread";
     await thread.click();
     await page.getByText(THREAD_MESSAGE).waitFor({ timeout: STEP_TIMEOUT_MS });
+    const chatRoute = await page.evaluate(() => window.location.hash);
+    const returnToChat = async () => {
+      await page.evaluate((hash) => {
+        window.location.hash = hash;
+      }, chatRoute);
+      await page.waitForFunction(() => !window.location.hash.includes("settings"), null, {
+        timeout: STEP_TIMEOUT_MS,
+      });
+      await page.getByText(THREAD_MESSAGE).waitFor({ timeout: STEP_TIMEOUT_MS });
+    };
+    if (values.russian) {
+      step = "switching the packaged client to Russian";
+      await page.evaluate(() => {
+        window.location.hash = "/settings/general";
+      });
+      await page
+        .getByLabel(/^(Language|Язык)$/)
+        .first()
+        .click({ timeout: 10_000 });
+      await page.getByRole("option", { name: /^Русский$/i }).click({ timeout: 6000 });
+      await page.locator('html[lang^="ru"]').waitFor({ timeout: 10000 });
+      await returnToChat();
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await page.locator('html[lang^="ru"]').waitFor({ timeout: 10000 });
+      await page.getByText(THREAD_MESSAGE).waitFor();
+      console.log("Russian language saved across reload.");
+    }
+    if (values["measure-interactions"]) {
+      step = "measuring frame gaps during panel movement and thread switching";
+      const graphics = await app.evaluate(({ app }) => {
+        const status = app.getGPUFeatureStatus();
+        return { compositing: status.gpu_compositing, rasterization: status.rasterization };
+      });
+      const other = page.locator("li[data-thread-item]", { hasText: "Second thread" });
+      const trigger = page.locator('[data-work-part="trigger"]');
+      const handle = page.locator('[data-work-part="move"]');
+      await trigger.click();
+      await handle.waitFor();
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      const box = await handle.boundingBox();
+      if (!box) throw new Error("Missing panel handle");
+      const x = box.x + box.width / 2;
+      const y = box.y + box.height / 2;
+      const samples = [];
+      for (const phase of ["drag", "switch"]) {
+        await page.evaluate(() => {
+          const gaps: number[] = [];
+          let previous: number | undefined;
+          let frame: number;
+          const record = (now: number) => {
+            if (previous !== undefined) gaps.push(now - previous);
+            previous = now;
+            frame = requestAnimationFrame(record);
+          };
+          frame = requestAnimationFrame(record);
+          Reflect.set(window, "finishInteractionSample", () => {
+            cancelAnimationFrame(frame);
+            return gaps;
+          });
+        });
+        if (phase === "drag") {
+          await page.mouse.move(x, y);
+          await page.mouse.down();
+          for (let n = 0; n < 3; n++) {
+            await page.mouse.move(x - 220, y + 100, { steps: 35 });
+            await page.mouse.move(x, y, { steps: 35 });
+          }
+          await page.mouse.up();
+        } else {
+          const profiler = values["profile-interactions"]
+            ? await page.context().newCDPSession(page)
+            : null;
+          if (profiler) {
+            await profiler.send("Profiler.enable");
+            await profiler.send("Profiler.setSamplingInterval", { interval: 250 });
+            await profiler.send("Profiler.start");
+          }
+          for (let n = 0; n < 6; n++) {
+            await other.click();
+            await page.getByText(THREAD_MESSAGE).waitFor({ state: "hidden" });
+            await thread.click();
+            await page.getByText(THREAD_MESSAGE).waitFor();
+          }
+          if (profiler) {
+            const { profile } = await profiler.send("Profiler.stop");
+            await profiler.detach();
+            NodeFS.mkdirSync(artifactsDir, { recursive: true });
+            NodeFS.writeFileSync(
+              NodePath.join(artifactsDir, "switch.cpuprofile"),
+              JSON.stringify(profile),
+            );
+          }
+        }
+        const gaps = await page.evaluate(() => {
+          const collect = Reflect.get(window, "finishInteractionSample") as () => number[];
+          Reflect.deleteProperty(window, "finishInteractionSample");
+          return collect();
+        });
+        if (!gaps.length) throw new Error("No frame samples for " + phase);
+        const sorted = gaps.toSorted((a, b) => a - b);
+        const sample = {
+          phase,
+          frames: gaps.length,
+          p95Ms: Number(sorted[Math.ceil(sorted.length * 0.95) - 1]!.toFixed(1)),
+          maxMs: Number(sorted.at(-1)!.toFixed(1)),
+          gapsOver50Ms: gaps.filter((gap) => gap > 50).length,
+        };
+        console.log("Frame sample", JSON.stringify({ ...graphics, ...sample }));
+        samples.push({ ...sample, gaps });
+      }
+      NodeFS.mkdirSync(artifactsDir, { recursive: true });
+      NodeFS.writeFileSync(
+        NodePath.join(artifactsDir, "interactions.json"),
+        JSON.stringify({ graphics, samples }),
+      );
+      await trigger.click();
+    }
     const assertReadable = async () => {
       const message = page.getByText(THREAD_MESSAGE);
       await message.waitFor({ timeout: STEP_TIMEOUT_MS });
@@ -257,7 +407,12 @@ try {
       if (!visible)
         throw new Error("The first message is clipped or covered by a provider banner.");
     };
-    if (values["capture-workspace"] || values["check-workspace"] || values["measure-tree"]) {
+    if (
+      values["capture-workspace"] ||
+      values["check-workspace"] ||
+      values["measure-tree"] ||
+      values["check-nebula"]
+    ) {
       NodeFS.mkdirSync(artifactsDir, { recursive: true });
       const capture = async (name: string) => {
         await page.evaluate(async () => {
@@ -265,7 +420,9 @@ try {
         });
         await page.screenshot({
           path: NodePath.join(artifactsDir, name + ".png"),
-          animations: "disabled",
+          // Don't cancel and replay CSS animations in the motion test. Playwright
+          // can restart the fallback layers after WebGL has hidden them.
+          animations: values["check-nebula"] ? "allow" : "disabled",
           timeout: 10_000,
         });
       };
@@ -289,15 +446,250 @@ try {
         );
       };
       await measure("opened");
-      for (const mode of ["dark", "light"]) {
-        await page.evaluate((appearance) => {
-          localStorage.setItem("t3code:theme", "mt-code");
-          localStorage.setItem("t3code:theme-appearance-mode", appearance);
-        }, mode);
+      const modes = values["check-nebula"]
+        ? ["nebula", "system", "dark", "light"]
+        : ["nebula", "dark", "light"];
+      for (const mode of modes) {
+        if (values["check-nebula"]) {
+          step = "selecting appearance mode " + mode + " via the settings tiles";
+          await page.evaluate(() => {
+            window.location.hash = "/settings/appearance";
+          });
+          const label =
+            mode === "nebula"
+              ? /^(Use space mode|Космос)$/
+              : mode === "system"
+                ? /^(Follow the system appearance|Как в системе)$/
+                : mode === "dark"
+                  ? /^(Use dark mode|Тёмная)$/
+                  : /^(Use light mode|Светлая)$/;
+          const original = await page.evaluate(() => [
+            localStorage.getItem("t3code:theme"),
+            localStorage.getItem("t3code:theme-halves:v1"),
+          ]);
+          await page.getByRole("button", { name: label }).click({ timeout: 8000 });
+          await page.getByRole("button", { name: label, pressed: true }).waitFor();
+          if (mode === "nebula") await capture("appearance-space");
+          const after = await page.evaluate(() => [
+            localStorage.getItem("t3code:theme"),
+            localStorage.getItem("t3code:theme-halves:v1"),
+          ]);
+          if (JSON.stringify(original) !== JSON.stringify(after))
+            throw new Error("Appearance mode replaced the stored palettes.");
+          await returnToChat();
+        } else {
+          await page.evaluate((variant) => {
+            localStorage.setItem("t3code:theme", "mt-code");
+            localStorage.setItem(
+              "t3code:theme-appearance-mode",
+              variant === "nebula" ? "space" : variant,
+            );
+          }, mode);
+        }
         await page.reload({ waitUntil: "domcontentloaded" });
-        await page.locator(mode === "dark" ? "html.dark" : "html:not(.dark)").waitFor();
+        await page
+          .locator(
+            mode === "nebula"
+              ? 'html.dark[data-theme-id="mt-nebula"]'
+              : mode === "system"
+                ? 'html[data-theme-id="mt-code"]'
+                : mode === "dark"
+                  ? 'html.dark[data-theme-id="mt-code"]'
+                  : 'html:not(.dark)[data-theme-id="mt-code"]',
+          )
+          .waitFor();
         await page.getByText(THREAD_MESSAGE).waitFor({ timeout: STEP_TIMEOUT_MS });
         await capture("chat-" + mode);
+        if (values["check-nebula"]) {
+          step = "checking Nebula isolation and accessibility in " + mode;
+          const sky = page.locator("[data-nebula]").first();
+          const newChat = page.locator("[data-app-sidebar] [data-new-thread]");
+          const title = newChat.locator("[data-new-thread-title]");
+          const themed = mode === "nebula";
+          if ((await title.isVisible()) !== themed)
+            throw new Error("Space navigation visibility does not match the selected mode.");
+          if (themed) {
+            const aligned = await newChat.evaluate((el) => {
+              const search = document
+                .querySelector("[data-thread-search]")
+                ?.getBoundingClientRect();
+              const rect = el.getBoundingClientRect();
+              return (
+                search &&
+                rect.top >= search.bottom &&
+                rect.width >= search.width &&
+                el.scrollWidth <= el.clientWidth + 1
+              );
+            });
+            if (!aligned)
+              throw new Error("Space toolbar overlaps the search field or clips its label.");
+          }
+          if (mode !== "nebula") {
+            if (await sky.isVisible()) throw new Error("Nebula leaked into another theme.");
+            continue;
+          }
+          await sky.waitFor({ timeout: 6000 });
+          const moving = () =>
+            sky.evaluate((element) =>
+              element
+                .getAnimations({ subtree: true })
+                .map((a) => (a as CSSAnimation).animationName),
+            );
+          const pointer = await sky.evaluate((element) => getComputedStyle(element).pointerEvents);
+          if (pointer !== "none") throw new Error("Star field intercepts clicks.");
+          await page.emulateMedia({ reducedMotion: "no-preference" });
+          const live = sky.locator("canvas");
+          await live.waitFor({ timeout: 5000 }).catch(() => undefined);
+          const renderer = await sky.getAttribute("data-rendering");
+          console.log("Space renderer", renderer ?? "CSS fallback");
+          const names = await moving();
+          if (
+            !(
+              renderer
+                ? ["mt-meteor", "mt-twinkle"]
+                : ["mt-orbit", "mt-meteor", "mt-twinkle", "mt-space-drift"]
+            ).every((name) => names.includes(name))
+          )
+            throw new Error("Nebula effects missing: " + names.join(","));
+          const bounds = await sky.boundingBox();
+          if (!bounds || bounds.width < 200 || bounds.height < 200)
+            throw new Error("No usable scene area.");
+          const clip = {
+            x: Math.floor(bounds.x + bounds.width * 0.72),
+            y: Math.floor(bounds.y + bounds.height * 0.24),
+            width: Math.floor(bounds.width * 0.18),
+            height: Math.floor(bounds.height * 0.18),
+          };
+          const frame = await page.screenshot({ clip });
+          await NodeTimersPromises.setTimeout(900);
+          if (frame.equals(await page.screenshot({ clip })))
+            throw new Error("Planet region is static.");
+          await capture("chat-nebula-banner");
+          const dismiss = page
+            .locator(".chat-banner-lane")
+            .getByRole("button", { name: /Dismiss .*|Скрыть уведомление/ })
+            .first();
+          if (await dismiss.isVisible()) {
+            await dismiss.click({ timeout: 5000 });
+            await dismiss.waitFor({ state: "hidden", timeout: 5000 });
+          }
+          await capture("chat-nebula");
+          step = "searching for the Space appearance in the localized command palette";
+          await page.keyboard.press("ControlOrMeta+k");
+          const commands = page.locator('[data-slot="command-dialog-popup"]');
+          const query = commands.getByPlaceholder(
+            values.russian
+              ? /Поиск команд, проектов и чатов/
+              : /Search commands, projects, and threads/,
+          );
+          await query.waitFor({ timeout: 5000 });
+          await commands
+            .getByText(values.russian ? "Новый чат" : "New thread", { exact: true })
+            .first()
+            .waitFor({ timeout: 5000 });
+          await capture("space-commands");
+          await query.fill(values.russian ? "Космос" : "Space");
+          await commands
+            .getByRole("option", {
+              name: values.russian
+                ? /Сменить режим оформления.*Космос/
+                : /Change appearance.*Space/,
+            })
+            .first()
+            .waitFor({ timeout: 5000 });
+          await page.keyboard.press("Escape");
+          await commands.waitFor({ state: "hidden", timeout: 5000 });
+          step = "checking reduced motion in Space";
+          await page.emulateMedia({ reducedMotion: "reduce" });
+          await live.waitFor({ state: "hidden", timeout: 3000 });
+          // The media change, canvas cleanup and CSS animation cancellation can
+          // reach the compositor on different frames.
+          await page
+            .waitForFunction(
+              () => {
+                const scene = document.querySelector("[data-nebula]");
+                return (
+                  window.matchMedia("(prefers-reduced-motion: reduce)").matches &&
+                  scene &&
+                  !scene.hasAttribute("data-rendering") &&
+                  !scene.getAnimations({ subtree: true }).length
+                );
+              },
+              null,
+              { timeout: 3000 },
+            )
+            .catch(async () => {
+              throw new Error(
+                "Motion continued despite reduced motion: " + JSON.stringify(await moving()),
+              );
+            });
+          await page.emulateMedia({ reducedMotion: "no-preference" });
+          await page
+            .getByRole("button", { name: /^(New thread|Новый чат|Новый тред)$/ })
+            .first()
+            .click({ modifiers: ["Shift"] });
+          await page.locator('[data-sky="draft"]').waitFor({ timeout: 8000 });
+          if (renderer) await live.waitFor({ timeout: 7000 });
+          const welcome = page.locator("[data-space-welcome]");
+          await welcome
+            .getByRole("heading", {
+              name: values.russian ? "Над чем поработаем?" : "What should we work on?",
+            })
+            .waitFor({ timeout: 5000 });
+          await welcome.locator("[data-draft-project-trigger]").waitFor({ timeout: 5000 });
+          await page.getByTestId("composer-editor").filter({ visible: true }).last().waitFor();
+          await capture("nebula-new");
+          const fits = await page
+            .locator("[data-chat-composer-overlay][data-space-ambient]")
+            .evaluate((root) => {
+              const box = root.getBoundingClientRect();
+              const top = root.querySelector("h1")?.getBoundingClientRect();
+              const input = root
+                .querySelector("[data-slot=composer-host]")
+                ?.getBoundingClientRect();
+              return (
+                !!top &&
+                !!input &&
+                top.top >= box.top &&
+                top.bottom < input.top &&
+                input.bottom <= box.bottom &&
+                input.left >= box.left &&
+                input.right <= box.right
+              );
+            });
+          if (!fits)
+            throw new Error("New chat heading and editor do not fit in the Space workspace.");
+          await thread.click();
+          await page.getByText(THREAD_MESSAGE).waitFor();
+          await page.evaluate(() => {
+            window.location.hash = "/settings/appearance";
+          });
+          const sceneOption = (value: string) =>
+            page.locator(`[data-space-scene-settings] label:has(input[value="${value}"])`);
+          await sceneOption("still").click({ timeout: 8000 });
+          await page.locator('[data-nebula="still"]').waitFor({ state: "attached", timeout: 8000 });
+          await live.waitFor({ state: "hidden", timeout: 3000 });
+          if ((await moving()).length) throw new Error("Still sky is animated.");
+          await page.reload({ waitUntil: "domcontentloaded" });
+          await sceneOption("still")
+            .locator("input:checked")
+            .waitFor({ state: "attached", timeout: 8000 });
+          await sceneOption("off").click();
+          await returnToChat();
+          await sky.waitFor({ state: "hidden", timeout: 5000 });
+          await page.locator('html.dark[data-theme-id="mt-nebula"]').waitFor({ state: "attached" });
+          await page.getByText(THREAD_MESSAGE).waitFor({ timeout: 5000 });
+          await page.evaluate(() => {
+            window.location.hash = "/settings/appearance";
+          });
+          await sceneOption("cinematic").click();
+          await returnToChat();
+          await sky.waitFor({ timeout: 5000 });
+          await page.emulateMedia({ reducedMotion: null });
+          console.log(
+            "Nebula checks passed for chat, draft, motion, theme isolation and saved settings.",
+          );
+        }
       }
       await measure("reload");
       if (values["check-workspace"]) await assertReadable();
@@ -331,6 +723,17 @@ try {
         await assistant.click();
         if ((await guidance.inputValue()) !== "Keep as draft")
           throw new Error("Guidance draft lost.");
+        await page.locator("li[data-thread-item]", { hasText: "Second thread" }).click();
+        await page.getByText(THREAD_MESSAGE).waitFor({ state: "hidden" });
+        await guidance.waitFor({ state: "hidden" });
+        await thread.click();
+        await page
+          .getByRole("region", { name: /^(Conversation|Беседа|Диалог)$/ })
+          .getByText(THREAD_MESSAGE)
+          .waitFor();
+        await guidance.waitFor();
+        if ((await guidance.inputValue()) !== "Keep as draft")
+          throw new Error("Changing threads lost the private guidance draft.");
         await capture("assistant");
         await guidance.fill("");
         await goals.click();
@@ -380,7 +783,23 @@ try {
         await skills.getByText(/Saved for|Сохранено/).waitFor();
         await page.reload({ waitUntil: "domcontentloaded" });
         await skills.locator("li").first().getByText("$free-api", { exact: true }).waitFor();
+        step = "checking skill selection for a lead and a helper";
+        await skills.getByText(/Preview skill selection|Проверить подбор навыков/).click();
+        const sample = skills.getByRole("textbox", { name: /Sample request|Пример запроса/ });
+        await sample.fill("Find free models, бесплатный ИИ $context-mode $agent-work");
+        const selected = (name: RegExp) =>
+          skills
+            .getByRole("group", { name })
+            .locator("[data-skill]")
+            .evaluateAll((chips) => chips.map((chip) => chip.getAttribute("data-skill")).join(","));
+        await skills.locator('[data-skill="free-api"]').first().waitFor();
+        if (
+          (await selected(/Main agent|Основной агент/)) !== "agent-work,context-mode,free-api" ||
+          (await selected(/Helper|Помощник/)) !== "context-mode"
+        )
+          throw new Error("The agent and helper did not get the expected skills.");
         await capture("skills");
+        await sample.fill("");
         step = "returning from settings to the existing chat";
         await page.keyboard.press("Escape");
         await assertReadable();
@@ -418,6 +837,29 @@ try {
       if (await menu.isVisible()) await picker.click();
       await menu.waitFor({ state: "hidden", timeout: 5000 });
       const editor = page.getByTestId("composer-editor").filter({ visible: true }).last();
+      const selectAssistant = async (enabled: boolean) => {
+        step = "switching MT Code Assistant " + (enabled ? "on" : "off");
+        await page
+          .getByRole("button", { name: /^(Work modes|Режимы работы)$/ })
+          .last()
+          .click();
+        const option = page
+          .getByRole("button", { name: /^MT Code Assistant/ })
+          .filter({ visible: true })
+          .last();
+        await option.waitFor({ timeout: 5000 });
+        const initial = (await option.getAttribute("aria-pressed")) === "true";
+        if (initial === enabled) throw new Error("Unexpected initial setup mode.");
+        await option.click();
+        await page
+          .locator('button[aria-pressed="' + String(enabled) + '"]:enabled')
+          .filter({ hasText: "MT Code Assistant" })
+          .last()
+          .waitFor({ timeout: 6000 });
+        await page.keyboard.press("Escape");
+        await option.waitFor({ state: "hidden", timeout: 5000 });
+      };
+      if (values["check-mt-assistant"]) await selectAssistant(true);
       for (let index = 1; index <= requestCount; index++) {
         step = `sending local message ${index} and waiting for the reply`;
         const sent = marker(question, index);
@@ -442,6 +884,29 @@ try {
         .getByText(marker(answer, requestCount), { exact: true })
         .waitFor({ timeout: 15_000 });
       if (received.length !== requestCount) throw new Error("Reload resent a local message.");
+      if (values["check-mt-assistant"]) {
+        step = "checking the settings proposal and undo after reloading the packaged app";
+        const prompt = received[0]?.messages?.map((message) => message.content).join("\n") ?? "";
+        if (!prompt.includes("MT Code settings at turn start") || !prompt.includes("mt-settings"))
+          throw new Error("The selected setup mode did not reach the provider.");
+        const card = page.locator("[data-mt-settings]").last();
+        const apply = card.getByRole("button", { name: /^(Apply|Применить)$/ });
+        await apply.waitFor({ timeout: 8000 });
+        await card.scrollIntoViewIfNeeded();
+        await page.screenshot({ path: NodePath.join(artifactsDir, "mt-assistant.png") });
+        await apply.click();
+        await card
+          .getByRole("button", { name: /^(Undo change|Отменить изменение)$/ })
+          .click({ timeout: 6000 });
+        await apply.waitFor({ timeout: 6000 });
+        await selectAssistant(false);
+        await card.waitFor({ state: "hidden", timeout: 6000 });
+        if (received.length !== requestCount)
+          throw new Error("An assistant setting sent a new message.");
+        console.log(
+          "MT Code Assistant verified with preview, explicit save, undo and mode isolation.",
+        );
+      }
       if (measureWorkload) {
         if (workloadSamples.length !== requestCount) throw new Error("Missing in-flight sample.");
         const mean = workloadSamples.reduce((sum, sample) => sum + sample, 0) / requestCount;
@@ -462,6 +927,140 @@ try {
         `Direct API check passed. Request count before and after reload: ${requestCount}.`,
       );
     }
+    if (values["check-team"]) {
+      step = "starting two independent peers on the loopback account";
+      await page
+        .getByRole("button", { name: /Goal registry|Реестр целей/ })
+        .first()
+        .click();
+      await page.getByRole("button", { name: /^(Team|Команда)$/ }).click();
+      const team = page.getByRole("region", { name: /^(Agent team|Команда агентов)$/ });
+      const tasks = ["Review package PEERQA_A", "Check release notes PEERQA_B"];
+      await team.getByRole("textbox").nth(0).fill(tasks[0]!);
+      await team.getByRole("textbox").nth(1).fill(tasks[0]!);
+      const launch = team.getByRole("button", { name: /Start chats|Запустить чаты/ });
+      if (await launch.isEnabled()) throw new Error("The team accepted identical work.");
+      await team.getByRole("textbox").nth(1).fill(tasks[1]!);
+      await launch.click();
+      await team
+        .getByRole("button")
+        .filter({ hasText: /Completed|Готово/ })
+        .nth(1)
+        .waitFor({ timeout: 25_000 });
+      const prompts = received
+        .slice(requestCount)
+        .map((item) => item.messages?.at(-1)?.content ?? "");
+      if (
+        received.length !== expectedTotal ||
+        received.some((item) => item.model !== directModel) ||
+        tasks.some((task) => prompts.filter((text) => text.includes(task)).length !== 1) ||
+        prompts.some(
+          (text) =>
+            text.includes(question) ||
+            !text.includes("t3_thread_send") ||
+            tasks.every((task) => text.includes(task)),
+        )
+      )
+        throw new Error("Peers received duplicate tasks, leaked context or the wrong model.");
+      await page.screenshot({ path: NodePath.join(artifactsDir, "peer-team.png") });
+      console.log(
+        "Independent peer chats passed with distinct assignments, isolated prompts and the selected local model.",
+      );
+    }
+    if (values["check-catalog"]) {
+      step = "comparing a custom API model and a public benchmark in the packaged client";
+      await page.evaluate(() => {
+        window.location.hash = "/settings/providers";
+      });
+      const summary = page.locator("summary").filter({ hasText: /Compare models|Сравнить модели/ });
+      await summary.click();
+      const comparison = summary.locator("..");
+      const first = comparison.getByRole("combobox").first();
+      await first.fill(directModel + " · Local release API");
+      await comparison
+        .getByText(/No data|Нет данных/)
+        .first()
+        .waitFor();
+      await comparison
+        .getByText(/Terminal-Bench · /)
+        .first()
+        .waitFor();
+      await comparison
+        .getByText(/Artificial Analysis · /)
+        .first()
+        .waitFor();
+      await summary.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: NodePath.join(artifactsDir, "comparison.png") });
+      if (received.length !== expectedTotal)
+        throw new Error("Opening comparison triggered a model request.");
+      console.log("Model comparison and custom model lookup passed without a live model request.");
+    }
+    if (values["check-profile-transfer"]) {
+      step = "selecting a saved conversation for profile transfer";
+      await page.evaluate(() => {
+        window.location.hash = "/settings/general";
+      });
+      const section = page.locator("#profile-sync");
+      const machine = section.locator("details").first();
+      await machine.locator("summary").click();
+      await machine
+        .getByRole("button", { name: /Choose a chat from MT Code|Выбрать переписку/ })
+        .click();
+      await machine.getByRole("searchbox").fill(THREAD_TITLE);
+      const chat = machine.getByRole("combobox", { name: /Conversation|Диалог/ });
+      await chat
+        .getByRole("option", { name: new RegExp(THREAD_TITLE) })
+        .waitFor({ state: "attached" });
+      await chat.selectOption({ index: 1 });
+      await machine
+        .getByRole("button", { name: /Review before transfer|Просмотреть перед переносом/ })
+        .click();
+      const review = machine.getByRole("textbox", { name: /Review and remove|Проверь и убери/ });
+      if (!(await review.inputValue()).includes(THREAD_MESSAGE))
+        throw new Error("The history preview is missing the selected conversation.");
+      const edited = "Reviewed MT history: " + THREAD_MESSAGE;
+      await review.fill(edited);
+      await machine.getByRole("button", { name: /Append to context|Добавить к контексту/ }).click();
+      step = "saving the reviewed history to a local archive";
+      const passphrase = "Local release fixture only";
+      const password = machine.locator('input[type="password"]');
+      await password.fill(passphrase);
+      const archive = NodePath.join(home, "transfer.mt");
+      // Electron handles downloads in the window's session, outside Playwright's page.
+      // Set the destination before the OS can show a dialog or use the real Downloads folder.
+      const shell = await app.browserWindow(page);
+      const download = await shell.evaluateHandle((win, target) => {
+        const done = Promise.withResolvers<string>();
+        win.webContents.session.once("will-download", (_event: unknown, item: ArchiveDownload) => {
+          item.setSavePath(target);
+          item.once("done", (_event, state) => done.resolve(state));
+        });
+        return { result: done.promise };
+      }, archive);
+      await machine
+        .getByRole("button", { name: /Download encrypted archive|Скачать зашифрованный архив/ })
+        .click();
+      const result = await download.evaluate(({ result }) =>
+        Promise.race([
+          result,
+          new Promise<string>((resolve) => setTimeout(() => resolve("timeout"), 15_000).unref()),
+        ]),
+      );
+      if (result !== "completed") throw new Error(`Profile archive download: ${result}`);
+      if (NodeFS.readFileSync(archive, "utf8").includes(THREAD_MESSAGE))
+        throw new Error("The archive contains unencrypted chat text.");
+      step = "reopening the profile archive after reloading the client";
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await machine.locator("summary").click();
+      await password.fill(passphrase);
+      await machine.locator('input[accept=".mt"]').setInputFiles(archive);
+      await machine.getByText(edited, { exact: true }).waitFor({ timeout: 15_000 });
+      if (received.length !== expectedTotal)
+        throw new Error("Opening the profile archive sent a chat request.");
+      console.log(
+        "Profile transfer passed. Reviewed chat history survived a local archive round trip.",
+      );
+    }
     if (values["check-account-menu"]) {
       step = "opening the account context menu";
       await app.evaluate(({ Menu }) => {
@@ -470,7 +1069,8 @@ try {
         const popup = Menu.prototype.popup;
         Menu.prototype.popup = function (options) {
           const labels = this.items.map((item) => item.label);
-          if (!labels.includes("Настройки аккаунта")) return popup.call(this, options);
+          if (!labels.includes("Настройки аккаунта") && !labels.includes("Account settings"))
+            return popup.call(this, options);
           accountMenu.resolve(labels);
           options?.callback?.();
         };
@@ -478,10 +1078,12 @@ try {
       await page.evaluate(() => {
         window.location.hash = "/settings/providers?instanceId=codex-release-check";
       });
-      await page.getByRole("button", { name: "Select Release fixture account" }).click({
-        button: "right",
-        timeout: STEP_TIMEOUT_MS,
-      });
+      await page
+        .getByRole("button", { name: /^(Select|Выбрать|Выберите) Release fixture account$/ })
+        .click({
+          button: "right",
+          timeout: STEP_TIMEOUT_MS,
+        });
       const actions = await app.evaluate(
         ({ Menu }, timeout) =>
           Promise.race([
@@ -490,10 +1092,40 @@ try {
           ]),
         STEP_TIMEOUT_MS,
       );
-      if (!actions.includes("Скрыть аккаунт") || !actions.includes("Удалить вход")) {
+      const russianMenu = await page.evaluate(() => document.documentElement.lang.startsWith("ru"));
+      const expectedActions = russianMenu
+        ? ["Настройки аккаунта", "Скрыть аккаунт", "Удалить вход"]
+        : ["Account settings", "Hide account", "Remove sign-in"];
+      if (!expectedActions.every((label) => actions.includes(label))) {
         throw new Error(`The account menu is missing expected actions: ${actions.join(", ")}`);
       }
       console.log("Desktop account menu check passed.");
+    }
+    if (values["check-rendering"]) {
+      step = "checking WebAssembly and WebGL 2 after the chat workload";
+      const graphics = await page.evaluate(async () => {
+        // A self-contained WebAssembly module exporting answer() = 42.
+        const { instance } = await WebAssembly.instantiate(
+          new Uint8Array([
+            0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 127, 3, 2, 1, 0, 7, 10, 1, 6, 97, 110,
+            115, 119, 101, 114, 0, 0, 10, 6, 1, 4, 0, 65, 42, 11,
+          ]),
+        );
+        const answer = instance.exports.answer;
+        if (typeof answer !== "function" || answer() !== 42) throw new Error("WebAssembly failed");
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = 1;
+        const gl = canvas.getContext("webgl2");
+        if (!gl) throw new Error("WebGL 2 unavailable");
+        const pixel = new Uint8Array(4);
+        gl.clearColor(0, 1, 0, 1);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+        if (pixel.join() !== "0,255,0,255") throw new Error("WebGL 2 readback failed");
+        gl.getExtension("WEBGL_lose_context")?.loseContext();
+        return "WebAssembly execution and WebGL 2 readback passed.";
+      });
+      console.log(graphics);
     }
   } catch (error) {
     NodeFS.mkdirSync(artifactsDir, { recursive: true });

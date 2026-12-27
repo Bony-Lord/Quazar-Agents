@@ -90,7 +90,7 @@ vi.mock("./settingsLayout", () => ({
       {description}
       {status && (
         <div
-          data-testid={`${title === "Delete old browser artifacts" ? "artifact" : title === "Временные файлы агента" ? "agent" : "logs"}-retention-status`}
+          data-testid={`${title === "Delete old browser artifacts" ? "artifact" : title === "Agent temporary files" ? "agent" : "logs"}-retention-status`}
         >
           {status}
         </div>
@@ -183,7 +183,7 @@ const withSavedAge = (days: number) => {
 it("requires an explicit retention for the chat scratch folder and never patches log or capture rules", async () => {
   setup();
   await using screen = await render(panel());
-  const title = "Временные файлы агента";
+  const title = "Agent temporary files";
   const toggle = screen.getByRole("switch", { name: title });
   await expect.element(toggle).not.toBeChecked();
   await userEvent.click(toggle);

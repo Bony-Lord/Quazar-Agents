@@ -2483,6 +2483,13 @@ export const stageResourceMonitor = Effect.fn("stageResourceMonitor")(function* 
   const path = yield* Path.Path;
   const manifestPath = path.join(input.repoRoot, "native/resource-monitor/Cargo.toml");
   const executableName = resourceMonitorExecutableName(input.platform);
+  // Cargo resolves relative target directories from the command's working directory.
+  // Read and stage the same output even if a stale binary exists under the manifest.
+  const targetDir = path.resolve(
+    input.repoRoot,
+    (yield* Config.String("CARGO_TARGET_DIR").pipe(Config.withDefault(""))) ||
+      "native/resource-monitor/target",
+  );
   const rustTargets = resolveResourceMonitorRustTargets(input.platform, input.arch);
   const reuseResourceMonitor = yield* Config.Boolean("T3CODE_DESKTOP_REUSE_RESOURCE_MONITOR").pipe(
     Config.withDefault(false),
@@ -2497,6 +2504,8 @@ export const stageResourceMonitor = Effect.fn("stageResourceMonitor")(function* 
         "--release",
         "--manifest-path",
         manifestPath,
+        "--target-dir",
+        targetDir,
         "--target",
         rustTarget,
       ]);
@@ -2512,13 +2521,7 @@ export const stageResourceMonitor = Effect.fn("stageResourceMonitor")(function* 
       );
     }
 
-    const binaryPath = path.join(
-      input.repoRoot,
-      "native/resource-monitor/target",
-      rustTarget,
-      "release",
-      executableName,
-    );
+    const binaryPath = path.join(targetDir, rustTarget, "release", executableName);
     if (!(yield* fs.exists(binaryPath))) {
       return yield* new ResourceMonitorBuildOutputMissingError({
         binaryPath,

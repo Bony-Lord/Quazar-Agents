@@ -1,3 +1,5 @@
+import { getI18nSnapshot } from "~/i18n/snapshot";
+import { uiFormat, uiText } from "~/i18n/uiText";
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentId, ServerProvider } from "@t3tools/contracts";
 import { estimateDelegatedQuota } from "@t3tools/shared/delegatedQuota";
@@ -124,7 +126,10 @@ export function QuickUsageLimits({ onOpenUsage }: { readonly onOpenUsage: () => 
   const hasFreshUsage = !!selection && freshUsageWindows(source, selection.model, now).length > 0;
   const estimatedRetry =
     estimate?.retryAt !== null && estimate?.retryAt !== undefined && estimate.retryAt > now
-      ? new Date(estimate.retryAt).toLocaleString("ru-RU", { hour: "2-digit", minute: "2-digit" })
+      ? new Date(estimate.retryAt).toLocaleString(getI18nSnapshot().locale, {
+          hour: "2-digit",
+          minute: "2-digit",
+        })
       : null;
   const ring = buildUsageRing(
     (limits?.windows ?? []).filter(
@@ -134,13 +139,15 @@ export function QuickUsageLimits({ onOpenUsage }: { readonly onOpenUsage: () => 
   );
   const windows = ring.windows;
   const exhausted = exhaustedUsageWindow(source, now, selection?.model) !== undefined;
-  const ringDescription = exhausted ? `Лимит исчерпан. ${ring.description}` : ring.description;
+  const ringDescription = exhausted
+    ? uiFormat("Limit reached. {0}", [ring.description])
+    : ring.description;
   const selectedDivision =
     segment === null ? undefined : ring.divisions.find((division) => division.id === segment);
   const name =
     provider?.displayName ??
     (provider?.driver === "codex" ? "Codex" : provider?.driver) ??
-    (automatic ? "Авто · все провайдеры" : "Лимиты");
+    (automatic ? uiText("Auto · all providers") : uiText("Usage limits"));
   const refreshProviders = useAtomCommand(serverEnvironment.refreshProviders, {
     reportFailure: false,
   });
@@ -186,7 +193,7 @@ export function QuickUsageLimits({ onOpenUsage }: { readonly onOpenUsage: () => 
                   <SidebarMenuButton
                     size="icon"
                     className="overflow-visible"
-                    aria-label={`Лимиты · ${name}`}
+                    aria-label={uiFormat("Usage limits · {0}", [name])}
                     aria-description={ringDescription}
                     onBlur={() => setSegment(null)}
                     onPointerLeave={() => setSegment(null)}
@@ -297,12 +304,12 @@ export function QuickUsageLimits({ onOpenUsage }: { readonly onOpenUsage: () => 
             {selectedDivision
               ? selectedDivision.summary
               : exhausted
-                ? "Лимит исчерпан"
+                ? "Usage limit reached"
                 : ring.summary}
           </TooltipPopup>
         </Tooltip>
         {open ? (
-          <PopoverPopup side="top" align="start" width="md" aria-label="Лимиты аккаунта">
+          <PopoverPopup side="top" align="start" width="md" aria-label="Account limits">
             <div className="space-y-1 text-xs">
               <div className="flex items-center gap-2 text-sm font-medium">
                 {provider ? (
@@ -322,14 +329,14 @@ export function QuickUsageLimits({ onOpenUsage }: { readonly onOpenUsage: () => 
               ) : null}
               {source !== provider ? (
                 <div className="text-muted-foreground">
-                  Источник лимитов: {source?.displayName ?? "Codex"}
+                  Usage source: {source?.displayName ?? "Codex"}
                 </div>
               ) : null}
               {runIsActive &&
               activeRun &&
               activeRun.modelSelection.instanceId !== selection?.instanceId ? (
                 <div className="text-muted-foreground">
-                  Текущий запуск:{" "}
+                  Current run:{" "}
                   {providers?.find(
                     (entry) => entry.instanceId === activeRun.modelSelection.instanceId,
                   )?.displayName ?? activeRun.modelSelection.instanceId}
@@ -338,30 +345,30 @@ export function QuickUsageLimits({ onOpenUsage }: { readonly onOpenUsage: () => 
               {windows.length === 0 ? (
                 <div>
                   {automatic
-                    ? "Авто выберет модель при отправке запроса."
+                    ? "Auto will choose a model when you send the request."
                     : provider?.auth.subscriptionSharing
-                      ? "MT Code пока не получил числовые лимиты для этого аккаунта."
-                      : "Провайдер не передаёт числовые лимиты."}
+                      ? "MT Code has not received numeric limits for this account yet."
+                      : "The provider does not report numeric limits."}
                 </div>
               ) : (
                 windows.map((window) => (
                   <div key={window.id}>
                     <div>
                       {window.kind === "weekly"
-                        ? "Недельный лимит"
+                        ? "Weekly limit"
                         : window.kind === "session"
                           ? window.windowDurationMins === 300
-                            ? "5 часов"
-                            : "Сессия"
+                            ? "5 hours"
+                            : "Session"
                           : window.label}
                       {window.observedUntil === undefined
-                        ? `: осталось ${usageWindowPercentLabel(window)}`
-                        : ": лимит исчерпан"}
+                        ? uiFormat(": {0} remaining", [usageWindowPercentLabel(window)])
+                        : ": limit reached"}
                     </div>
                     {window.resetsAt && Number.isFinite(Date.parse(window.resetsAt)) ? (
                       <div className="text-muted-foreground">
-                        Сброс:{" "}
-                        {new Date(window.resetsAt).toLocaleString("ru-RU", {
+                        Resets:{" "}
+                        {new Date(window.resetsAt).toLocaleString(getI18nSnapshot().locale, {
                           day: "numeric",
                           month: "short",
                           hour: "2-digit",
@@ -376,37 +383,37 @@ export function QuickUsageLimits({ onOpenUsage }: { readonly onOpenUsage: () => 
                 <div className="space-y-1 border-t border-border pt-2 text-muted-foreground">
                   <div>
                     {accountEstimate
-                      ? "Оценка по всем чатам аккаунта за 7 дней"
+                      ? "Estimate across all chats on this account over 7 days"
                       : estimate === primaryEstimate
-                        ? "Оценка по запросам в этом чате"
-                        : "Оценка по помощникам в этом чате"}
+                        ? "Estimate based on requests in this chat"
+                        : "Estimate based on helpers in this chat"}
                   </div>
                   {estimate.remaining !== null ? (
                     <div>
-                      Осталось ≈ {estimate.remaining} запусков ·{" "}
-                      {estimate.basis === "tokens" ? "по расходу токенов" : "по числу запросов"} ·
-                      циклов: {estimate.cycles}
+                      Remaining ≈ {estimate.remaining} runs ·{" "}
+                      {estimate.basis === "tokens" ? "by token usage" : "by request count"} ·
+                      cycles: {estimate.cycles}
                       {estimate.remaining <= 1 ? (
-                        <div className="text-warning">Высокий риск исчерпания лимита</div>
+                        <div className="text-warning">High risk of reaching the limit</div>
                       ) : null}
                     </div>
                   ) : (
                     <div>
                       {estimatedRetry
-                        ? "Провайдер сообщил о лимите."
+                        ? "The provider reported a limit."
                         : estimate.retryAt !== null
-                          ? "Восстановление ещё не подтверждено."
-                          : "Недостаточно данных для прогноза."}
+                          ? "Recovery has not been confirmed yet."
+                          : "Not enough data for a forecast."}
                     </div>
                   )}
-                  {estimate.inFlight > 0 ? <div>Активных запусков: {estimate.inFlight}</div> : null}
+                  {estimate.inFlight > 0 ? <div>Active runs: {estimate.inFlight}</div> : null}
                   {estimate.recoveryMs !== null ? (
                     <div>
-                      В прошлых циклах первый успех через ≈{" "}
-                      {Math.ceil(estimate.recoveryMs / 60_000)} мин.
+                      First success in previous cycles after ≈{" "}
+                      {Math.ceil(estimate.recoveryMs / 60_000)} min.
                     </div>
                   ) : null}
-                  {estimatedRetry ? <div>Следующая проба с {estimatedRetry}</div> : null}
+                  {estimatedRetry ? <div>Next attempt from {estimatedRetry}</div> : null}
                 </div>
               ) : null}
               <div className="flex flex-wrap justify-end gap-1 border-t border-border pt-2">
@@ -421,7 +428,7 @@ export function QuickUsageLimits({ onOpenUsage }: { readonly onOpenUsage: () => 
                       />
                     }
                   >
-                    Настройки аккаунта
+                    Account settings
                   </Button>
                 ) : null}
                 {provider?.auth.subscriptionSharing &&
@@ -436,7 +443,7 @@ export function QuickUsageLimits({ onOpenUsage }: { readonly onOpenUsage: () => 
                         setQuotaLogin({ environmentId, managed: provider });
                       }}
                     >
-                      Войти для лимитов Codex
+                      Sign in for Codex usage limits
                     </Button>
                     <ChatGptUsageButton size="xs" />
                   </>
@@ -449,7 +456,7 @@ export function QuickUsageLimits({ onOpenUsage }: { readonly onOpenUsage: () => 
                     onOpenUsage();
                   }}
                 >
-                  Все лимиты
+                  All usage limits
                 </Button>
               </div>
             </div>

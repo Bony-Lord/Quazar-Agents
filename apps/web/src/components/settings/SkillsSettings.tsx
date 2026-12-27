@@ -1,3 +1,4 @@
+import { uiText } from "~/i18n/uiText";
 import { BotIcon, CheckIcon, ChevronRightIcon, CopyIcon, RefreshCwIcon } from "lucide-react";
 import type { SkillInventory, SkillInventoryInstallation } from "@t3tools/contracts";
 import * as Option from "effect/Option";
@@ -52,10 +53,10 @@ function SafetyReport({ findings, full }: { findings: readonly SkillFinding[]; f
         )}
       >
         {verdict === "block"
-          ? "Обнаружен высокий риск"
+          ? "High risk detected"
           : verdict === "review"
-            ? "Проверьте перед использованием"
-            : "Совпадений с опасными шаблонами нет"}
+            ? "Review before use"
+            : "No dangerous patterns detected"}
       </p>
       {findings.map((item) => (
         <p
@@ -69,8 +70,10 @@ function SafetyReport({ findings, full }: { findings: readonly SkillFinding[]; f
         </p>
       ))}
       <p className="text-muted-foreground">
-        {full ? "Проверены текст навыка и доступные скрипты." : "Проверен только этот текст."}{" "}
-        Статический анализ не гарантирует безопасность.
+        {full
+          ? "The skill text and available scripts were checked."
+          : "Only this text was checked."}{" "}
+        Static analysis cannot guarantee safety.
       </p>
     </div>
   );
@@ -82,7 +85,7 @@ function InspectSkillFile() {
   return (
     <div className="space-y-2 border-t border-border/50 px-4 py-3 text-xs">
       <label className="flex flex-wrap items-center justify-between gap-2">
-        <span className="font-medium">Проверить файл до установки</span>
+        <span className="font-medium">Check a file before installation</span>
         <input
           type="file"
           className="max-w-full text-xs file:mr-2 file:cursor-pointer file:rounded-md file:bg-secondary file:px-3 file:py-1.5 file:text-secondary-foreground"
@@ -100,7 +103,7 @@ function InspectSkillFile() {
                   severity: "review",
                   file: file.name,
                   line: 1,
-                  reason: "Невозможно прочитать файл или размер превышает 256 КБ",
+                  reason: uiText("Cannot read the file or it exceeds 256 KB"),
                 },
               ]);
             }
@@ -108,7 +111,7 @@ function InspectSkillFile() {
         />
       </label>
       <p className="text-muted-foreground">
-        Проверка на устройстве без запуска кода и отправки файлов.
+        Checks run on this device without running code or uploading files.
       </p>
       {findings && (
         <div className="space-y-1">
@@ -128,7 +131,7 @@ type InventoryState =
 function errorMessage(cause: unknown): string {
   return cause instanceof Error && cause.message.trim()
     ? cause.message
-    : "Не удалось загрузить навыки.";
+    : uiText("Could not load skills.");
 }
 
 function connectionDotClassName(phase: string): string {
@@ -175,26 +178,26 @@ export function SkillsSettings() {
       <AgentPreferences area="built-in-skills" />
       <SettingsSection
         id={searchableSetting("skills").id}
-        title="Навыки"
+        title="Skills"
         icon={<BotIcon className="size-4 text-muted-foreground" />}
         headerAction={
           <Button size="xs" variant="ghost" onClick={() => setRefreshKey((value) => value + 1)}>
             <RefreshCwIcon className="size-3.5" />
-            Обновить
+            Refresh
           </Button>
         }
       >
         <div className="space-y-2.5 px-3 pb-3 sm:px-4">
           <p className="max-w-xl text-sm leading-6 text-muted-foreground/80">
-            Общие и специализированные навыки на подключённых компьютерах.
+            Shared and specialized skills on connected computers.
           </p>
           <Input
             type="search"
             nativeInput
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Навык, агент или путь"
-            aria-label="Поиск навыков"
+            placeholder="Skill, agent, or path"
+            aria-label="Search skills"
             className="max-w-sm"
           />
         </div>
@@ -317,16 +320,14 @@ function EnvironmentSkillInventory({
         <CollapsibleContent id={panelId}>
           <div className="pb-2">
             {Option.isNone(prepared) ? (
-              <StatusLine>Подключись к компьютеру, чтобы посмотреть навыки.</StatusLine>
+              <StatusLine>Connect to a computer to view skills.</StatusLine>
             ) : state.status === "loading" ? (
-              <StatusLine>Загружаем навыки…</StatusLine>
+              <StatusLine>Loading skills…</StatusLine>
             ) : state.status === "error" ? (
               <StatusLine tone="error">{state.message}</StatusLine>
             ) : visibleInventory?.installations.length === 0 ? (
               <StatusLine>
-                {query
-                  ? "Поиск не дал результатов."
-                  : "Глобальные навыки Codex или Claude не найдены."}
+                {query ? "No results found." : "No global Codex or Claude skills found."}
               </StatusLine>
             ) : visibleInventory ? (
               <SkillHarnessGroups inventory={visibleInventory} isSearching={isSearching} />
@@ -374,7 +375,7 @@ function SkillHarnessGroups({
     <>
       {common.length > 0 ? (
         <SkillHarnessGroup
-          harnessDisplayName="Общие"
+          harnessDisplayName="Shared"
           rootPath={null}
           skills={common}
           open={isSearching || !collapsedHarnesses.has("common")}
@@ -481,7 +482,7 @@ function SkillRow({ skill }: { skill: SkillInventoryInstallation }) {
               verdict === "block" ? "text-destructive" : "text-warning",
             )}
           >
-            {verdict === "block" ? "Риск" : "Проверить"}
+            {verdict === "block" ? "Risk" : "Check"}
           </span>
         )}
         <span className="min-w-0 truncate text-sm font-medium text-foreground sm:w-44 sm:shrink-0 lg:w-52">
@@ -514,7 +515,7 @@ function SkillDetail({ skill }: { skill: SkillInventoryInstallation }) {
       <div className="space-y-1">
         <h4 className="text-sm font-semibold text-foreground">{skill.name}</h4>
         <p className="max-w-3xl text-sm leading-6 text-muted-foreground/85">
-          {skill.description ?? "У навыка нет описания."}
+          {skill.description ?? "This skill has no description."}
         </p>
       </div>
       <SkillFileDetail skill={skill} />

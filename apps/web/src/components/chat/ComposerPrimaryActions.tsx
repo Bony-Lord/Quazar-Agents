@@ -15,6 +15,7 @@ import {
   ListPlusIcon,
 } from "lucide-react";
 import { useEnvironmentIdentificationMode } from "~/hooks/useSettings";
+import { uiFormat, uiText, useUiLocale } from "~/i18n/uiText";
 import { formatContextWindowTokens } from "~/lib/contextWindow";
 import { cn, isMacPlatform } from "~/lib/utils";
 import { useShortcutModifierState } from "../../shortcutModifierState";
@@ -248,6 +249,7 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
   keepFullHistory = false,
   onToggleKeepFullHistory,
 }: ComposerPrimaryActionsProps) {
+  const locale = useUiLocale();
   const [stopPhase, setStopPhase] = useStopPhase({ runId, canInterrupt, canOperateThread });
   const pointerFocusProps = preserveComposerFocusOnPointerDown
     ? { onPointerDown: preventPointerFocus }
@@ -334,12 +336,15 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
                 : !pendingAction.canAdvance))
           }
         >
-          {formatPendingPrimaryActionLabel({
-            compact,
-            isLastQuestion: pendingAction.isLastQuestion,
-            isResponding: pendingAction.isResponding,
-            questionIndex: pendingAction.questionIndex,
-          })}
+          {uiText(
+            formatPendingPrimaryActionLabel({
+              compact,
+              isLastQuestion: pendingAction.isLastQuestion,
+              isResponding: pendingAction.isResponding,
+              questionIndex: pendingAction.questionIndex,
+            }),
+            locale,
+          )}
         </button>
         {canInterrupt || stopPhase === "pending" || stopPhase === "timedOut"
           ? renderStopGenerationButton(true)
@@ -390,16 +395,33 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
             ? "Updating queued message"
             : "Submitting message"
           : null));
-  const submitTooltip =
-    submitStatus ??
-    (compactsBeforeSend
-      ? `Summarize ${compactTokens} tokens of history, then send`
-      : isRunning && !isEditingQueuedMessage && canSteer
-        ? `Click to ${followUpBehavior}, ${isMacPlatform(navigator.platform) ? "⌘" : "Ctrl"}-click${alternateShortcutLabel && followUpBehavior === "steer" ? ` or ${alternateShortcutLabel}` : ""} to ${alternateAction}`
-        : submitLabel);
+  const actionLabel = uiText(submitStatus ?? submitLabel, locale);
+  const submitTooltip = () => {
+    if (submitStatus) return actionLabel;
+    if (compactsBeforeSend)
+      return uiFormat("Summarize {0} tokens of history, then send", [compactTokens], locale);
+    if (!isRunning || isEditingQueuedMessage || !canSteer) return actionLabel;
+    const ru = locale.startsWith("ru");
+    const modifier = isMacPlatform(navigator.platform) ? "⌘" : "Ctrl";
+    const click = ru ? `${modifier} + щелчок` : `${modifier}-click`;
+    const shortcut =
+      alternateShortcutLabel && followUpBehavior === "steer"
+        ? `${click} ${ru ? "или" : "or"} ${alternateShortcutLabel}`
+        : click;
+    const action = (mode: typeof alternateAction) =>
+      ru
+        ? { queue: "добавить в очередь", steer: "уточнить задачу", restart: "перезапустить" }[mode]
+        : mode;
+    return uiFormat(
+      "Click to {0}, {1} to {2}",
+      [action(followUpBehavior), shortcut, action(alternateAction)],
+      locale,
+    );
+  };
 
   const sendButton = (
     <button
+      data-composer-send=""
       type={showResume ? "button" : "submit"}
       className={cn(
         "relative isolate flex h-9 w-9 items-center justify-center overflow-hidden rounded-full shadow-xs transition-all duration-150 enabled:cursor-pointer enabled:inset-shadow-control-highlight hover:scale-105 active:inset-shadow-control-pressed active:shadow-none disabled:pointer-events-none disabled:shadow-none disabled:hover:scale-100 sm:h-8 sm:w-8 [&_svg]:pointer-events-none",
@@ -422,7 +444,7 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
         isEnvironmentUnavailable ||
         (!hasSendableContent && !showResume)
       }
-      aria-label={submitStatus ?? submitLabel}
+      aria-label={actionLabel}
     >
       {stageBackdropVariant ? (
         <span className="pointer-events-none absolute inset-0 -z-10" aria-hidden="true">
@@ -456,7 +478,7 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
   const submit = (
     <Tooltip key="submit">
       <TooltipTrigger render={<span className="inline-flex" />}>{sendButton}</TooltipTrigger>
-      <TooltipPopup>{submitTooltip}</TooltipPopup>
+      <TooltipPopup>{submitTooltip()}</TooltipPopup>
     </Tooltip>
   );
   if (compactTokens === null || hideCompactToggle) {

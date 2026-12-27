@@ -44,7 +44,7 @@ export function ComputerUseActivity({
         style={{ borderColor: "#a78bfa66", color: "#a78bfa", boxShadow: "0 0 16px 2px #a78bfa33" }}
       >
         <MonitorIcon className="size-3.5" />
-        {active ? "Агент управляет компьютером" : "Ожидание следующего действия"}
+        {active ? "The agent is controlling the computer" : "Waiting for the next action"}
       </span>
     </div>
   );

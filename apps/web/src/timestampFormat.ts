@@ -1,4 +1,5 @@
 import { type TimestampFormat } from "@t3tools/contracts/settings";
+import { getI18nSnapshot } from "./i18n/snapshot";
 
 function getTimestampFormatOptions(
   timestampFormat: TimestampFormat,
@@ -102,6 +103,11 @@ export function parseTimestampDate(isoDate: string): Date | null {
 // day-before-month order below are English, so a localized month alone would
 // read "4th Juni 2026".
 const monthNameFormatter = new Intl.DateTimeFormat("en-US", { month: "long" });
+const russianDate = new Intl.DateTimeFormat("ru", {
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+});
 
 function ordinalSuffix(day: number): string {
   const lastTwo = day % 100;
@@ -121,10 +127,12 @@ function ordinalSuffix(day: number): string {
 export function formatChatTimestampTooltip(
   isoDate: string,
   timestampFormat: TimestampFormat,
+  language = getI18nSnapshot().locale,
 ): string {
   const date = parseTimestampDate(isoDate);
   if (!date) return "";
   const time = formatShortTimestamp(isoDate, timestampFormat);
+  if (language.startsWith("ru")) return `${time}, ${russianDate.format(date)}`;
   const day = date.getDate();
   const month = monthNameFormatter.format(date);
   const year = date.getFullYear();
@@ -203,7 +211,8 @@ export function formatDayAwareTimestamp(
   const dayDiff = today.index - messageDay.index;
 
   if (dayDiff <= 0) return time;
-  if (dayDiff === 1) return `yesterday at ${time}`;
+  if (dayDiff === 1)
+    return getI18nSnapshot().locale.startsWith("ru") ? `вчера в ${time}` : `yesterday at ${time}`;
   return `${formatNumericDate(date, messageDay.year === today.year, timeZone)} ${time}`;
 }
 
@@ -224,7 +233,8 @@ export function formatUpcomingTimestamp(
 
   if (dayDiff < 0) return formatDayAwareTimestamp(isoDate, timestampFormat, nowMs, timeZone);
   if (dayDiff === 0) return time;
-  if (dayDiff === 1) return `tomorrow at ${time}`;
+  if (dayDiff === 1)
+    return getI18nSnapshot().locale.startsWith("ru") ? `завтра в ${time}` : `tomorrow at ${time}`;
   return `${formatNumericDate(date, targetDay.year === today.year, timeZone)} ${time}`;
 }
 
@@ -266,23 +276,29 @@ export function msUntilRelativeTimeChange(
   return Math.min(nextChangeMs - nowMs, DAY_MS);
 }
 
-export function formatRelativeElapsed(elapsedMs: number): RelativeTimeParts {
+export function formatRelativeElapsed(
+  elapsedMs: number,
+  language = getI18nSnapshot().locale,
+): RelativeTimeParts {
+  const ru = language.startsWith("ru");
+  const suffix = ru ? "назад" : "ago";
   const seconds = Math.floor(elapsedMs / 1000);
-  if (seconds < 60) return { value: "just now", suffix: null };
+  if (seconds < 60) return { value: ru ? "только что" : "just now", suffix: null };
   const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return { value: `${minutes}m`, suffix: "ago" };
+  if (minutes < 60) return { value: `${minutes}${ru ? " мин" : "m"}`, suffix };
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return { value: `${hours}h`, suffix: "ago" };
+  if (hours < 24) return { value: `${hours}${ru ? " ч" : "h"}`, suffix };
   const days = Math.floor(hours / 24);
-  return { value: `${days}d`, suffix: "ago" };
+  return { value: `${days}${ru ? " д" : "d"}`, suffix };
 }
 
 export function formatRelativeTime(
   isoDate: string,
   nowMs: number = Date.now(),
+  language = getI18nSnapshot().locale,
 ): RelativeTimeParts | null {
   const elapsedMs = relativeTimeElapsedMs(isoDate, nowMs);
-  return elapsedMs === null ? null : formatRelativeElapsed(elapsedMs);
+  return elapsedMs === null ? null : formatRelativeElapsed(elapsedMs, language);
 }
 
 export function formatRelativeTimeLabel(isoDate: string, nowMs: number = Date.now()) {

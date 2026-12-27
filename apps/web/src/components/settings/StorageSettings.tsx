@@ -1,3 +1,4 @@
+import { uiText } from "~/i18n/uiText";
 import type {
   StorageCleanupReport,
   StorageCleanupSettings,
@@ -294,7 +295,7 @@ function CleanupResults({
                 ? entry.path
                 : entry.path?.split(/[\\/]/).findLast(Boolean)) ?? "Worktrees")
             : entry.kind === "agent-temporary"
-              ? "Временные файлы агента"
+              ? uiText("Agent temporary files")
               : entry.kind === "logs"
                 ? "Rotated logs"
                 : "Browser artifacts";
@@ -874,22 +875,22 @@ export function StorageCleanupSections() {
         </AnimatedHeight>
         <AnimatedHeight>
           <SettingsRow
-            title="Временные файлы агента"
+            title="Agent temporary files"
             status={
               targets.some(
                 (t) =>
                   (t.settings.storageCleanup.agentScratchAfterDays ?? null) !==
                   (settings.agentScratchAfterDays ?? null),
               )
-                ? "Различается на выбранных компьютерах"
+                ? uiText("Varies across selected computers")
                 : undefined
             }
             managedPaths={["storageCleanup.agentScratchAfterDays"]}
-            description="У каждого чата своя временная папка. После указанного срока без активности MT очищает её. Храните нужные результаты отдельно. При отключении файлы остаются на месте."
+            description="Each chat has its own temporary folder. MT clears it after the specified period of inactivity. Save important results elsewhere. Disabling cleanup keeps the files."
             serverScoped
             control={
               <RetentionControl
-                label="Временные файлы агента"
+                label="Agent temporary files"
                 value={settings.agentScratchAfterDays ?? null}
                 onChange={(agentScratchAfterDays, onFailed) =>
                   update({ agentScratchAfterDays }, { onFailed })

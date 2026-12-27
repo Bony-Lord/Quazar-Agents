@@ -1,3 +1,4 @@
+import { uiText } from "~/i18n/uiText";
 import { ProjectTransferDialog } from "./ProjectTransferDialog";
 import { useComposerMenuState } from "../chat/useComposerMenuState";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
@@ -641,11 +642,11 @@ function ProjectDetail({
                 }
               />
               <SettingsRow
-                title="Архив проекта"
+                title="Project archive"
                 description={
                   group.archived
-                    ? "Проект скрыт из списка выбора. Чаты и файлы сохранены."
-                    : "Убирает проект из списка выбора, сохраняя чаты и файлы."
+                    ? "This project is hidden from the picker. Chats and files are preserved."
+                    : "Hides this project from the picker while keeping its chats and files."
                 }
                 control={
                   <Button
@@ -656,12 +657,12 @@ function ProjectDetail({
                       void organize(
                         { archived: !group.archived },
                         group.archived
-                          ? "Не удалось восстановить проект"
-                          : "Не удалось архивировать проект",
+                          ? uiText("Could not restore the project")
+                          : uiText("Could not archive this project"),
                       )
                     }
                   >
-                    {group.archived ? "Восстановить" : "Архивировать"}
+                    {group.archived ? "Restore" : "Archive"}
                   </Button>
                 }
               />

@@ -1,0 +1,92 @@
+import {
+  DEFAULT_CLIENT_SETTINGS,
+  DEFAULT_SERVER_SETTINGS,
+  ServerSettingsPatch,
+} from "@t3tools/contracts";
+import { describe, expect, it } from "vite-plus/test";
+import * as Schema from "effect/Schema";
+import {
+  AGENT_WORK_PROFILES,
+  resolveAgentWorkModes,
+  workProfileInstructions,
+} from "./agentWorkProfiles.ts";
+import {
+  assistantToggles,
+  assistantPages,
+  assistantSnapshot,
+  matchesAssistantPatch,
+  mtAssistantInstructions,
+  parseAssistantSuggestion,
+} from "./mtAssistant.ts";
+
+const decodePatch = Schema.decodeSync(ServerSettingsPatch);
+
+describe("MT Code Assistant", () => {
+  it("is opt-in and may be combined with every project work mode", () => {
+    const all = AGENT_WORK_PROFILES.map(({ id }) => id);
+    const patch = decodePatch({ agentWorkModes: all });
+    expect(resolveAgentWorkModes({ agentWorkModes: patch.agentWorkModes ?? [] })).toEqual(all);
+    expect(workProfileInstructions([], false)).not.toContain("setup assistant");
+    expect(workProfileInstructions(["mt-assistant"], false)).toContain("setup assistant");
+    expect(
+      resolveAgentWorkModes(
+        { ...patch, projectSettingsOverrides: { test: { agentWorkModes: [] } } },
+        "test",
+      ),
+    ).toEqual([]);
+  });
+  it("includes only fixed app facts and suggests only available client controls", () => {
+    const settings = {
+      ...DEFAULT_SERVER_SETTINGS,
+      custom: "Private",
+      sourceControlWritingStyle: {
+        ...DEFAULT_SERVER_SETTINGS.sourceControlWritingStyle,
+        customInstructions: "Private",
+      },
+    };
+    const guide = mtAssistantInstructions(settings, "linux", true);
+    expect(guide).not.toContain("Private");
+    expect(guide).toContain('"host":"linux"');
+    expect(guide).toContain('"modeScope":"project"');
+    for (const name of [...Object.keys(assistantPages), ...Object.keys(assistantToggles)])
+      expect(guide).toContain(name);
+    expect(new TextEncoder().encode(guide).length).toBeLessThan(2000);
+  });
+  it("accepts a reversible typed proposal with or without a page", () => {
+    const changes = { subagentSoundsEnabled: true, followUpBehavior: "queue" as const };
+    expect(parseAssistantSuggestion(JSON.stringify({ changes, open: "voice" }))).toEqual({
+      changes,
+      open: "voice",
+    });
+    expect(parseAssistantSuggestion('{"open":"computer-use"}')).toEqual({
+      changes: {},
+      open: "computer-use",
+    });
+    const old = assistantSnapshot(DEFAULT_CLIENT_SETTINGS, changes);
+    expect(matchesAssistantPatch({ ...DEFAULT_CLIENT_SETTINGS, ...changes }, old)).toBe(false);
+    expect(matchesAssistantPatch({ ...DEFAULT_CLIENT_SETTINGS, ...changes, ...old }, old)).toBe(
+      true,
+    );
+    for (const key of Object.keys(assistantToggles))
+      expect(parseAssistantSuggestion(JSON.stringify({ changes: { [key]: true } }))).not.toBeNull();
+  });
+  it.each([
+    "[]",
+    "null",
+    "{}",
+    '{"changes":null}',
+    '{"open":"__proto__"}',
+    '{"open":"https://example.com"}',
+    '{"open":"../secrets"}',
+    '{"changes":{"constructor":true}}',
+    '{"changes":{"__proto__":true}}',
+    '{"changes":{"subagentSoundsEnabled":"false"}}',
+    '{"changes":{"followUpBehavior":"ask"}}',
+    '{"changes":{"wordWrap":true,"desktopControl":true}}',
+    '{"changes":{"wordWrap":true},"run":"anything"}',
+    '{"changes":{"wordWrap":true,"tabsEnabled":false,"subagentSoundsEnabled":true,"fontSmoothing":true,"showSkillsInSlashMenu":true,"filePreviewOnDemand":true}}',
+    '{"open":"voice"}' + " ".repeat(1024),
+  ])("rejects malformed or out-of-scope proposal %#", (code) =>
+    expect(parseAssistantSuggestion(code)).toBeNull(),
+  );
+});

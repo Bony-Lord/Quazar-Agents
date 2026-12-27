@@ -27,10 +27,12 @@ it("keeps hidden and queued viewers unmounted until the user reveals them and a 
   );
   await expect.element(screen.getByText("First file contents")).not.toBeInTheDocument();
   await expect.element(screen.getByText("Second file contents")).not.toBeInTheDocument();
-  await screen.getByRole("button", { name: "Показать предпросмотр" }).first().click();
+  await screen.getByRole("button", { name: "Show preview" }).first().click();
   await expect.element(screen.getByText("First file contents")).toBeVisible();
-  await screen.getByRole("button", { name: "Показать предпросмотр" }).click();
-  await expect.element(screen.getByRole("status")).toHaveTextContent("Предпросмотр в очереди");
+  await screen.getByRole("button", { name: "Show preview" }).click();
+  await expect
+    .element(screen.getByRole("status"))
+    .toHaveTextContent("Preview queued. Close another preview to open this one.");
   await expect.element(screen.getByText("Second file contents")).not.toBeInTheDocument();
   await screen.rerender(
     <>

@@ -3,6 +3,7 @@ import { type ComponentProps, type ReactNode, type RefObject } from "react";
 
 import { Command, CommandFooter, CommandInput, CommandPanel } from "./ui/command";
 import { Kbd, KbdGroup } from "./ui/kbd";
+import { uiText, useUiLocale } from "../i18n/uiText";
 
 /**
  * A view replacing another inside an open dialog mounts with focus on the body,
@@ -64,6 +65,7 @@ export function CommandPaletteContent({
   testId,
   ...commandProps
 }: CommandPaletteContentProps) {
+  const locale = useUiLocale();
   return (
     <div className="contents" data-testid={testId}>
       <Command {...commandProps}>
@@ -104,7 +106,11 @@ export function CommandPaletteContent({
             {footerActionLabel !== undefined ? (
               <KbdGroup>
                 <Kbd>Enter</Kbd>
-                <span>{footerActionLabel}</span>
+                <span>
+                  {typeof footerActionLabel === "string"
+                    ? uiText(footerActionLabel, locale)
+                    : footerActionLabel}
+                </span>
               </KbdGroup>
             ) : null}
             {showBackHint ? (
@@ -115,7 +121,9 @@ export function CommandPaletteContent({
             ) : null}
             <KbdGroup>
               <Kbd>Esc</Kbd>
-              <span>{escapeLabel}</span>
+              <span>
+                {typeof escapeLabel === "string" ? uiText(escapeLabel, locale) : escapeLabel}
+              </span>
             </KbdGroup>
           </div>
           {footerTrailing}

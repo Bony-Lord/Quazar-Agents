@@ -271,18 +271,18 @@ function FilePreviewRows() {
     <>
       <SettingsRow
         {...searchableSetting("file-preview-on-demand")}
-        description="Файлы загружаются и отрисовываются после нажатия «Показать предпросмотр»."
+        description="Files load and render after you click “Show preview”."
         control={
           <Switch
             checked={settings.filePreviewOnDemand}
             onCheckedChange={(checked) => updateSettings({ filePreviewOnDemand: Boolean(checked) })}
-            aria-label="Файловый предпросмотр по нажатию"
+            aria-label="Load file previews on demand"
           />
         }
       />
       <SettingsRow
         {...searchableSetting("file-preview-max-active")}
-        description="Остальные файловые предпросмотры ждут, пока освободится место."
+        description="Other file previews wait until a slot is available."
         control={
           <Select
             value={settings.filePreviewMaxActive}
@@ -291,7 +291,7 @@ function FilePreviewRows() {
                 updateSettings({ filePreviewMaxActive: value });
             }}
           >
-            <SelectTrigger size="sm" aria-label="Число одновременных предпросмотров">
+            <SelectTrigger size="sm" aria-label="Number of concurrent previews">
               <SelectValue />
             </SelectTrigger>
             <SelectPopup>

@@ -17,14 +17,14 @@ it("starts an interactive widget only after opening it and isolates it from app 
       { router: false },
     );
     expect(screen.container.querySelector("iframe")).toBeNull();
-    await screen.getByRole("button", { name: "Открыть", exact: true }).click();
+    await screen.getByRole("button", { name: "Open", exact: true }).click();
     const frame = screen.container.querySelector("iframe")!;
     expect(frame.getAttribute("sandbox")).toBe("allow-scripts");
     expect(frame.srcdoc).toContain("connect-src 'none'");
     await expect
       .poll(() => messages)
       .toEqual([{ type: "mt-widget-test", count: "2", isolated: true }]);
-    await screen.getByRole("button", { name: "Остановить" }).click();
+    await screen.getByRole("button", { name: "Stop" }).click();
     expect(screen.container.querySelector("iframe")).toBeNull();
   } finally {
     window.removeEventListener("message", listener);
@@ -38,8 +38,8 @@ it("does not run a widget while its response is still streaming", async () => {
     </InteractiveHtmlBlock>,
     { router: false },
   );
-  await expect.element(screen.getByRole("button", { name: "Открыть", exact: true })).toBeDisabled();
-  await expect.element(screen.getByRole("button", { name: "Скачать HTML" })).toBeDisabled();
+  await expect.element(screen.getByRole("button", { name: "Open", exact: true })).toBeDisabled();
+  await expect.element(screen.getByRole("button", { name: "Download HTML" })).toBeDisabled();
   expect(screen.container.querySelector("iframe")).toBeNull();
 });
 

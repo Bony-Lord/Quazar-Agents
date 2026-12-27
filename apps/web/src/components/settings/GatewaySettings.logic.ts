@@ -1,5 +1,8 @@
+import { uiText } from "~/i18n/uiText";
 import {
   gatewayAccountId,
+  gatewayServices,
+  normalizeGatewayBaseUrl,
   gatewayModelIds,
   GIGACHAT_PERSONAL_MODELS,
   LOCAL_OPENAI_COMPATIBLE_BASE_URL,
@@ -15,20 +18,70 @@ export type ApiAccounts = Readonly<Record<string, ProviderInstanceConfig>>;
 
 export function apiDefaults(choice: ApiChoice) {
   if (choice === "loopback")
-    return { label: "Локальный API", url: LOCAL_OPENAI_COMPATIBLE_BASE_URL, models: "" };
+    return { label: uiText("Local API"), url: LOCAL_OPENAI_COMPATIBLE_BASE_URL, models: "" };
   if (choice === "gigachat")
     return {
       label: "GigaChat",
       url: "https://api.giga.chat/v1",
       models: GIGACHAT_PERSONAL_MODELS.join(", "),
     };
-  return { ...REMOTE_GATEWAYS[choice], models: choice === "samp" ? SAMP_MODELS.join(", ") : "" };
+  const gateway = REMOTE_GATEWAYS[choice];
+  const label =
+    choice === "custom"
+      ? uiText("Custom server")
+      : choice === "openrouter"
+        ? uiText("OpenRouter · Full catalog")
+        : choice === "cloud-ru"
+          ? uiText("Cloud.ru · GigaChat and others")
+          : gateway.label;
+  return { label, url: gateway.url, models: choice === "samp" ? SAMP_MODELS.join(", ") : "" };
 }
 
 function target(choice: ApiChoice): GatewayConnectInput {
   if (choice === "loopback") return { presetId: "local-openai-compatible", direct: true };
   if (choice === "gigachat") return { presetId: "gigachat", direct: true };
   return { presetId: "remote-openai-compatible", serviceId: choice, direct: true };
+}
+
+export interface ApiAccountTemplate {
+  readonly choice: ApiChoice;
+  readonly url: string;
+  readonly models: string;
+}
+
+// The destination is a new account. Do not copy secret references, environment
+// variables, provider arguments, login names or workspace-specific permissions.
+export function accountTemplate(
+  instance: ProviderInstanceConfig | undefined,
+): ApiAccountTemplate | undefined {
+  if (instance?.driver !== "acpRegistry") return undefined;
+  const config = instance.config as
+    | { directChat?: { service?: unknown; baseUrl?: unknown }; customModels?: unknown }
+    | undefined;
+  const service = config?.directChat?.service;
+  const choice =
+    service === "gigachat" || service === "loopback"
+      ? service
+      : gatewayServices.find((id) => id === service);
+  if (!choice) return undefined;
+  const defaults = apiDefaults(choice);
+  let url: string = defaults.url;
+  if (choice === "loopback" || choice === "custom") {
+    const value = config?.directChat?.baseUrl ?? defaults.url;
+    if (typeof value !== "string") return undefined;
+    const normalized = normalizeGatewayBaseUrl(value, choice === "custom");
+    if (!normalized.ok) return undefined;
+    url = normalized.endpoint.baseUrl;
+  }
+  return {
+    choice,
+    url,
+    models: Array.isArray(config?.customModels)
+      ? gatewayModelIds(config.customModels.filter((v): v is string => typeof v === "string")).join(
+          ", ",
+        )
+      : defaults.models,
+  };
 }
 
 export function existingApiAccounts(choice: ApiChoice, accounts: ApiAccounts) {
@@ -63,6 +116,7 @@ export function apiConnection(input: {
   accounts: ApiAccounts;
   selected: string;
   newId: string;
+  separate?: boolean;
   name: string;
   models: string;
   apiKey: string;
@@ -72,10 +126,11 @@ export function apiConnection(input: {
   const preset = target(choice);
   const base = gatewayAccountId(preset);
   const isNew = selected === "";
+  if (input.separate && (!isNew || !input.newId)) return undefined;
   if (!isNew && !existingApiAccounts(choice, accounts).some((account) => account.id === selected))
     return undefined;
   const accountId = isNew
-    ? accounts[base]
+    ? input.separate || accounts[base]
       ? input.newId
       : undefined
     : selected.slice(base.length + 1);

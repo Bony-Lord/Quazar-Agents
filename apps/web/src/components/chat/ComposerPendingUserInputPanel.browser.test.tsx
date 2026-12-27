@@ -42,11 +42,13 @@ it("opens a custom answer inside the choices and leaves its text editable", asyn
       onDismiss={vi.fn()}
     />,
   );
-  const custom = screen.getByRole("button", { name: "Свой ответ" });
-  await expect.element(screen.getByRole("textbox", { name: "Свой ответ" })).not.toBeInTheDocument();
+  const custom = screen.getByRole("button", { name: "Custom answer" });
+  await expect
+    .element(screen.getByRole("textbox", { name: "Custom answer" }))
+    .not.toBeInTheDocument();
   await custom.click();
   await expect.element(custom).toHaveAttribute("aria-pressed", "true");
-  await expect.element(screen.getByRole("textbox", { name: "Свой ответ" })).toHaveFocus();
+  await expect.element(screen.getByRole("textbox", { name: "Custom answer" })).toHaveFocus();
   expect(change).toHaveBeenCalledWith("", 0);
 });
 

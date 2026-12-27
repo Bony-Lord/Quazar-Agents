@@ -19,11 +19,15 @@ interface MarkdownRendererOptions {
   readonly urlTransform: MarkdownUrlTransform;
 }
 
-// Elements are immutable, so a remount (a thread switch, a row scrolled back into view)
-// reuses one instead of parsing again. Parsing is most of the cost of rendering markdown.
-// An element and the hast it keeps hold about 20 bytes per source character, so ~10 MB.
+// Keep the expensive parse across remounts. A React element can retain its owner
+// and that owner's entire thread through debug stacks, so reuse it only while live.
 const MAX_CACHED_CHARS = 500_000;
-const rendered = new Map<string, ReactElement>();
+interface CachedMarkdown {
+  readonly tree: Root;
+  element: WeakRef<ReactElement>;
+}
+const rendered = new Map<string, CachedMarkdown>();
+const parsed = new WeakMap<ReactElement, Root>();
 let cachedChars = 0;
 let nextRendererId = 0;
 
@@ -34,7 +38,9 @@ const entrySize = (key: string) => key.length + ENTRY_OVERHEAD_CHARS;
 function remember(key: string, element: ReactElement) {
   // One huge message would otherwise evict everything else.
   if (entrySize(key) > MAX_CACHED_CHARS / 4) return;
-  rendered.set(key, element);
+  const tree = parsed.get(element);
+  if (!tree) return;
+  rendered.set(key, { tree, element: new WeakRef(element) });
   cachedChars += entrySize(key);
   for (const oldest of rendered.keys()) {
     if (cachedChars <= MAX_CACHED_CHARS) break;
@@ -89,12 +95,16 @@ export function createMarkdownRenderer({
       // Refresh its place in the eviction order.
       rendered.delete(key);
       rendered.set(key, cached);
-      return cached;
+      const existing = cached.element.deref();
+      if (existing) return existing;
     }
-    const file = new VFile(text);
-    const tree = processor.runSync(processor.parse(file), file) as Root;
-    prepare(tree);
-    return toJsxRuntime(tree, {
+    let tree = cached?.tree;
+    if (!tree) {
+      const file = new VFile(text);
+      tree = processor.runSync(processor.parse(file), file) as Root;
+      prepare(tree);
+    }
+    const element = toJsxRuntime(tree, {
       Fragment,
       components,
       ignoreInvalidStyle: true,
@@ -103,6 +113,9 @@ export function createMarkdownRenderer({
       passKeys: true,
       passNode: true,
     });
+    parsed.set(element, tree);
+    if (cached) cached.element = new WeakRef(element);
+    return element;
   };
 
   return Object.assign(render, {

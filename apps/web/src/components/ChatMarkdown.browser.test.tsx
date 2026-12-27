@@ -174,7 +174,7 @@ function renderText(text: string, props: Partial<Parameters<typeof ChatMarkdown>
 it("restores an explicitly marked web widget when the website removed its Markdown fences", async () => {
   await using screen = await renderText('mt-html\n<button onclick="this.textContent=2">1</button>');
   expect(screen.container.querySelector("iframe")).toBeNull();
-  await screen.getByRole("button", { name: "Открыть", exact: true }).click();
+  await screen.getByRole("button", { name: "Open", exact: true }).click();
   expect(screen.container.querySelector("iframe")?.getAttribute("sandbox")).toBe("allow-scripts");
 });
 

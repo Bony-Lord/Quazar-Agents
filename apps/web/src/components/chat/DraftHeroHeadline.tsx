@@ -3,7 +3,7 @@ import { composerDraftHasUserContent, useComposerDraftStore } from "~/composerDr
 import { resolveEnvironmentMachineKind, type ScopedProjectRef } from "@t3tools/contracts";
 import { scopedProjectKey, scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
-import { FolderPlusIcon } from "lucide-react";
+import { ChevronDownIcon, FolderIcon, FolderPlusIcon } from "lucide-react";
 import { useAtomValue } from "@effect/atom-react";
 import { useRef, useState } from "react";
 
@@ -68,12 +68,14 @@ interface PickerItem {
 }
 
 interface DraftHeroHeadlineProps {
+  readonly space?: boolean;
   readonly draftId: DraftId | null;
   readonly activeProjectRef: ScopedProjectRef | null;
   readonly activeProjectTitle: string | null;
 }
 
 export function DraftHeroHeadline({
+  space = false,
   draftId,
   activeProjectRef,
   activeProjectTitle,
@@ -157,6 +159,7 @@ export function DraftHeroHeadline({
   const hasResolvedProject = activeProjectTitle !== null;
   const canChooseProject = projectPickerEntries.length > 0;
   const shouldShowProjectMenu = canChooseProject;
+  const showSpacePicker = space && hasResolvedProject && shouldShowProjectMenu;
   const menuEntries = projectPickerEntries.filter(
     ({ targetProject }) =>
       !isScratchProject(targetProject, scratchWorkspaceRootFor(targetProject.environmentId)),
@@ -331,10 +334,12 @@ export function DraftHeroHeadline({
             />
           }
         >
+          {showSpacePicker && <FolderIcon aria-hidden="true" className="size-4 shrink-0" />}
           <DraftProjectName
             value={isScratchDraft ? "No project" : (activeProjectDisplayName ?? "Choose a project")}
             singleLine
           />
+          {showSpacePicker && <ChevronDownIcon aria-hidden="true" className="size-3.5 shrink-0" />}
         </TooltipTrigger>
         {activeProjectDisplayName && !isScratchDraft ? (
           <TooltipPopup side="top">{activeProjectDisplayName}</TooltipPopup>
@@ -439,6 +444,20 @@ export function DraftHeroHeadline({
         machineLabel={environment?.label ?? null}
         serverVersion={environment?.serverConfig?.environment.serverVersion ?? null}
       />
+    );
+  }
+
+  if (showSpacePicker) {
+    return (
+      <div data-space-welcome="" className="mx-auto flex w-full flex-col items-center">
+        <h1 className="text-center font-medium text-2xl text-foreground tracking-tight sm:text-3xl">
+          What should we work on?
+        </h1>
+        <div className="mt-3 flex w-full flex-wrap items-center justify-center gap-x-3 gap-y-1 text-sm">
+          {projectSelector}
+          {orStartWithoutProject}
+        </div>
+      </div>
     );
   }
 

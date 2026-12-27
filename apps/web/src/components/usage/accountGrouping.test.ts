@@ -42,7 +42,7 @@ describe("multi-account grouping", () => {
         displayName: "Plus",
         auth: { ...parent.auth, label: "pro@example.test" },
       }).subscription,
-    ).toBe("Тариф неизвестен");
+    ).toBe("Unknown plan");
   });
   it("does not mistake free API or separate web profiles for CLI accounts", () => {
     const api = provider("acpRegistry");
@@ -52,27 +52,27 @@ describe("multi-account grouping", () => {
         accountTier: "free",
         config: { directChat: { service: "kilo" } },
       }),
-    ).toEqual({ subscription: "Бесплатный", connection: "Прямой API" });
+    ).toEqual({ subscription: "Free", connection: "Direct API" });
     expect(
       accountLabels(provider("acpRegistry", "web-ai-aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"))
         .connection,
-    ).toBe("Веб-чат");
+    ).toBe("Web chat");
     expect(
       accountLabels(api, { driver: api.driver, config: { directChat: { service: "loopback" } } })
         .connection,
-    ).toBe("Локальный API");
+    ).toBe("Local API");
   });
   it("searches all labels, preserves profiles in a group and puts unknown plans last", () => {
     const rows = ["first", "second", "other"];
     const describe = (search: string) => ({
       provider: "OpenAI",
-      subscription: search === "other" ? "Тариф неизвестен" : "Plus",
+      subscription: search === "other" ? "Unknown plan" : "Plus",
       connection: "ChatGPT",
       search,
     });
     expect(groupAccounts(rows, "subscription", describe)).toEqual([
       ["Plus", ["first", "second"]],
-      ["Тариф неизвестен", ["other"]],
+      ["Unknown plan", ["other"]],
     ]);
     expect(groupAccounts(rows, "connection", describe, "Plus SECOND")).toEqual([
       ["ChatGPT", ["second"]],
@@ -158,4 +158,115 @@ it("distinguishes a limited model from the whole account, including a reset whil
   };
   expect(accountQuotaStatus(warning, warning, now).state).toBe("low");
   expect(forecastTotal([partial, denied, warning].map(account), now).remaining).toBe(0);
+});
+
+const freeChatRow = (
+  id: string,
+  service: "kilo" | "zen" | "openrouter-free",
+  models: readonly string[],
+  update: Partial<ServerProvider> = {},
+) => {
+  const profile: ServerProvider = {
+    ...provider("acpRegistry", id),
+    models: models.map((slug) => ({ slug, name: slug, isCustom: true, capabilities: null })),
+    usageHistory: { forecasts: [forecast], performance: [] },
+    ...update,
+  };
+  return {
+    ...account(profile),
+    instance: {
+      driver: profile.driver,
+      accountTier: "free" as const,
+      config: { directChat: { service } },
+    },
+  };
+};
+
+it("counts usable text routes apart from known runs, and shares anonymous blocks across duplicate profiles", () => {
+  const models = ["alpha:free", "beta:free"];
+  const first = freeChatRow("a", "kilo", models, {
+    usageLimits: {
+      checkedAt: a.checkedAt,
+      windows: [
+        {
+          id: "one",
+          label: "One",
+          kind: "other",
+          modelIds: ["alpha:free"],
+          usedPercent: 100,
+          resetsAt: new Date(now + 5_000).toISOString(),
+        },
+      ],
+    },
+  });
+  const alias = freeChatRow("b", "kilo", models);
+  const unsupported = freeChatRow("z", "zen", [], {
+    models: [
+      { slug: "big-pickle", name: "Inactive", isCustom: false, capabilities: null, isLegacy: true },
+      {
+        slug: "vector-free",
+        name: "Embedding",
+        isCustom: false,
+        capabilities: null,
+        supportsTextGeneration: false,
+      },
+      { slug: "paid", name: "Paid", isCustom: false, capabilities: null },
+    ],
+  });
+  const result = forecastTotal([alias, first, unsupported], now).free;
+  expect(result).toMatchObject({ models: 2, usable: 1, budgets: 2, missing: 2, remaining: null });
+  expect(result.services).toContainEqual({
+    label: "Kilo",
+    models: 2,
+    usable: 1,
+    budgets: 1,
+    missing: 1,
+    remaining: null,
+  });
+  expect(forecastTotal([first, alias], now + 5_001).free).toMatchObject({
+    usable: 2,
+    models: 2,
+    budgets: 1,
+    remaining: 4,
+  });
+});
+
+it("keeps live free routes separate from signed out, estimated cooldowns and independent logins", () => {
+  const expired = freeChatRow("expired", "zen", ["big-pickle"], {
+    auth: { status: "unauthenticated" },
+  });
+  const first = freeChatRow("first", "openrouter-free", ["org/m:free"], {
+    auth: { status: "authenticated", email: "a@example.test" },
+  });
+  const second = freeChatRow("second", "openrouter-free", ["org/m:free"], {
+    auth: { status: "authenticated", email: "b@example.test" },
+  });
+  const modelHold = freeChatRow("kilo", "kilo", ["a:free", "b:free"], {
+    usageHistory: {
+      forecasts: [{ ...forecast, scope: "model:a:free", remaining: 0, retryAt: now + 5_000 }],
+      performance: [],
+    },
+  });
+  expect(forecastTotal([expired, first, second, modelHold], now).free).toMatchObject({
+    models: 4,
+    usable: 2,
+    budgets: 4,
+    remaining: 8,
+    missing: 2,
+  });
+  const budgetHold = {
+    ...first,
+    instance: { ...first.instance, usagePolicy: { sessionMaxUsedPercent: 90 } },
+  };
+  expect(forecastTotal([budgetHold], now).free).toMatchObject({
+    models: 1,
+    usable: 0,
+    remaining: null,
+  });
+  expect(forecastTotal([budgetHold, second], now).free).toMatchObject({
+    models: 1,
+    usable: 1,
+    remaining: 4,
+  });
+  expect(forecastTotal([modelHold], now + 5_001).free.usable).toBe(2);
 });

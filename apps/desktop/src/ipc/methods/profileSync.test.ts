@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vite-plus/test";
-import { syncProfile } from "./profileSync.ts";
+import { readProfileAccount, syncProfile } from "./profileSync.ts";
 
 const repository = "Alice/mt.private";
 const repo = { name: "mt.private", private: true, fork: false, owner: { login: "alice" } };
@@ -101,5 +101,15 @@ it("rejects links, raw or oversized remote data, and does not display process di
   }
   expect(await syncProfile(write, fixture(new Error("sensitive path")))).toEqual({
     error: "github",
+  });
+});
+
+it("reads only the active login without creating or changing a repository", async () => {
+  const api = fixture({ login: "Alice", email: "private@example.org" });
+  expect(await readProfileAccount(api)).toEqual({ login: "Alice" });
+  expect(api.mock.calls).toEqual([["GET", "user"]]);
+  expect(await readProfileAccount(fixture({ login: "../other" }))).toEqual({ error: "github" });
+  expect(await readProfileAccount(vi.fn().mockRejectedValue(new Error("cli")))).toEqual({
+    error: "cli",
   });
 });

@@ -48,6 +48,7 @@ import {
   resolveMacPasskeySigningConfiguration,
   resolveMergedStageDependencies,
   resolveBuildOptions,
+  stageResourceMonitor,
   resolveDesktopProductName,
   resolveDesktopUpdateChannel,
   resolveGitHubPublishConfig,
@@ -931,6 +932,56 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
         assert.include(error.message, "Visual Studio Build Tools components");
       }),
     ),
+  );
+
+  it.effect(
+    "stages the configured Cargo output even if an old monitor exists in the checkout",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const repoRoot = yield* fs.makeTempDirectoryScoped({ prefix: "mt-monitor-" });
+          const stageResourcesDir = path.join(repoRoot, "staged");
+          const filename = "t3-resource-monitor.exe";
+          for (const [dir, content] of [
+            ["native/resource-monitor/target", "old"],
+            ["build/native", "fresh"],
+          ] as const) {
+            const folder = path.join(repoRoot, dir, "x86_64-pc-windows-msvc", "release");
+            yield* fs.makeDirectory(folder, { recursive: true });
+            yield* fs.writeFileString(path.join(folder, filename), content);
+          }
+          for (const target of [
+            "build/native",
+            path.join(repoRoot, "build", "native"),
+            undefined,
+          ]) {
+            yield* stageResourceMonitor({
+              repoRoot,
+              stageResourcesDir,
+              platform: "win",
+              arch: "x64",
+              verbose: false,
+            }).pipe(
+              Effect.provide(
+                ConfigProvider.layer(
+                  ConfigProvider.fromEnv({
+                    env: {
+                      T3CODE_DESKTOP_REUSE_RESOURCE_MONITOR: "true",
+                      ...(target ? { CARGO_TARGET_DIR: target } : {}),
+                    },
+                  }),
+                ),
+              ),
+            );
+            assert.equal(
+              yield* fs.readFileString(path.join(stageResourcesDir, "resource-monitor", filename)),
+              target ? "fresh" : "old",
+            );
+          }
+        }),
+      ),
   );
 
   it.effect("does not require MSVC when reusing a prebuilt Windows resource monitor", () =>

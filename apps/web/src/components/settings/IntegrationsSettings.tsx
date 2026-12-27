@@ -1,3 +1,4 @@
+import { uiFormat, uiText } from "~/i18n/uiText";
 import { DeviceHostUpdates } from "../device/DeviceHostUpdates";
 import { DeviceToolVersions } from "../device/DeviceToolVersions";
 import { useScopedSettings, useUpdateScopedSettings } from "./useScopedSettings";
@@ -88,6 +89,7 @@ import {
   AlertDialogPopup,
   AlertDialogTitle,
 } from "../ui/alert-dialog";
+import { WebAppLinks } from "../chat/WebAppLinks";
 import { Button } from "../ui/button";
 import { DraftInput } from "../ui/draft-input";
 import { NumberField, NumberFieldGroup, NumberFieldInput } from "../ui/number-field";
@@ -705,7 +707,7 @@ function BrowserLinkTargetSetting({ disabled }: { readonly disabled: boolean }) 
 }
 
 const EXTERNAL_BROWSER_LABELS: Readonly<Record<ExternalBrowserId, string>> = {
-  system: "Системный браузер",
+  system: "System browser",
   chrome: "Google Chrome",
   edge: "Microsoft Edge",
   firefox: "Mozilla Firefox",
@@ -735,13 +737,13 @@ function ExternalBrowserSettings({ disabled }: { readonly disabled: boolean }) {
   }, []);
 
   const options: ExternalBrowserOption[] = [
-    { id: "system", name: EXTERNAL_BROWSER_LABELS.system },
+    { id: "system", name: uiText(EXTERNAL_BROWSER_LABELS.system) },
     ...installed.filter((option) => option.id !== "system"),
   ];
   if (!options.some((option) => option.id === browser)) {
     options.push({
       id: browser,
-      name: `${EXTERNAL_BROWSER_LABELS[browser]} (не установлен)`,
+      name: uiFormat("{0} (not installed)", [EXTERNAL_BROWSER_LABELS[browser]]),
     });
   }
 
@@ -750,11 +752,11 @@ function ExternalBrowserSettings({ disabled }: { readonly disabled: boolean }) {
       <SettingsRow
         {...searchableSetting("external-browser")}
         devicePreference
-        description="Браузер для внешних ссылок и страниц входа в аккаунт. Действует в настольном приложении."
+        description="Browser for external links and account sign-in pages in the desktop app."
         resetAction={
           !disabled && browser !== DEFAULT_EXTERNAL_BROWSER ? (
             <SettingResetButton
-              label="внешний браузер"
+              label="external browser"
               onClick={() => updateSettings({ externalBrowser: DEFAULT_EXTERNAL_BROWSER })}
             />
           ) : null
@@ -769,8 +771,8 @@ function ExternalBrowserSettings({ disabled }: { readonly disabled: boolean }) {
               }
             }}
           >
-            <SelectTrigger size="sm" className="w-full sm:w-44" aria-label="Внешний браузер">
-              <SelectValue>{EXTERNAL_BROWSER_LABELS[browser]}</SelectValue>
+            <SelectTrigger size="sm" className="w-full sm:w-44" aria-label="External browser">
+              <SelectValue>{uiText(EXTERNAL_BROWSER_LABELS[browser])}</SelectValue>
             </SelectTrigger>
             <SelectPopup align="end" alignItemWithTrigger={false}>
               {options.map((option) => (
@@ -785,18 +787,19 @@ function ExternalBrowserSettings({ disabled }: { readonly disabled: boolean }) {
       <SettingsRow
         {...searchableSetting("external-browser-private")}
         devicePreference
-        description="Внешние ссылки и страницы входа открываются в режиме инкогнито. Для этого нужен установленный браузер с поддержкой приватных окон."
+        description="Open external links and sign-in pages in incognito mode. Requires an installed browser that supports private windows."
         control={
           <Switch
             disabled={disabled}
             checked={privateWindow}
-            aria-label="Открывать внешние ссылки в режиме инкогнито"
+            aria-label="Open external links in incognito mode"
             onCheckedChange={(checked) =>
               updateSettings({ externalBrowserPrivate: Boolean(checked) })
             }
           />
         }
       />
+      <WebAppLinks disabled={disabled} />
     </>
   );
 }
@@ -895,11 +898,11 @@ export function PullRequestLinksOpenInAppSetting() {
   return (
     <SettingsRow
       {...searchableSetting("pull-request-links-open-in-app")}
-      description="Clicking a pull request link opens it in T3 Code. Turn off to open pull request links like any other link, on your git host."
+      description="Clicking a pull request link opens it in MT Code. Turn off to open pull request links like any other link, on your git host."
       resetAction={
         openInApp ? null : (
           <SettingResetButton
-            label="open pull requests in T3 Code"
+            label="open pull requests in MT Code"
             onClick={() => updateSettings({ pullRequestLinksOpenInApp: true })}
           />
         )
@@ -910,7 +913,7 @@ export function PullRequestLinksOpenInAppSetting() {
           onCheckedChange={(checked) =>
             updateSettings({ pullRequestLinksOpenInApp: Boolean(checked) })
           }
-          aria-label="Open pull requests in T3 Code"
+          aria-label="Open pull requests in MT Code"
         />
       }
     />

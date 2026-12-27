@@ -365,7 +365,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
                     disabled={responseDisabled}
                     className={cn(
                       questionTextAlign,
-                      "flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-sm font-medium hover:bg-muted/30 focus-visible:ring-1",
+                      "flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-sm font-medium hover:bg-muted/30 focus-visible:ring-1 focus-visible:ring-inset",
                     )}
                     onClick={() => {
                       if (autoAdvanceTimerRef.current !== null) {
@@ -379,11 +379,11 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
                     }}
                   >
                     <OptionRadio checked={customSelected} />
-                    Свой ответ
+                    Custom answer
                   </button>
                   {customSelected ? (
                     <textarea
-                      aria-label="Свой ответ"
+                      aria-label="Custom answer"
                       ref={customInput}
                       disabled={responseDisabled}
                       rows={2}

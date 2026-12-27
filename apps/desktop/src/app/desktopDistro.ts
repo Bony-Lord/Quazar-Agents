@@ -1,6 +1,6 @@
 // @effect-diagnostics nodeBuiltinImport:off - pre-ready distro resolution reads the packaged package.json synchronously before app services exist.
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import * as NodeFS from "node:fs";
+import * as NodePath from "node:path";
 
 export type DesktopDistroId = "default" | "munim";
 
@@ -18,7 +18,7 @@ export interface RuntimeDesktopDistro {
 function readPackagedDistro(appPath: string | undefined): DesktopDistroId | null {
   if (!appPath) return null;
   try {
-    const raw = readFileSync(join(appPath, "package.json"), "utf8");
+    const raw = NodeFS.readFileSync(NodePath.join(appPath, "package.json"), "utf8");
     const pkg = JSON.parse(raw) as { t3DesktopDistro?: string };
     if (pkg.t3DesktopDistro === "munim") return "munim";
   } catch {
@@ -77,7 +77,9 @@ export function resolveRuntimeDesktopDistro(input: {
  */
 export function desktopAppDisplayName(
   env: NodeJS.ProcessEnv = process.env,
-  appPath?: string,
+  appPath: string | undefined = process.resourcesPath
+    ? NodePath.join(process.resourcesPath, "app.asar")
+    : undefined,
 ): string {
   return resolveRuntimeDesktopDistro({
     env,

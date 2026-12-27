@@ -176,7 +176,7 @@ function readStoredFollowSystem(theme: Theme): boolean {
 }
 
 function isThemePreferenceMode(value: string | null): value is ThemePreferenceMode {
-  return value === "light" || value === "dark" || value === "system";
+  return value === "light" || value === "dark" || value === "system" || value === "space";
 }
 
 export function readAppearanceModePreference(theme: Theme): ThemePreferenceMode {
@@ -353,7 +353,13 @@ function applyTheme(theme: Theme, { suppressTransitions = false, preservePreview
     appearanceMode,
     themeHalves,
   );
-  applyThemePalette(resolveThemeHalf(theme, themeHalves, resolvedAppearance), resolvedAppearance);
+  // Space is a display mode. Both user-selected theme halves remain intact.
+  applyThemePalette(
+    appearanceMode === "space"
+      ? "mt-nebula"
+      : resolveThemeHalf(theme, themeHalves, resolvedAppearance),
+    resolvedAppearance,
+  );
   document.documentElement.classList.toggle("dark", resolvedAppearance === "dark");
   lastAppliedTheme = { theme, systemDark, followSystem, appearanceMode, themeHalves };
   syncBrowserChromeTheme();

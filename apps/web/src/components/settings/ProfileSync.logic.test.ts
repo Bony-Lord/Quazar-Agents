@@ -12,6 +12,7 @@ import {
   decryptProfile,
   checkProfile,
   fileForProfile,
+  omittedAccountLabelCount,
 } from "./ProfileSync.logic";
 
 const driver = ProviderDriverKind.make("codex");
@@ -54,6 +55,35 @@ const settings: ServerSettings = {
 };
 const make = () =>
   exportProfile(settings, { accounts: true, preferences: true, note: "Начать с теста №2" });
+it.each([
+  "codex",
+  "claudeAgent",
+  "cursor",
+  "grok",
+  "kiro",
+  "muse",
+  "opencode",
+  "pi",
+  "acpRegistry",
+  "antigravity",
+  "fx",
+  "devin",
+])("keeps a hidden %s account private in both directions", (name) => {
+  const instance = { driver: ProviderDriverKind.make(name), displayName: "Work", enabled: true };
+  const profile = (hidden: boolean) => ({
+    ...DEFAULT_SERVER_SETTINGS,
+    providerInstances: { [account]: { ...instance, hidden } },
+  });
+  const choice = { accounts: true, preferences: false, note: "" };
+  expect(exportProfile(profile(true), choice).accounts).toEqual([]);
+  const visible = exportProfile(profile(false), choice);
+  expect(visible.accounts).toEqual([{ id: account, driver: instance.driver, displayName: "Work" }]);
+  expect(planProfile(visible, profile(true))).toMatchObject({ skipped: [account], changes: [] });
+  expect(planProfile(visible, DEFAULT_SERVER_SETTINGS).changes).toEqual([
+    { operation: "create", instanceId: account, instance: { ...instance, enabled: false } },
+  ]);
+});
+
 it("exports an allowlist without auth data, free-form instructions, hidden sessions, secret-like labels or unknown skills", () => {
   const data = make();
   expect(data.accounts).toHaveLength(2);
@@ -153,4 +183,29 @@ it("round-trips an opt-in context and file with independent salts and refuses wr
   await expect(encryptProfile(data, "short")).rejects.toThrow();
   await expect(fileForProfile(new File(["\0"], "bad.txt"))).rejects.toThrow();
   await expect(fileForProfile(new File(["test"], "credentials.env"))).rejects.toThrow();
+});
+
+it("counts suppressed labels only for accounts eligible for transfer", () => {
+  expect(omittedAccountLabelCount(settings)).toBe(1);
+  expect(omittedAccountLabelCount(DEFAULT_SERVER_SETTINGS)).toBe(0);
+});
+
+it("retains local skill policy for an unfamiliar list while allowing the rest of the profile", async () => {
+  const data = checkProfile({
+    ...make(),
+    preferences: {
+      agentWorkModes: ["persistent"],
+      agentSkillPreferences: { order: ["free-api", "future-skill"], disabled: ["future-skill"] },
+    },
+  });
+  const pass = "An archive from a future build";
+  const loaded = await decryptProfile(await encryptProfile(data, pass), pass);
+  const plan = planProfile(loaded, DEFAULT_SERVER_SETTINGS);
+  expect(plan.unknownSkills).toBe(1);
+  expect(plan.patch).toEqual({ agentWorkModes: ["persistent"] });
+  expect(plan.changes).toHaveLength(2);
+  expect(loaded.note).toBe(data.note);
+  expect(loaded.preferences?.agentSkillPreferences).toEqual(
+    data.preferences?.agentSkillPreferences,
+  );
 });

@@ -1,3 +1,4 @@
+import { useUiLocale } from "~/i18n/uiText";
 import { pipe } from "effect/Function";
 import {
   ACP_REGISTRY_MAX_AGENTS,
@@ -145,6 +146,7 @@ export function AcpRegistrySearchStep({
   onManualConfiguration,
   onLocalConfiguration,
 }: AcpRegistrySearchStepProps) {
+  const ru = useUiLocale().startsWith("ru");
   const canManageProviders = useEnvironmentScope(environmentId, AuthProvidersManageScope);
   const { query, search, preparingId, prepareError } = registry;
 
@@ -233,7 +235,16 @@ export function AcpRegistrySearchStep({
         results.length === 0 ? (
           <div className="flex min-h-28 flex-col items-center justify-center rounded-2xl border border-dashed px-4 text-center">
             <p className="text-sm font-medium">No compatible agents found</p>
-            <p className="mt-1 text-xs text-muted-foreground">Try a broader search.</p>
+            <Button
+              className="mt-2"
+              size="sm"
+              type="button"
+              variant="outline"
+              disabled={!canManageProviders || preparingId !== null}
+              onClick={onManualConfiguration}
+            >
+              {ru ? "Настроить ACP вручную" : "Configure ACP manually"}
+            </Button>
           </div>
         ) : (
           <ScrollArea scrollFade className="max-h-64">

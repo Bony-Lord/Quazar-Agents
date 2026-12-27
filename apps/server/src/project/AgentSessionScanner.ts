@@ -1821,8 +1821,11 @@ export const make = Effect.gen(function* () {
       }> = Object.entries(settings.providerInstances)
         .filter(
           ([, instance]) =>
+            // Full history expands the time range and includes archived rollouts.
+            // It must not opt disabled or hidden accounts back into discovery.
             instance.driver === source &&
-            (resolveProviderInstanceEnabled(instance) || (fullCodexHistory && source === "codex")),
+            !instance.hidden &&
+            resolveProviderInstanceEnabled(instance),
         )
         .map(([instanceId, config]) => ({
           instanceId: ProviderInstanceId.make(instanceId),

@@ -1,3 +1,4 @@
+import { uiFormat } from "~/i18n/uiText";
 import { useAtomValue } from "@effect/atom-react";
 import {
   AuthProvidersManageScope,
@@ -53,7 +54,7 @@ export function CodexUsageSignInDialog({
         instanceId,
         instance: {
           driver: ProviderDriverKind.make("codex"),
-          displayName: `${managed.displayName ?? "ChatGPT"} · лимиты Codex`,
+          displayName: uiFormat("{0} · Codex usage limits", [managed.displayName ?? "ChatGPT"]),
           enabled: true,
           hidden: true,
           routingRole: "excluded",
@@ -75,28 +76,28 @@ export function CodexUsageSignInDialog({
     >
       <DialogPopup>
         <DialogHeader>
-          <DialogTitle>Подключить лимиты Codex</DialogTitle>
+          <DialogTitle>Connect Codex usage limits</DialogTitle>
           <DialogDescription>
-            Войдите в тот же аккаунт, который используете для чатов
-            {managed.auth.email ? ` (${managed.auth.email})` : ""}. Вход сохранится в отдельном
-            профиле внутри MT Code.
+            Sign in with the same account you use for chats
+            {managed.auth.email ? ` (${managed.auth.email})` : ""}. Your sign-in will be saved in a
+            separate profile inside MT Code.
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-3 px-6 pb-4 text-sm">
           {linked ? (
-            <p role="status">Лимиты подключены. MT Code получит их при следующей проверке.</p>
+            <p role="status">Usage limits connected. MT Code will fetch them at the next check.</p>
           ) : wrongEmail ? (
-            <p role="status">Выбран другой аккаунт. Перевойдите с адресом, указанным выше.</p>
+            <p role="status">
+              A different account was selected. Sign in again with the address shown above.
+            </p>
           ) : error ? (
             <p role="alert">
-              Не удалось подготовить профиль Codex. Проверьте права доступа и повторите.
+              Could not prepare the Codex profile. Check permissions and try again.
             </p>
           ) : created && !profile ? (
-            <p role="status">Подготавливаем профиль Codex…</p>
+            <p role="status">Preparing the Codex profile…</p>
           ) : profile?.auth.status === "authenticated" ? (
-            <p role="status">
-              Вход выполнен. Ожидаем данные о лимитах и проверяем рабочее пространство.
-            </p>
+            <p role="status">Signed in. Waiting for usage data and checking the workspace.</p>
           ) : null}
           {profile?.accountLogin && !linked && canManage ? (
             <ProviderAccountSignIn
@@ -110,11 +111,11 @@ export function CodexUsageSignInDialog({
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
-            Закрыть
+            Close
           </Button>
           {!profile && !created && canManage ? (
             <Button disabled={preparing} onClick={() => void prepare()}>
-              Подготовить вход
+              Prepare sign-in
             </Button>
           ) : null}
         </DialogFooter>

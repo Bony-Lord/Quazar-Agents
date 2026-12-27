@@ -30,7 +30,7 @@ import {
   PaletteIcon,
   SearchIcon,
   ServerIcon,
-  SparklesIcon,
+  BookOpenIcon,
   Settings2Icon,
   ShieldCheckIcon,
   SmartphoneIcon,
@@ -38,8 +38,9 @@ import {
   XIcon,
 } from "lucide-react";
 import { resolveEventKeys } from "@t3tools/shared/keybindings";
-import { useLocation, useNavigate } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import { T, useGT, useMessages } from "gt-react";
+import { uiText, useUiLocale } from "~/i18n/uiText";
 
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
@@ -103,7 +104,7 @@ const SETTINGS_SECTION_ICONS: Readonly<
   "/settings/plugins": BlocksIcon,
   "/settings/snap-shot": SnapShotIcon,
   "/settings/providers": BotIcon,
-  "/settings/skills": SparklesIcon,
+  "/settings/skills": BookOpenIcon,
   "/settings/threads": MessagesSquareIcon,
   "/settings/browser": GlobeIcon,
   "/settings/devices": SmartphoneIcon,
@@ -140,6 +141,7 @@ function SettingsSectionIcon({ to }: { to: SettingsPath }) {
 export function SettingsSidebarNav({ pathname }: { pathname: string }) {
   const gt = useGT();
   const m = useMessages();
+  const locale = useUiLocale();
   const navArea = workspaceAreaProps("settings-nav", 0, gt("Settings sections"));
   const navigate = useNavigate();
   const activePath = SETTINGS_DETAIL_PAGE_PARENTS[pathname] ?? pathname;
@@ -364,7 +366,7 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
                           {m(item.title)}
                         </span>
                         <span className="block truncate text-2xs text-sidebar-muted-foreground/75">
-                          {m(SETTINGS_SECTION_LABELS[item.to])}
+                          {uiText(m(SETTINGS_SECTION_LABELS[item.to]), locale)}
                         </span>
                       </span>
                     </SidebarMenuButton>
@@ -421,7 +423,7 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
                                       !compactSearchOpen && "max-md:sr-only",
                                     )}
                                   >
-                                    {m(SETTINGS_SECTION_LABELS[to])}
+                                    {uiText(m(SETTINGS_SECTION_LABELS[to]), locale)}
                                   </span>
                                 </SidebarMenuButton>
                               </SidebarMenuItem>

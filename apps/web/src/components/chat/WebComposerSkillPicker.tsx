@@ -67,10 +67,10 @@ export function WebComposerSkillPicker({
     >
       <DialogPopup>
         <DialogHeader>
-          <DialogTitle>Прикрепить навык</DialogTitle>
+          <DialogTitle>Attach a skill</DialogTitle>
           <DialogDescription>
-            Выбранный SKILL.md отправится в веб-чат вместе с сообщением. Файлы, на которые он
-            ссылается, можно добавить отдельно.
+            The selected SKILL.md will be sent to the web chat with your message. You can attach any
+            files it references separately.
           </DialogDescription>
         </DialogHeader>
         <DialogPanel>
@@ -78,20 +78,20 @@ export function WebComposerSkillPicker({
             <Input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              aria-label="Найти навык"
-              placeholder="Найти навык"
+              aria-label="Find a skill"
+              placeholder="Find a skill"
             />
             {failed || Option.isNone(prepared) ? (
               <p role="status" className="text-sm text-muted-foreground">
-                Не удалось загрузить навыки с этого компьютера.
+                Could not load skills from this computer.
               </p>
             ) : skills === null ? (
               <p role="status" className="text-sm text-muted-foreground">
-                Загрузка навыков…
+                Loading skills…
               </p>
             ) : visible.length === 0 ? (
               <p role="status" className="text-sm text-muted-foreground">
-                Навыки не найдены.
+                No skills found.
               </p>
             ) : (
               <ul className="max-h-72 space-y-1 overflow-y-auto">
@@ -111,7 +111,7 @@ export function WebComposerSkillPicker({
                       </Button>
                       {!!findings.length && (
                         <p className="px-2 text-xs text-warning">
-                          {blocked ? "Вложение заблокировано" : "Проверьте навык"} ·{" "}
+                          {blocked ? "Attachment blocked" : "Review this skill"} ·{" "}
                           {findings[0]?.reason}
                         </p>
                       )}

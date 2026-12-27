@@ -34,7 +34,7 @@ const FREE_PROVIDER_TAB_LABELS = new Map([
   ["opencode-free", "OpenCode"],
   ["kilo-free", "Kilo"],
   ["omniroute-free", "OmniRoute"],
-  ["web-ai", "Веб"],
+  ["web-ai", "Web"],
   ["qwen-free", "Qwen Code"],
 ]);
 
@@ -105,17 +105,17 @@ export const ModelPickerSidebar = memo(function ModelPickerSidebar(props: {
                 render={
                   <Toolbar.Button
                     type="button"
-                    aria-label="Все модели по производителю"
+                    aria-label="All models by manufacturer"
                     aria-pressed={props.selectedInstanceId === MANUFACTURER_PROFILE_ID}
                     className="flex h-10 w-full cursor-pointer flex-col items-center justify-center gap-0.5 rounded-md hover:bg-foreground/10"
                     onClick={() => handleSelect(MANUFACTURER_PROFILE_ID as ProviderInstanceId)}
                   >
                     <LayersIcon className="size-4" />
-                    <span className="text-3xs leading-none">Модели</span>
+                    <span className="text-3xs leading-none">Models</span>
                   </Toolbar.Button>
                 }
               />
-              <TooltipPopup side="left">Все модели по производителю</TooltipPopup>
+              <TooltipPopup side="left">All models by manufacturer</TooltipPopup>
             </Tooltip>
           </div>
           {props.showAutomatic ? (
@@ -125,17 +125,17 @@ export const ModelPickerSidebar = memo(function ModelPickerSidebar(props: {
                   render={
                     <Toolbar.Button
                       type="button"
-                      aria-label="Авто · все провайдеры"
+                      aria-label="Auto · all providers"
                       aria-pressed={props.selectedInstanceId === AUTO_PROFILE_ID}
                       className="flex h-9 w-full cursor-pointer flex-col items-center justify-center gap-0.5 rounded-md hover:bg-foreground/10"
                       onClick={() => handleSelect(AUTO_PROFILE_ID)}
                     >
                       <RouteIcon className="size-4" />
-                      <span className="text-3xs leading-none">Авто</span>
+                      <span className="text-3xs leading-none">Auto</span>
                     </Toolbar.Button>
                   }
                 />
-                <TooltipPopup side="left">Автовыбор · все провайдеры</TooltipPopup>
+                <TooltipPopup side="left">Automatic selection · all providers</TooltipPopup>
               </Tooltip>
             </div>
           ) : null}

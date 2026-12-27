@@ -1,5 +1,8 @@
+import { useAtom } from "@effect/atom-react";
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
   AuthOrchestrationOperateScope,
+  isDelegatedAppThread,
   MAX_WORK_GOALS,
   type OrchestrationV2ThreadProjection,
   type ScopedThreadRef,
@@ -8,6 +11,7 @@ import {
 } from "@t3tools/contracts";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { workProgress, type LivePanel } from "@t3tools/shared/livePanel";
+import { Atom } from "effect/reactivity";
 import {
   CircleIcon,
   CheckIcon,
@@ -46,12 +50,20 @@ import {
   percent,
   registryTab,
   visibleGoals,
+  workPanelRunState,
 } from "./workPanel.logic";
 import "./workPanel.css";
 
 const emptyMessages: OrchestrationV2ThreadProjection["messages"] = [];
 const AssistantControls = lazy(() => import("./AssistantControls"));
 const controlsTab = "@controls";
+const PeerTeam = lazy(() => import("./PeerTeam"));
+const teamTab = "@team";
+// Private text stays in the window's registry, including while its chat is unmounted.
+const guidanceAtom = Atom.family((_key: string) => Atom.make("").pipe(Atom.keepAlive));
+const selectedTabAtom = Atom.family((_key: string) =>
+  Atom.make<string | null>(null).pipe(Atom.keepAlive),
+);
 const emptyTasks: LivePanel["tasks"] = [];
 const stateLabels = {
   tracking: ["В работе", "Working"],
@@ -72,17 +84,25 @@ export function WorkPanel({ threadRef }: { threadRef: ScopedThreadRef }) {
   const panels = panelsForThread(messages);
   if (!projection || projection.thread.lineage.relationshipToParent === "subagent") return null;
   const board = projection.thread.workGoals;
-  const busy = projection.runs.some((run) =>
-    ["preparing", "starting", "running", "waiting", "queued"].includes(run.status),
-  );
+  const runState = workPanelRunState(projection);
   return (
     <WorkPanelView
-      key={threadRef.environmentId + ":" + threadRef.threadId}
+      key={scopedThreadKey(threadRef)}
       threadRef={threadRef}
       board={board}
       panels={panels}
       ru={ru}
-      busy={busy}
+      busy={runState !== "idle"}
+      team={
+        canEdit &&
+        !isDelegatedAppThread(projection.thread) &&
+        projection.thread.archivedAt === null &&
+        projection.thread.deletedAt === null ? (
+          <Suspense fallback={<div role="status">{ru ? "Подключение…" : "Connecting…"}</div>}>
+            <PeerTeam thread={projection.thread} threadRef={threadRef} ru={ru} />
+          </Suspense>
+        ) : null
+      }
       renderControls={
         canEdit && projection.thread.archivedAt === null && projection.thread.deletedAt === null
           ? (text, setText) => (
@@ -99,7 +119,7 @@ export function WorkPanel({ threadRef }: { threadRef: ScopedThreadRef }) {
                   threadRef={threadRef}
                   projection={projection}
                   ru={ru}
-                  busy={busy}
+                  runState={runState}
                 />
               </Suspense>
             )
@@ -129,6 +149,7 @@ type Props = {
   panels: ReadonlyMap<string, LivePanel>;
   ru: boolean;
   busy: boolean;
+  team?: ReactNode;
   renderControls?:
     | ((draft: string, setDraft: Dispatch<SetStateAction<string>>) => ReactNode)
     | null;
@@ -152,15 +173,17 @@ export function WorkPanelView({
   canEdit,
   onChange,
   renderControls,
+  team,
 }: Props) {
   const index = ru ? 0 : 1;
   const title = ru ? "Реестр целей" : "Goal registry";
-  const storageKey = "mtcode:work:" + threadRef.environmentId + ":" + threadRef.threadId;
+  const threadKey = scopedThreadKey(threadRef);
+  const storageKey = "mtcode:work:" + threadKey;
   const [visibility, setVisibility] = useState(() => savedOpen(storageKey));
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useAtom(selectedTabAtom(threadKey));
   const [filter, setFilter] = useState<"all" | "open" | "done" | "blocked">("all");
   const [draft, setDraft] = useState("");
-  const [guidance, setGuidance] = useState("");
+  const [guidance, setGuidance] = useAtom(guidanceAtom(threadKey));
   const [editing, setEditing] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -171,11 +194,13 @@ export function WorkPanelView({
   const extra = Array.from(panels.values()).filter((panel) => panel.id !== registryTab);
   const hasRegistry = !!board?.items.length;
   const defaultTab = hasRegistry ? registryTab : (extra[0]?.id ?? registryTab);
+  const teamLabel = ru ? "Команда" : "Team";
   const controlLabel = ru ? "Ассистент" : "Assistant";
   const tab =
     selected &&
     (selected === registryTab ||
       (selected === controlsTab && renderControls) ||
+      (selected === teamTab && team) ||
       panels.has(selected))
       ? selected
       : defaultTab;
@@ -212,7 +237,7 @@ export function WorkPanelView({
     };
     window.addEventListener(PANEL_OPEN, reveal);
     return () => window.removeEventListener(PANEL_OPEN, reveal);
-  }, [threadRef.threadId, threadRef.environmentId, storageKey]);
+  }, [threadRef.threadId, threadRef.environmentId, storageKey, setSelected]);
   const all = registry ? (board?.items ?? emptyTasks) : (panel?.tasks ?? emptyTasks);
   const items = registry ? visibleGoals(board, filter) : all;
   const done = all.filter((item) => item.state === "done").length;
@@ -221,7 +246,14 @@ export function WorkPanelView({
   const active = board?.state === "tracking" || board?.state === "ready";
   const status = board?.state ? stateLabels[board.state][index] : ru ? "Новая цель" : "New goal";
   const next = registry ? board?.next : panel?.next;
-  const label = tab === controlsTab ? controlLabel : registry ? title : (panel?.title ?? title);
+  const label =
+    tab === teamTab
+      ? teamLabel
+      : tab === controlsTab
+        ? controlLabel
+        : registry
+          ? title
+          : (panel?.title ?? title);
   const submit = async (change: Change) => {
     if (!canEdit || pending) return;
     setError("");
@@ -295,11 +327,12 @@ export function WorkPanelView({
           active={active}
           onClose={() => show(false)}
         >
-          {extra.length > 0 || renderControls ? (
+          {extra.length > 0 || renderControls || team ? (
             <nav data-work-part="tabs" aria-label={ru ? "Панели" : "Panels"}>
               {[
                 { id: registryTab, title: ru ? "Цели" : "Goals" },
                 ...(renderControls ? [{ id: controlsTab, title: controlLabel }] : []),
+                ...(team ? [{ id: teamTab, title: teamLabel }] : []),
                 ...extra,
               ].map((p) => (
                 <button
@@ -317,7 +350,9 @@ export function WorkPanelView({
               ))}
             </nav>
           ) : null}
-          {tab === controlsTab ? (
+          {tab === teamTab ? (
+            team
+          ) : tab === controlsTab ? (
             renderControls?.(guidance, setGuidance)
           ) : (
             <>
@@ -551,7 +586,7 @@ export function WorkPanelView({
                       {!all.length && registry ? (
                         <span>
                           {ru
-                            ? "Добавь цель ниже или включи Persistent в режимах работы. Новые задачи появятся здесь."
+                            ? "Добавьте цель ниже или включите режим «До завершения». Новые задачи появятся здесь."
                             : "Add a goal below or enable Persistent in work modes to capture new requests."}
                         </span>
                       ) : null}

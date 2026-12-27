@@ -921,7 +921,7 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "subagent-sounds",
-    title: "Звуки субагентов",
+    title: "Subagent sounds",
     searchTerms: ["subagent sounds notifications helpers помощники звук тихий"],
     to: "/settings/general",
   },
@@ -1118,25 +1118,25 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "file-preview-on-demand",
-    title: "Файловый предпросмотр по нажатию",
+    title: "Load file previews on demand",
     to: "/settings/appearance",
     searchTerms: ["file preview spoiler performance слабый компьютер скрыть"],
   },
   {
     id: "file-preview-max-active",
-    title: "Одновременные предпросмотры",
+    title: "Concurrent previews",
     to: "/settings/appearance",
     searchTerms: ["file preview concurrency limit быстрее нагрузка"],
   },
   {
     id: "external-browser",
-    title: "Внешний браузер",
+    title: "External browser",
     to: "/settings/browser",
     searchTerms: ["default browser chrome edge firefox brave link login sign in"],
   },
   {
     id: "external-browser-private",
-    title: "Открывать ссылки в режиме инкогнито",
+    title: "Open links in incognito mode",
     to: "/settings/browser",
     searchTerms: ["incognito private inprivate browser sign in"],
   },
@@ -1230,7 +1230,7 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "pull-request-links-open-in-app",
-    title: "Open pull requests in T3 Code",
+    title: "Open pull requests in MT Code",
     to: "/settings/diffs",
     searchTerms: [
       `pr commit links ${SOURCE_CONTROL_HOST_LABELS} browser external click default pull request view panel`,

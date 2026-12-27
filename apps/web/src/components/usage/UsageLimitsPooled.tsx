@@ -1,3 +1,5 @@
+import { getI18nSnapshot } from "~/i18n/snapshot";
+import { uiFormat, uiText } from "~/i18n/uiText";
 import type { EnvironmentId, ServerProvider } from "@t3tools/contracts";
 import {
   CHATGPT_USAGE_URL,
@@ -37,7 +39,8 @@ import {
 } from "react";
 
 import { ensureLocalApi } from "../../localApi";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { showContentContextMenu } from "../contentContextMenu";
 import {
   accountLabels,
   groupAccounts,
@@ -721,10 +724,18 @@ function OtherLimitAccounts({
 }) {
   if (accounts.length < 2) return null;
   return (
-    <LimitDisclosure label="Другие аккаунты">
+    <LimitDisclosure label="Other accounts">
       <AccountLimitList accounts={accounts} now={now} showEnvironment={showEnvironment} />
     </LimitDisclosure>
   );
+}
+
+const ruPlurals = new Intl.PluralRules("ru");
+
+function runCount(count: number) {
+  if (getI18nSnapshot().locale !== "ru") return count + (count === 1 ? " run" : " runs");
+  const form = ruPlurals.select(count);
+  return count + " " + (form === "one" ? "запуск" : form === "few" ? "запуска" : "запусков");
 }
 
 function quotaColor(state: QuotaState) {
@@ -743,15 +754,18 @@ function ForecastList({
 }) {
   if (!estimates.length) return null;
   const rows = estimates.map((f) => {
-    const target = f.scope === "account" ? "Весь аккаунт" : f.scope.replace(/^[^:]+:/u, "");
+    const target =
+      f.scope === "account" ? uiText("Entire account") : f.scope.replace(/^[^:]+:/u, "");
     const text =
       f.retryAt !== null
         ? f.retryAt > now
-          ? "Повторная проверка через " + Math.max(1, Math.ceil((f.retryAt - now) / 60000)) + " мин"
-          : "Ждём подтверждения доступности"
+          ? uiText("Checking again in ") +
+            Math.max(1, Math.ceil((f.retryAt - now) / 60000)) +
+            uiText(" min")
+          : uiText("Waiting for availability confirmation")
         : f.remaining === null
-          ? "Недостаточно данных для прогноза"
-          : "Осталось ≈ " + f.remaining + " запусков";
+          ? uiText("Not enough data for a forecast")
+          : uiText("Remaining ≈ ") + runCount(f.remaining);
     return (
       <div key={f.scope} className="space-y-1 rounded-md bg-muted/40 px-2.5 py-2 text-xs">
         <div className="flex flex-wrap justify-between gap-1">
@@ -771,21 +785,21 @@ function ForecastList({
         ) : null}
         <div className="text-muted-foreground tabular-nums">
           {f.cycles
-            ? "Оценка " +
-              (f.basis === "tokens" ? "по токенам" : "по запросам") +
-              " · циклов " +
+            ? uiText("Estimate ") +
+              (f.basis === "tokens" ? uiText("by tokens") : uiText("by requests")) +
+              uiText(" · cycles ") +
               f.cycles +
-              (f.cycles < 2 ? " · мало данных" : "") +
+              (f.cycles < 2 ? uiText(" · limited data") : "") +
               " · "
             : ""}
-          За 7 дней выполнено {f.successes}
+          Completed in 7 days {f.successes}
           {f.tokenSamples > 0
             ? " · " +
               (f.tokenSamples < f.successes ? "≥ " : "") +
-              f.tokens.toLocaleString("ru-RU") +
-              " токенов"
+              f.tokens.toLocaleString(getI18nSnapshot().locale) +
+              uiText(" tokens")
             : ""}
-          {f.inFlight ? " · в работе " + f.inFlight : ""}
+          {f.inFlight ? uiText(" · active ") + f.inFlight : ""}
         </div>
       </div>
     );
@@ -796,13 +810,38 @@ function ForecastList({
       {rows.length > 2 ? (
         <details>
           <summary className="cursor-pointer text-xs text-muted-foreground">
-            Другие квоты · {rows.length - 2}
+            Other quotas · {rows.length - 2}
           </summary>
           <div className="mt-1.5 space-y-1.5">{rows.slice(2)}</div>
         </details>
       ) : null}
     </div>
   );
+}
+
+/** Share only aggregate numbers. Names, addresses, environment IDs and custom model labels stay local. */
+function accountSummary(status: ReturnType<typeof accountQuotaStatus>) {
+  const lines = ["MT Code · " + uiText(quotaStates[status.state])];
+  if (status.remainingPercent !== null) {
+    lines.push(
+      uiText("Account balance ") +
+        status.remainingPercent.toLocaleString(getI18nSnapshot().locale, {
+          maximumFractionDigits: 1,
+        }) +
+        "%",
+    );
+  } else if (status.globalEstimate?.remaining != null && !status.globalEstimate.retryAt) {
+    lines.push(uiText("Account forecast ≈ ") + runCount(status.globalEstimate.remaining));
+  } else if (status.stale) {
+    lines.push(uiText("Stale data"));
+  }
+  if (status.resetAt !== null) {
+    lines.push(
+      uiText("Next quota reset or check · ") +
+        new Date(status.resetAt).toLocaleString(getI18nSnapshot().locale),
+    );
+  }
+  return lines.join("\n");
 }
 
 function AccountLimitList({
@@ -814,6 +853,7 @@ function AccountLimitList({
   readonly now: number;
   readonly showEnvironment: boolean;
 }) {
+  const navigate = useNavigate();
   return (
     <ul className="divide-y divide-border/60 border-t px-3.5">
       {accounts.map(
@@ -832,7 +872,28 @@ function AccountLimitList({
           const name = resolveProviderInstanceDisplayName(profile);
           const externalUsage = profile.usageLimits?.externalUsage;
           return (
-            <li key={`${environmentId}:${profile.instanceId}`} className="space-y-2 py-3">
+            <li
+              key={`${environmentId}:${profile.instanceId}`}
+              className="space-y-2 py-3"
+              onContextMenu={(event) =>
+                void showContentContextMenu(event, [
+                  {
+                    id: "settings",
+                    label: "Open account settings",
+                    run: () =>
+                      navigate({
+                        to: "/settings/providers",
+                        search: { environmentId, instanceId: profile.instanceId },
+                      }),
+                  },
+                  {
+                    id: "summary",
+                    label: "Copy usage summary",
+                    text: () => accountSummary(status),
+                  },
+                ])
+              }
+            >
               <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                 <Link
                   to="/settings/providers"
@@ -843,7 +904,7 @@ function AccountLimitList({
                 </Link>
                 <span className="ms-auto inline-flex items-center gap-1.5 text-xs">
                   <span className={cn("size-1.5 rounded-full", quotaColor(status.state))} />
-                  {quotaStates[status.state]}
+                  {uiText(quotaStates[status.state])}
                 </span>
                 <span className="rounded-md bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
                   {subscription}
@@ -856,7 +917,7 @@ function AccountLimitList({
                 ) : null}
               </div>
               {status.stale ? (
-                <div className="text-xs text-muted-foreground">Последние показания устарели</div>
+                <div className="text-xs text-muted-foreground">Latest readings are stale</div>
               ) : null}
               {windows.length > 0 ? (
                 <LimitWindows
@@ -867,9 +928,9 @@ function AccountLimitList({
                     ...window,
                     label:
                       window.kind === "weekly"
-                        ? "Неделя"
+                        ? uiText("Week")
                         : window.windowDurationMins === 300
-                          ? "5 часов"
+                          ? uiText("5 hours")
                           : window.label,
                   }))}
                   now={now}
@@ -878,10 +939,10 @@ function AccountLimitList({
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
                   <span>
                     {!profile.enabled
-                      ? "Провайдер выключен"
+                      ? "Provider disabled"
                       : limits?.unavailable?.reason === "probeFailed"
-                        ? "Не удалось обновить лимиты"
-                        : "Числовые лимиты пока недоступны"}
+                        ? "Could not refresh usage limits"
+                        : "Numeric limits are not available yet"}
                   </span>
                   {externalUsage ? (
                     <Button
@@ -889,7 +950,7 @@ function AccountLimitList({
                       size="xs"
                       onClick={() => void ensureLocalApi().shell.openExternal(externalUsage.url)}
                     >
-                      Открыть использование <ExternalLinkIcon className="size-3.5" aria-hidden />
+                      View usage <ExternalLinkIcon className="size-3.5" aria-hidden />
                     </Button>
                   ) : null}
                 </div>
@@ -946,7 +1007,7 @@ function AllProviderLimits({
         row.name,
         row.profile.auth.email,
         row.environmentLabel,
-        quotaStates[row.status.state],
+        uiText(quotaStates[row.status.state]),
         row.profile.instanceId,
       ].join(" "),
     }),
@@ -967,7 +1028,7 @@ function AllProviderLimits({
               : sort === "name"
                 ? 0
                 : priority[a.status.state] - priority[b.status.state];
-        return result || a.name.localeCompare(b.name, "ru", { numeric: true });
+        return result || a.name.localeCompare(b.name, getI18nSnapshot().locale, { numeric: true });
       })
       .slice(0, available);
     available -= items.length;
@@ -985,43 +1046,72 @@ function AllProviderLimits({
   };
   if (!rows.length) return null;
   return (
-    <section className="space-y-3" aria-label="Обзор аккаунтов">
+    <section className="space-y-3" aria-label="Account overview">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="text-sm font-semibold">
-          Аккаунты <span className="ps-1 tabular-nums text-muted-foreground">{rows.length}</span>
+          Accounts <span className="ps-1 tabular-nums text-muted-foreground">{rows.length}</span>
         </h2>
         {total.accounts > 0 ? (
           <span className="text-xs tabular-nums text-muted-foreground">
-            Оценка на {total.accounts} акк. · ≈ {total.remaining} запусков
+            Estimate for {total.accounts} accounts · ≈ {runCount(total.remaining)}
             <span className="block">
-              По независимым аккаунтам с историей от двух циклов. Расход зависит от задачи.
+              Based on independent accounts with at least two cycles of history. Usage varies by
+              task.
             </span>
           </span>
         ) : null}
       </div>
       {total.free.budgets > 0 ? (
         <section
-          aria-label="Бесплатные каталоги"
+          aria-label="Free catalogs"
           className="rounded-lg border border-border/70 px-3 py-2 text-xs tabular-nums"
         >
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h3 className="font-medium">Бесплатные каталоги</h3>
+            <h3 className="font-medium">Free catalogs</h3>
+            {total.free.remaining !== null && total.free.missing > 0 ? (
+              <span className="text-muted-foreground">Known balance</span>
+            ) : null}
             <span>
               {total.free.remaining === null
-                ? "Остаток пока неизвестен"
-                : `≈ ${total.free.remaining} запусков`}
+                ? "Remaining usage is unknown"
+                : `≈ ${runCount(total.free.remaining)}`}
             </span>
           </div>
           <div className="mt-1 flex flex-wrap gap-x-4 text-muted-foreground">
-            <span>Моделей в каталогах {total.free.models}</span>
+            <span>Models in catalogs {total.free.models}</span>
+            <span>No known restrictions {total.free.usable}</span>
             <span>
-              Без прогноза {total.free.missing} из {total.free.budgets}
+              No estimate {total.free.missing} of {total.free.budgets}
             </span>
           </div>
           <p className="mt-1 text-muted-foreground">
-            Общий лимит моделей одного сервиса учитывается один раз. Для прогноза нужны два цикла
-            расхода.
+            Shared quotas count once. Estimates use at least two usage cycles. The number of text
+            models does not guarantee any remaining requests.
           </p>
+          <details className="mt-2">
+            <summary className="cursor-pointer">By service</summary>
+            <ul className="mt-1 divide-y divide-border/60">
+              {total.free.services.map((service) => (
+                <li
+                  key={service.label}
+                  className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-1.5"
+                >
+                  <span className="font-medium">{service.label}</span>
+                  <span className="text-muted-foreground">
+                    Unrestricted {service.usable} of {service.models}
+                  </span>
+                  <span>
+                    {service.remaining === null
+                      ? "No forecast"
+                      : uiFormat("Forecast ≈ {0}{1}", [
+                          runCount(service.remaining),
+                          service.missing > 0 ? uiText(" for some accounts") : "",
+                        ])}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </details>
         </section>
       ) : null}
       <div className="flex flex-wrap gap-1.5">
@@ -1043,18 +1133,18 @@ function AllProviderLimits({
               {state !== "all" ? (
                 <span className={cn("size-1.5 rounded-full", quotaColor(state))} />
               ) : null}
-              {state === "all" ? "Все" : quotaStates[state]}{" "}
+              {state === "all" ? "All" : uiText(quotaStates[state])}{" "}
               <span className="tabular-nums text-muted-foreground">{n}</span>
             </button>
           );
         })}
       </div>
-      <LimitDisclosure label="Показать лимиты всех провайдеров" open={open} onChange={setOpen}>
+      <LimitDisclosure label="Show usage limits for all providers" open={open} onChange={setOpen}>
         <div className="flex flex-wrap items-center gap-2 border-t border-border/60 px-3.5 py-3 [&_select]:h-8 [&_select]:max-w-full [&_select]:rounded-md [&_select]:border [&_select]:bg-background [&_select]:px-2 [&_select]:text-xs">
           <input
             type="search"
-            aria-label="Поиск аккаунтов"
-            placeholder="Имя, почта, тариф или провайдер"
+            aria-label="Search accounts"
+            placeholder="Name, email, plan, or provider"
             value={query}
             onChange={(event) => {
               setQuery(event.target.value);
@@ -1063,7 +1153,7 @@ function AllProviderLimits({
             className="h-8 min-w-0 flex-1 basis-52 rounded-md border bg-background px-2 text-sm"
           />
           <select
-            aria-label="Группировать лимиты"
+            aria-label="Group usage limits"
             value={by}
             onChange={(event) => {
               setBy(event.target.value as AccountGrouping);
@@ -1072,40 +1162,36 @@ function AllProviderLimits({
           >
             {Object.entries(groupingChoices).map(([id, label]) => (
               <option key={id} value={id}>
-                {label}
+                {uiText(label)}
               </option>
             ))}
           </select>
           <select
-            aria-label="Состояние аккаунтов"
+            aria-label="Account status"
             value={filter}
             onChange={(event) => choose(event.target.value as QuotaState | "all")}
           >
-            <option value="all">Все состояния</option>
+            <option value="all">All statuses</option>
             {Object.entries(quotaStates).map(([id, label]) => (
               <option key={id} value={id}>
-                {label}
+                {uiText(label)}
               </option>
             ))}
           </select>
-          <select
-            aria-label="Сортировка аккаунтов"
-            value={sort}
-            onChange={(e) => setSort(e.target.value)}
-          >
-            <option value="attention">Сначала важное</option>
-            <option value="reset">Ближайший сброс</option>
-            <option value="remaining">Меньше остаток</option>
-            <option value="name">По имени</option>
+          <select aria-label="Sort accounts" value={sort} onChange={(e) => setSort(e.target.value)}>
+            <option value="attention">Important first</option>
+            <option value="reset">Next reset</option>
+            <option value="remaining">Lowest balance</option>
+            <option value="name">By name</option>
           </select>
           {query || filter !== "all" || sort !== "attention" ? (
             <Button variant="ghost-muted" size="xs" onClick={reset}>
-              Сбросить фильтры
+              Reset filters
             </Button>
           ) : null}
         </div>
         {!groups.length ? (
-          <p className="px-3.5 pb-3 text-sm text-muted-foreground">Нет подходящих аккаунтов</p>
+          <p className="px-3.5 pb-3 text-sm text-muted-foreground">No matching accounts</p>
         ) : null}
         {groups.map(({ label, items, total }) => (
           <details open key={by + label} className="border-t border-border/60">
@@ -1118,7 +1204,7 @@ function AllProviderLimits({
         {count > limit ? (
           <div className="flex justify-center border-t p-2">
             <Button variant="outline" size="sm" onClick={() => setLimit((n) => n + 24)}>
-              Ещё {Math.min(count - limit, 24)} из {count - limit}
+              More {Math.min(count - limit, 24)} of {count - limit}
             </Button>
           </div>
         ) : null}
@@ -1199,7 +1285,7 @@ export function UsageLimitsPooled({
       ) : null}
       {pools.length === 0 && notices.length === 0 && externalLinks.length === 0 ? (
         <p className="text-sm text-muted-foreground">
-          В выбранных окружениях пока нет точных данных о подписках.
+          Accurate subscription data is not available in the selected environments yet.
         </p>
       ) : null}
       <SegmentPopoverContext value={segmentPopover}>

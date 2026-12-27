@@ -2124,6 +2124,42 @@ effectIt.effect("sends new steering text when restarting a manual continuation",
   }),
 );
 
+effectIt.effect(
+  "keeps the original and the intervening instruction when the provider restarts on a steer",
+  () =>
+    Effect.gen(function* () {
+      const harness = makeLocalCommandHarness({
+        text: "Также проверь тему",
+        previousMessages: ["Собери релиз", "Не забудь Linux", "продолжай"],
+        steeringRestart: true,
+        nativeResumeUnsupported: true,
+        sideChat: { contextRun: "delivered" },
+      });
+      // In production the narrow turn-start projection need only contain the
+      // current pointer. Prior steers must come from the scoped second read.
+      const read = harness.getTurnStartContext.getMockImplementation()!;
+      harness.getTurnStartContext.mockImplementation(() =>
+        read().pipe(
+          Effect.map((projection) => ({
+            ...projection,
+            messages: projection.messages.filter(
+              (message) => message.text === "Также проверь тему",
+            ),
+          })),
+        ),
+      );
+      yield* harness.start;
+      const input = harness.startRootRun.mock.calls[0]?.[0];
+      expect(harness.getThreadRecords).toHaveBeenCalledWith(expect.anything(), ["messages"], {
+        messageRoles: ["user"],
+        messageRunIds: [input?.run.id],
+      });
+      expect(input?.message.text).toBe("Также проверь тему");
+      expect(input).toHaveProperty("requestContext", expect.stringContaining("Собери релиз"));
+      expect(input).toHaveProperty("requestContext", expect.stringContaining("Не забудь Linux"));
+    }),
+);
+
 effectIt.effect("continues unsupported native resume with a marked system continuation", () =>
   Effect.gen(function* () {
     const harness = makeLocalCommandHarness({

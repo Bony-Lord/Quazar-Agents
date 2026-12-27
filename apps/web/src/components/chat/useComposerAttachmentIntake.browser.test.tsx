@@ -6,6 +6,7 @@ import { page, userEvent } from "vite-plus/test/browser";
 import { AsyncResult } from "effect/reactivity";
 
 import { act, render } from "../../../test/render";
+import { getI18nSnapshot, publishLocale } from "../../i18n/snapshot";
 import {
   type ComposerImageAttachment,
   DraftId,
@@ -70,6 +71,12 @@ it("offers files and skills in the same attachment menu", async () => {
       onAttachOutputSkill={visual}
     />,
   );
+  const previous = getI18nSnapshot();
+  using _locale = {
+    [Symbol.dispose]: () => publishLocale(previous.locale, previous.translations),
+  };
+  await expect.element(screen.getByRole("button", { name: "Add to message" })).toBeVisible();
+  await act(() => publishLocale("ru", { ru: {} }));
   const opener = screen.getByRole("button", { name: "Добавить к сообщению" });
   await opener.click();
   await expect.element(page.getByRole("menuitem", { name: "Прикрепить файлы" })).toBeVisible();
@@ -78,11 +85,13 @@ it("offers files and skills in the same attachment menu", async () => {
   await opener.click();
   await page.getByRole("menuitem", { name: "Интерактивный вывод" }).click();
   expect(visual).toHaveBeenCalledOnce();
+  await act(() => publishLocale("en", { en: {} }));
+  await expect.element(screen.getByRole("button", { name: "Add to message" })).toBeVisible();
   const files = [
     new File(["hello"], "notes.txt", { type: "text/plain" }),
     new File(["a,b"], "table.csv", { type: "text/csv" }),
   ];
-  await userEvent.upload(screen.getByLabelText("Файлы для вложения"), files);
+  await userEvent.upload(screen.getByLabelText("Files to attach"), files);
   expect(attach.mock.calls[0]?.[0]?.map((file: File) => file.name)).toEqual([
     "notes.txt",
     "table.csv",

@@ -31,14 +31,14 @@ it("requires a separate review and explicit auto update opt-in, keeps untrusted 
   using _bridge = stubGlobal("desktopBridge", { manageSkills });
   await using view = await render(<SkillSubscriptions onSaved={onSaved} />);
   await view.getByRole("textbox").fill(source);
-  await view.getByRole("button", { name: "Проверить", exact: true }).click();
+  await view.getByRole("button", { name: "Check", exact: true }).click();
   await expect.element(view.getByText("<b>Human review</b>")).toBeVisible();
   expect(view.container.querySelector("b")).toBeNull();
   expect(onSaved).not.toHaveBeenCalled();
   const automatic = view.getByRole("checkbox");
   await expect.element(automatic).not.toBeChecked();
   await automatic.click();
-  await view.getByRole("button", { name: "Установить эту версию" }).click();
+  await view.getByRole("button", { name: "Install this version" }).click();
   expect(manageSkills).toHaveBeenLastCalledWith({
     action: "install",
     source,
@@ -46,9 +46,9 @@ it("requires a separate review and explicit auto update opt-in, keeps untrusted 
     automatic: true,
   });
   expect(onSaved).toHaveBeenCalledTimes(1);
-  await view.getByRole("button", { name: "Проверить версию" }).click();
+  await view.getByRole("button", { name: "Check version" }).click();
   await expect.element(view.getByRole("alert")).toBeVisible();
   await expect
-    .element(view.getByRole("button", { name: "Установить эту версию" }))
+    .element(view.getByRole("button", { name: "Install this version" }))
     .not.toBeInTheDocument();
 });

@@ -1,3 +1,4 @@
+import { uiText } from "~/i18n/uiText";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { requestCustomSnooze } from "../components/CustomSnoozeDialog";
 import { openGuestShareDialog } from "../components/chat/guestShareDialogState";
@@ -195,7 +196,7 @@ export function useThreadActionMenu(input: {
       };
       if (action.startsWith("move-folder:")) {
         const target = ProjectId.make(action.slice("move-folder:".length));
-        await reportFailure("Не удалось переместить чат", () =>
+        await reportFailure(uiText("Could not move the thread"), () =>
           updateThreadMetadata({
             environmentId: threadRef.environmentId,
             input: {

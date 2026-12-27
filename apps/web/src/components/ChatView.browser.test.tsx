@@ -434,7 +434,8 @@ it("restores the Keep Awake toggle after its environment setting fails to save",
   await router.load();
   await using _app = await render(<AppRoot router={router} />, { router: false });
   await userEvent.click(page.getByTestId("composer-editor"));
-  const keepAwake = page.getByRole("button", { name: "Не спать", exact: true });
+  await userEvent.click(page.getByRole("button", { name: "Work modes", exact: true }));
+  const keepAwake = page.getByRole("button", { name: "Keep awake while agents work", exact: true });
   await vi.waitFor(() => expect(keepAwake.element().getAttribute("aria-pressed")).toBe("true"));
   const save = vi.fn(() =>
     Effect.fail(

@@ -214,3 +214,23 @@ describe("live panels", () => {
     ).toBe(65.5);
   });
 });
+
+it("isolates a fresh context and invalidates reports and edits addressed to the old list", () => {
+  const previous = start("Private");
+  for (const mode of ["persistent", undefined] as const) {
+    const next = startWorkGoals(previous, {
+      runId: RunId.make("fresh"),
+      mode,
+      source: "fresh",
+      text: "First task here",
+    })!;
+    expect(next.revision).toBeGreaterThan(previous.revision);
+    expect(next.items.map((item) => item.title)).toEqual(mode ? ["First task here"] : []);
+    expect(next.continuations).toBe(0);
+    expect(workGoalInstructions(next, RunId.make("fresh"))).not.toContain("Private");
+    expect(
+      editWorkGoals(next, { revision: previous.revision, change: { type: "pause" } }),
+    ).toBeNull();
+    expect(decodeGoals(next)).toEqual(next);
+  }
+});

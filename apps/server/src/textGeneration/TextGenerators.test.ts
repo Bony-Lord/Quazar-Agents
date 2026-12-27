@@ -87,6 +87,34 @@ it.effect.each([
   }),
 );
 
+it("uses an explicit environment token when the saved key is empty", () => {
+  expect(
+    TextGenerators.resolveTextGeneratorApiKey(
+      {
+        apiKey: "",
+        apiKeyEnv: "MY_TEXT_TOKEN",
+        baseUrl: "https://custom.example/v1",
+      },
+      { MY_TEXT_TOKEN: "  from-env  " },
+    ),
+  ).toBe("from-env");
+});
+
+it("recognizes well-known provider environment tokens without persisting them", () => {
+  expect(
+    TextGenerators.resolveTextGeneratorApiKey(
+      { apiKey: "", baseUrl: "https://openrouter.ai/api/v1" },
+      { OPENROUTER_API_KEY: "router-token" },
+    ),
+  ).toBe("router-token");
+  expect(
+    TextGenerators.resolveTextGeneratorApiKey(
+      { apiKey: "saved", apiKeyEnv: "MISSING", baseUrl: "https://openrouter.ai/api/v1" },
+      { OPENROUTER_API_KEY: "ignored" },
+    ),
+  ).toBe("saved");
+});
+
 it.effect("a turned-off text generator fails instead of calling its API", () =>
   Effect.gen(function* () {
     const upstream = vi.fn<typeof fetch>();

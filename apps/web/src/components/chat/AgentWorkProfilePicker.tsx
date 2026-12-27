@@ -1,6 +1,7 @@
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
 import { AGENT_WORK_PROFILES, resolveAgentWorkModes } from "@t3tools/shared/agentWorkProfiles";
 import {
+  BotIcon,
   BrainIcon,
   GlobeIcon,
   MicroscopeIcon,
@@ -23,6 +24,7 @@ import { Button } from "../ui/button";
 import { useUiLocale } from "../../i18n/uiText";
 
 const icons = {
+  "mt-assistant": BotIcon,
   conductor: NetworkIcon,
   fast: ZapIcon,
   economy: PiggyBankIcon,
@@ -37,6 +39,10 @@ const icons = {
 };
 
 const english = {
+  "mt-assistant": [
+    "MT Code Assistant",
+    "Set up MT Code in chat. Preview changes and see how to undo them.",
+  ],
   conductor: ["Conductor", "Assign independent work to helpers and verify their results."],
   fast: ["Fast", "Run independent tasks in parallel."],
   economy: ["Economy", "Use the lowest-cost capable model."],
@@ -126,6 +132,15 @@ export function AgentWorkProfilePicker({
             {russian ? "Снять все" : "Clear all"}
           </Button>
         </div>
+        <p className="px-2 pb-2 text-xs text-muted-foreground">
+          {projectId
+            ? russian
+              ? "Выбор режимов действует для всех чатов этого проекта."
+              : "Mode selections apply to all chats in this project."
+            : russian
+              ? "Режимы по умолчанию для этой среды."
+              : "Default modes for this environment."}
+        </p>
         <div
           className="max-h-[min(56dvh,30rem)] overflow-y-auto overscroll-contain"
           role="group"

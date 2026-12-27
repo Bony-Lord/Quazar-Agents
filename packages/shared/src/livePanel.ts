@@ -18,7 +18,12 @@ const panelId = (id: unknown) =>
 export function compactGoalText(input: unknown, limit = 280) {
   if (typeof input !== "string") return undefined;
   const text = input.replace(/[\s\u0000-\u001f\u007f]+/g, " ").trim();
-  return text.length > limit ? text.slice(0, limit - 1).trimEnd() + "…" : text || undefined;
+  return text.length > limit
+    ? text
+        .slice(0, limit - 1)
+        .replace(/[\uD800-\uDBFF]$/, "")
+        .trimEnd() + "…"
+    : text || undefined;
 }
 
 function progress(value: unknown) {

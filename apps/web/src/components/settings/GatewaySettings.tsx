@@ -1,3 +1,4 @@
+import { uiText } from "~/i18n/uiText";
 import { useState } from "react";
 import {
   gatewayServices,
@@ -9,13 +10,16 @@ import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { randomUUID } from "../../lib/utils";
 import { Button } from "../ui/button";
+import { Dialog, DialogDescription, DialogHeader, DialogPopup, DialogTitle } from "../ui/dialog";
 import { Input } from "../ui/input";
+import { LocalModelSetup } from "./LocalModelSetup";
 import { SettingsRow, SettingsSection } from "./settingsLayout";
 import {
   apiConnection,
   apiDefaults,
   existingApiAccounts,
   type ApiChoice,
+  type ApiAccountTemplate,
   type ApiAccounts,
 } from "./GatewaySettings.logic";
 
@@ -27,19 +31,21 @@ function ConnectionForm({
   accounts,
   disabled,
   connect,
+  template,
 }: {
   choice: ApiChoice;
+  template?: ApiAccountTemplate;
   accounts: ApiAccounts;
   disabled: boolean;
   connect: (input: GatewayConnectInput) => Promise<boolean>;
 }) {
   const defaults = apiDefaults(choice);
-  const existing = existingApiAccounts(choice, accounts);
+  const existing = template ? [] : existingApiAccounts(choice, accounts);
   const [selected, setSelected] = useState("");
   const [name, setName] = useState("");
-  const [url, setUrl] = useState<string>(defaults.url);
+  const [url, setUrl] = useState<string>(template?.url ?? defaults.url);
   const [apiKey, setApiKey] = useState("");
-  const [models, setModels] = useState(defaults.models);
+  const [models, setModels] = useState(template?.models ?? defaults.models);
   const [newId, setNewId] = useState(() => randomUUID());
   const editable = choice === "custom" || choice === "loopback";
   const switchAccount = (id: string) => {
@@ -50,7 +56,17 @@ function ConnectionForm({
     setModels(account?.models ?? defaults.models);
     setApiKey("");
   };
-  const draft = apiConnection({ choice, accounts, selected, newId, name, models, apiKey, url });
+  const draft = apiConnection({
+    choice,
+    accounts,
+    selected,
+    newId,
+    name,
+    models,
+    apiKey,
+    url,
+    separate: !!template,
+  });
   return (
     <form
       className="flex w-full min-w-0 flex-col gap-2"
@@ -67,23 +83,23 @@ function ConnectionForm({
     >
       {existing.length > 0 && (
         <select
-          aria-label="Аккаунт API"
+          aria-label="API account"
           className={selectStyle}
           disabled={disabled}
           value={selected}
           onChange={(event) => switchAccount(event.target.value)}
         >
-          <option value="">Добавить отдельный аккаунт</option>
+          <option value="">Add a separate account</option>
           {existing.map((item) => (
             <option key={item.id} value={item.id}>
-              Обновить · {item.name}
+              Update · {item.name}
             </option>
           ))}
         </select>
       )}
       <Input
-        aria-label="Название аккаунта"
-        placeholder={"Название · " + defaults.label}
+        aria-label="Account name"
+        placeholder={uiText("Name · ") + defaults.label}
         value={name}
         disabled={disabled}
         maxLength={100}
@@ -91,7 +107,7 @@ function ConnectionForm({
       />
       {editable ? (
         <Input
-          aria-label="Адрес API"
+          aria-label="API URL"
           type="url"
           required
           value={url}
@@ -108,7 +124,7 @@ function ConnectionForm({
       )}
       {choice !== "loopback" && (
         <Input
-          aria-label="Ключ API"
+          aria-label="API key"
           type="password"
           autoComplete="new-password"
           spellCheck={false}
@@ -116,32 +132,32 @@ function ConnectionForm({
           value={apiKey}
           disabled={disabled}
           maxLength={2048}
-          placeholder={choice === "gigachat" ? "Ключ авторизации GigaChat" : "Ключ API"}
+          placeholder={choice === "gigachat" ? "GigaChat authorization key" : "API key"}
           onChange={(event) => setApiKey(event.target.value)}
         />
       )}
       <Input
-        aria-label="Идентификаторы моделей"
+        aria-label="Model IDs"
         value={models}
         maxLength={8192}
         disabled={disabled}
-        placeholder={choice === "custom" ? "model-a, model-b" : "Модели из каталога API"}
+        placeholder={choice === "custom" ? "model-a, model-b" : "Models from the API catalog"}
         required={choice === "custom"}
         onChange={(event) => setModels(event.target.value)}
       />
       <div className="text-xs text-muted-foreground">
         {choice === "samp"
-          ? "Qwen подключается напрямую. При ошибке 403 subscription_required подтвердите подписку в боте DotAi."
+          ? "Qwen connects directly. If you see 403 subscription_required, confirm your subscription in the DotAi bot."
           : choice === "custom"
-            ? "Укажите ID моделей через запятую. Поддерживается HTTPS и /chat/completions."
+            ? "Enter comma-separated model IDs. HTTPS and /chat/completions are supported."
             : choice === "gigachat"
-              ? "Личный API GigaChat. MT обновит токен доступа автоматически."
+              ? "Personal GigaChat API. MT refreshes the access token automatically."
               : choice === "openrouter-free"
-                ? "Только текстовые модели с подтверждённой нулевой ценой. Нужен ваш ключ OpenRouter."
-                : "Укажите ID моделей через запятую или оставьте поле пустым для загрузки каталога."}
+                ? "Only text models with a confirmed zero price. Requires your OpenRouter key."
+                : "Enter comma-separated model IDs or leave blank to load the catalog."}
       </div>
       <Button size="sm" type="submit" disabled={disabled || !draft}>
-        {selected ? "Обновить аккаунт" : "Добавить аккаунт"}
+        {selected ? "Update account" : "Add account"}
       </Button>
     </form>
   );
@@ -151,11 +167,13 @@ export function GatewaySettings({
   environmentId,
   accounts,
   canConnect,
+  newAccount,
   local,
 }: {
   environmentId: EnvironmentId;
   accounts: ApiAccounts;
   canConnect: boolean;
+  newAccount?: { readonly template: ApiAccountTemplate; readonly close: () => void } | undefined;
   local: boolean;
 }) {
   const update = useAtomCommand(serverEnvironment.updateSettings, { reportFailure: true });
@@ -199,16 +217,16 @@ export function GatewaySettings({
             label +
             " · " +
             (account?.enabled && !account.hidden && !account.freeAccountPaused && count
-              ? count + " в каталоге"
-              : "недоступен")
+              ? count + uiText(" in the catalog")
+              : uiText("unavailable"))
           );
         });
         setNotice(summary.join("   /   "));
       } else
         setNotice(
           action === "connect"
-            ? "Подключение сохранено. Выберите модель в чате."
-            : "Каталоги обновлены.",
+            ? uiText("Connection saved. Choose a model in the chat.")
+            : uiText("Catalogs updated."),
         );
       return true;
     } finally {
@@ -216,15 +234,48 @@ export function GatewaySettings({
     }
   };
   return (
-    <SettingsSection title="Модели и API">
+    <SettingsSection title="Models and APIs">
+      {canConnect && newAccount && (
+        <Dialog
+          open
+          onOpenChange={(open) => {
+            if (!open && !pending) newAccount.close();
+          }}
+        >
+          <DialogPopup>
+            <DialogHeader>
+              <DialogTitle>
+                Add account · {apiDefaults(newAccount.template.choice).label}
+              </DialogTitle>
+              <DialogDescription>
+                A separate profile will be created. Your current account and its settings will be
+                preserved.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="px-6 pb-6">
+              <ConnectionForm
+                choice={newAccount.template.choice}
+                template={newAccount.template}
+                accounts={accounts}
+                disabled={disabled}
+                connect={async (input) => {
+                  const ok = await run("connect", input);
+                  if (ok) newAccount.close();
+                  return ok;
+                }}
+              />
+            </div>
+          </DialogPopup>
+        </Dialog>
+      )}
       <SettingsRow
-        title="Бесплатные модели в один клик"
+        title="Free models in one click"
         serverScoped
-        description="MT запросит каталоги Kilo и OpenCode Zen без ключа и отправит «Say OK». Подключатся текстовые модели ответивших сервисов. Лимиты меняются. Сервисы могут сохранять запросы."
+        description="MT will request the Kilo and OpenCode Zen catalogs without a key and send “Say OK”. It will connect text models from services that respond. Limits vary. Services may store requests."
         control={
           <div className="flex flex-wrap gap-2">
             <Button size="sm" disabled={disabled} onClick={() => void run("install")}>
-              {pending === "install" ? "Проверяем доступ…" : "Подключить бесплатно"}
+              {pending === "install" ? "Checking access…" : "Connect for free"}
             </Button>
             <Button
               size="sm"
@@ -232,19 +283,26 @@ export function GatewaySettings({
               disabled={disabled}
               onClick={() => void run("refresh")}
             >
-              {pending === "refresh" ? "Обновляем…" : "Обновить каталоги"}
+              {pending === "refresh" ? "Refreshing…" : "Refresh catalogs"}
             </Button>
           </div>
         }
       />
+      {local && canConnect && (
+        <LocalModelSetup
+          accounts={accounts}
+          disabled={disabled}
+          connect={(input) => run("connect", input)}
+        />
+      )}
       <SettingsRow
-        title="Прямой API"
+        title="Direct API"
         serverScoped
-        description="Текстовый чат без фоновых шлюзов. У каждого аккаунта отдельный ключ. Тарифы определяет сервис. Аккаунты с неизвестной ценой доступны для ручного выбора."
+        description="Text chat without background gateways. Each account has its own key. The service sets the rates. Accounts with unknown prices can be selected manually."
         control={
           <div className="flex w-full min-w-0 flex-col gap-2 sm:w-80">
             <select
-              aria-label="Сервис API"
+              aria-label="API service"
               className={selectStyle}
               value={choice}
               disabled={disabled}
@@ -276,9 +334,9 @@ export function GatewaySettings({
       )}
       {local && (
         <SettingsRow
-          title="Установленные программы"
+          title="Installed applications"
           serverScoped
-          description="Подключить уже установленный GigaCode CLI или локальный OmniRoute."
+          description="Connect an existing GigaCode CLI or a local OmniRoute installation."
           control={
             <div className="flex flex-wrap gap-2">
               {(["gigacode", "omniroute"] as const).map((presetId) => (

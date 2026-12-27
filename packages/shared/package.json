@@ -6,6 +6,7 @@
     "./modelBenchmarks": "./src/modelBenchmarks.ts",
     "./modelInsights": "./src/modelInsights.ts",
     "./agentWorkProfiles": "./src/agentWorkProfiles.ts",
+    "./mtAssistant": "./src/mtAssistant.ts",
     "./workGoals": "./src/workGoals.ts",
     "./livePanel": "./src/livePanel.ts",
     "./skillSafety": "./src/skillSafety.ts",
@@ -502,6 +503,7 @@
       "types": "./src/cliRelease.ts",
       "import": "./src/cliRelease.ts"
     },
+    "./downloadProgress": "./src/downloadProgress.ts",
     "./diffCutLines": {
       "types": "./src/diffCutLines.ts",
       "import": "./src/diffCutLines.ts"

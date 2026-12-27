@@ -7,7 +7,7 @@ import {
 import { expect, it, vi } from "vite-plus/test";
 import { render } from "../../../test/render";
 import { ProfileSyncForm } from "./ProfileSync";
-import { encryptProfile, exportProfile } from "./ProfileSync.logic";
+import { decryptProfile, encryptProfile, exportProfile } from "./ProfileSync.logic";
 import "~/index.css";
 
 const password = "A local test passphrase";
@@ -95,4 +95,40 @@ it("requires confirmation to replace an archive and rereads after a write confli
   await write.click();
   await expect.element(replace).toBeEnabled();
   expect(sync).toHaveBeenLastCalledWith({ action: "read", repository });
+});
+
+it("rotates the verified revision without applying filters or exposing either password to GitHub", async () => {
+  const archive = await makeArchive();
+  const next = "Second passphrase to use";
+  const sync = vi.fn(async (_input: DesktopProfileSyncRequest) => ({ revision, archive }));
+  const apply = vi.fn();
+  await using view = await render(
+    <ProfileSyncForm ru={false} settings={DEFAULT_SERVER_SETTINGS} apply={apply} sync={sync} />,
+  );
+  await view.getByRole("checkbox", { name: /GitHub/ }).click();
+  await view.getByPlaceholder("owner/mt-private").fill(repository);
+  await view.getByLabelText(/Archive password/).fill(password);
+  await view.getByRole("button", { name: "Read from GitHub" }).click();
+  await view.getByText("Change GitHub archive password").click();
+  await view.getByRole("checkbox", { name: /Work modes/ }).click();
+  await view.getByLabelText(/New password/).fill(next);
+  const confirm = view.getByLabelText("Confirm password");
+  await confirm.fill("does not match");
+  const button = view.getByRole("button", { name: "Re-encrypt and replace on GitHub" });
+  await expect.element(button).toBeDisabled();
+  expect(sync).toHaveBeenCalledTimes(1);
+  await confirm.fill(next);
+  await button.click();
+  await expect.element(view.getByText("Archive password changed.")).toBeVisible();
+  expect(apply).not.toHaveBeenCalled();
+  const write = sync.mock.calls[1]?.[0];
+  expect(write).toMatchObject({ action: "write", repository, revision });
+  if (write?.action !== "write") throw new Error("Missing archive");
+  const requests = JSON.stringify(sync.mock.calls);
+  expect(requests).not.toContain(password);
+  expect(requests).not.toContain(next);
+  expect(await decryptProfile(write.archive, next)).toEqual(
+    await decryptProfile(archive, password),
+  );
+  await expect(decryptProfile(write.archive, password)).rejects.toThrow();
 });

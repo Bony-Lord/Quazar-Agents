@@ -1,4 +1,5 @@
 import type { VoiceInputState } from "@t3tools/client-runtime/voice-input";
+import { downloadPercent } from "@t3tools/shared/downloadProgress";
 import { CheckIcon, MicIcon, XIcon } from "lucide-react";
 import { useEffect, useState, type PointerEvent, type ReactElement } from "react";
 
@@ -23,13 +24,17 @@ export function resolveSpeechPresentation(
       return { status: null, active: false };
     case "error":
       return { status: state.error ?? "Voice input failed", active: false };
-    case "preparing":
+    case "preparing": {
+      const percent = downloadPercent(progress?.downloaded, progress?.total);
       return {
-        status: progress
-          ? `Downloading model ${Math.round((progress.downloaded / Math.max(1, progress.total)) * 100)}%`
-          : "Starting…",
+        status: !progress
+          ? "Starting…"
+          : percent === null
+            ? "Downloading model…"
+            : `Downloading model ${percent.toFixed(1)}%`,
         active: true,
       };
+    }
     case "recording":
       return { status: "Recording", active: true };
     case "transcribing":

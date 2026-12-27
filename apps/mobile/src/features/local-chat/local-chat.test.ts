@@ -91,6 +91,28 @@ describe("local chat endpoint validation", () => {
 });
 
 describe("endpoint resolution", () => {
+  it("only replaces the path and preserves query parameters on versioned servers", () => {
+    expect(
+      resolveModelsEndpoint("https://host.local/a/v2/chat/completions?version=1#note", "openai"),
+    ).toBe("https://host.local/a/v2/models?version=1");
+    expect(resolveChatEndpoint("http://models", "openai")).toBe(
+      "http://models/v1/chat/completions",
+    );
+  });
+
+  it.each([
+    ["openai", "/vendor/v1/chat/completions", "/vendor/v1/models"],
+    ["openai", "/proxy/chat/completions", "/proxy/models"],
+    ["ollama", "/proxy/api/chat", "/proxy/api/tags"],
+  ] as const)(
+    "uses the same server prefix for %s chat and model discovery at %s",
+    (format, chat, models) => {
+      const root = "http://localhost:1234";
+      expect(resolveModelsEndpoint(root + chat + "/", format)).toBe(root + models);
+      expect(resolveChatEndpoint(root + models + "/", format)).toBe(root + chat);
+    },
+  );
+
   it("resolves Ollama chat endpoints", () => {
     expect(resolveChatEndpoint("http://localhost:11434", "ollama")).toBe(
       "http://localhost:11434/api/chat",

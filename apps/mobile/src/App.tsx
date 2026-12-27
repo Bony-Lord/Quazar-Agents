@@ -53,6 +53,7 @@ import { RootStack, rootPathnameFromState, workspaceLocationFromState } from "./
 import { appAtomRegistry } from "./state/atom-registry";
 import { subscribeComposerDraftModelReconciliation } from "./state/use-composer-drafts";
 import { environmentThreadShells, threadEnvironment } from "./state/threads";
+import { I18nProvider } from "./i18n/I18nProvider";
 import { environmentShell, shellCachesReadAtom } from "./state/shell";
 import { OverlayPortalHost } from "./components/ui/OverlayPortal";
 import { getAppScheme, getAppSchemeDev, getAppSchemePreview } from "./lib/branding";
@@ -226,18 +227,27 @@ disposeOnFoundationReplace(typeof module === "undefined" ? undefined : module.ho
 // Cached shells are local reads that end in a fraction of this time; the limit keeps a failed
 // read, or a list that does not lay out, from holding the splash screen.
 const SPLASH_WAIT_MS = 1_500;
+const PREFERENCES_FALLBACK_MS = 5_000;
 
 function SplashScreenCoordinator() {
   const { isReady } = useAppearancePreferences();
   const shellCachesRead = useAtomValue(shellCachesReadAtom);
   const homeRowsPending = useLaunchSplashHomeRowsPending();
-  const [waitEnded, setWaitEnded] = useState(false);
+  const [phase, setPhase] = useState<"waiting" | "cache-timeout" | "fallback">("waiting");
   const hidden = useRef(false);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- starts the limit on how long the native splash screen waits for cached shells and their rows
   useEffect(() => {
-    const timer = setTimeout(() => setWaitEnded(true), SPLASH_WAIT_MS);
-    return () => clearTimeout(timer);
+    const cacheTimer = setTimeout(() => {
+      if (!hidden.current) setPhase("cache-timeout");
+    }, SPLASH_WAIT_MS);
+    const preferencesTimer = setTimeout(() => {
+      if (!hidden.current) setPhase("fallback");
+    }, PREFERENCES_FALLBACK_MS);
+    return () => {
+      clearTimeout(cacheTimer);
+      clearTimeout(preferencesTimer);
+    };
   }, []);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- hides the native splash screen once preferences have loaded and the cached rows are laid out
@@ -248,13 +258,14 @@ function SplashScreenCoordinator() {
       // Home holds the splash in a layout effect of the commit that gives it rows. That can be
       // this commit, after this render read the store.
       homeRowsPending: homeRowsPending || launchSplashHomeRowsPending(),
-      waitEnded,
+      waitEnded: phase !== "waiting",
+      fallbackDue: phase === "fallback",
     });
     if (!canHide || hidden.current) return;
     hidden.current = true;
     settleLaunchSplashHomeRows();
     void SplashScreen.hide();
-  }, [isReady, shellCachesRead, homeRowsPending, waitEnded]);
+  }, [isReady, shellCachesRead, homeRowsPending, phase]);
 
   return null;
 }
@@ -265,7 +276,9 @@ export default function App() {
       <CloudAuthProvider>
         <SelfHostedNotificationsProvider>
           <AppearancePreferencesProvider>
-            <AppContent />
+            <I18nProvider>
+              <AppContent />
+            </I18nProvider>
           </AppearancePreferencesProvider>
         </SelfHostedNotificationsProvider>
       </CloudAuthProvider>

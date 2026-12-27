@@ -402,7 +402,7 @@ it("skips paid, disabled, exhausted and failed routes and honors actual quota re
 });
 
 it("honors a project provider override before choosing Auto", () => {
-  const fortniteProject = ProjectId.make("83b4a9a2-6f06-4dee-bf7d-55a408b523db");
+  const fortniteProject = ProjectId.make("00000000-0000-4000-8000-000000000042");
   const settings = {
     ...input.settings,
     projectSettingsOverrides: {

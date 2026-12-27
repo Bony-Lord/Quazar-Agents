@@ -1,5 +1,7 @@
 import type { ServerSettings } from "@t3tools/contracts";
 
+import { stripWorkProfile } from "./workGoals.ts";
+
 const BUILT_IN_SKILLS = [
   {
     name: "skill-vetter",
@@ -16,7 +18,8 @@ const BUILT_IN_SKILLS = [
     group: "routing",
     description:
       "Ищет доступные бесплатные API, модели на компьютере и ограничения бесплатных тарифов.",
-    match: /бесплатн.{0,30}(?:модел|нейрон|ии\b|api|апи)|free.{0,18}(?:llm|models?|api)/iu,
+    match:
+      /бесплатн.{0,30}(?:модел|нейрон|ии(?!\p{L})|api|апи)|\bfree(?:[\s-]+[a-z]+){0,2}[\s-]+(?:llms?|models?|apis?)\b/iu,
     instructions:
       "Use the current MT provider catalog first. Consider local Ollama, OpenCode Zen free models, Kilo free, OpenRouter :free, and supported free quotas at Gemini, Groq, Cerebras, Cloudflare Workers AI, GitHub Models, Hugging Face and Mistral. Confirm current price, account requirements, context, reset, privacy and regional limits from official sources. Separate configured and tested from candidates. Never expose a key, enable paid fallback, sign up, or send private data to a new route on your own.",
   },
@@ -45,7 +48,7 @@ const BUILT_IN_SKILLS = [
     description: "Ведёт этапы, зависимости и прогресс в плавающем окне.",
     match: /доск.{0,12}задач|окн.{0,12}прогресс|мини.?окн|project board|progress widget/iu,
     instructions:
-      "Maintain one live mt-panel snapshot. Give tasks stable IDs, name dependencies and keep only verified results in done. Update the same panel after milestones. Use null for unknown completion. Keep the next step specific.",
+      "Start with a short plan of verifiable steps. Show the current step, blockers and next check in one panel. Keep task IDs stable and use done only with evidence. Refresh at milestones. Use null for unknown progress. Stay within the requested scope.",
   },
   {
     name: "workspace-care",
@@ -74,6 +77,66 @@ const BUILT_IN_SKILLS = [
     instructions:
       "Specify the decision and what could disprove it. Test the leading hypothesis and a strong alternative against the same evidence. Resolve contradictions with a focused experiment. Stop when the result is reproducible and remaining uncertainty is explicit.",
   },
+  {
+    name: "project-map",
+    label: "Навигация по проекту",
+    group: "navigation",
+    description: "Находит точки входа, зависимости и затронутые тесты по карте проекта.",
+    match:
+      /(?:больш|крупн|огромн).{0,10}(?:проект|репозитор|кодово)|карт.{0,8}(?:проект|репозитор)|\b(?:large (?:project|repo(?:sitory)?|codebase)|monorepo|map (?:the )?codebase)\b/iu,
+    instructions:
+      "Start with existing repository instructions and any current index. Trace the entry point, changed symbols, callers and nearest tests. Verify references against the current revision and dirty files. Refresh only stale sections. Keep short path and symbol anchors for the next step. Avoid generated trees and whole-repository dumps.",
+  },
+  {
+    name: "token-budget",
+    label: "Экономия токенов",
+    group: "efficiency",
+    description: "Использует прежние результаты и перечитывает только изменения.",
+    match:
+      /(?:сократ|эконом|уменьш|сниз|меньше).{0,28}(?:токен|перечит)|не перечитыв|(?:token (?:budget|savings)|(?:reduce|save|fewer).{0,15}tokens|avoid re-?reading)/iu,
+    instructions:
+      "Reuse verified results keyed by file and revision. Check working tree changes too. Read only missing ranges. Filter large output at the source, retain full evidence locally when needed and pass small excerpts. Keep decisions, blockers and next check in one checkpoint. Do not truncate required user deliverables.",
+  },
+  {
+    name: "mt-guide",
+    label: "Работа в MT Code",
+    group: "product",
+    description: "Уточняет доступные инструменты, профили и разрешения перед действием.",
+    match:
+      /(?:в|через|настро.{0,8})\s+(?:mt|мт)(?:\s+(?:code|код))?(?=\s|[,.?!]|$)|\b(?:use|in|configure|through) mt code\b/iu,
+    instructions:
+      "Inspect the connected MT tools and current project settings before choosing a route. Use accounts and providers for setup, model picker for chat, preview tools for MT web profiles and authorized desktop browser tools for personal Chrome. Check the target profile and privacy mode. Use only supported actions, keep login in the user's browser, and never move cookies or secrets between profiles. Verify changes in the intended environment.",
+  },
+  {
+    name: "model-comparison",
+    label: "Сравнение моделей",
+    group: "evaluation",
+    description: "Сопоставляет оценки, источники и реальные проверки без вымышленных результатов.",
+    match:
+      /сравни.{0,22}(?:модел|нейрон|ии(?!\p{L}))|\bcompare.{0,25}\b(?:models?|llms?|benchmarks?)\b/iu,
+    instructions:
+      "Match exact model, variant and benchmark version. Compare like metrics with source, date and direction. Keep local measurements separate from public scores. Show missing results as unknown. Use identical public test prompts only with authorized routes. Include latency, resource requirements, limits and failure cases where available.",
+  },
+  {
+    name: "release-check",
+    label: "Подготовка выпуска",
+    group: "delivery",
+    description: "Проверяет версию, артефакты, обновление и сборку перед публикацией.",
+    match:
+      /(?:перед|подготов|сдела|довед|проверь).{0,22}(?:релиз|выпуск|публикаци)|\b(?:prepare|verify|before|publish|ship).{0,20}\brelease\b/iu,
+    instructions:
+      "Confirm the intended repository, revision and version. Check release scope, changed behavior, packaging and upgrade from a previous version in isolation. Match versions, hashes, sizes and feed URLs to the actual assets. Publish only verified artifacts with permission. Check the published result before reporting success.",
+  },
+  {
+    name: "change-review",
+    label: "Проверка изменений",
+    group: "review",
+    description: "Проверяет изменения на регрессии, потерю данных и ошибки прав доступа.",
+    match:
+      /ревью.{0,16}(?:изменени|правок|кода)|(?:код|code)[ -]?review|review (?:the )?(?:diff|changes|patch)\b/iu,
+    instructions:
+      "Review the actual change and its callers. Prioritize reproducible regressions, permission boundaries, data loss and races. Try to disprove each concern with the nearest test or counterexample. Report concrete impact and file locations, and distinguish unverified risks from confirmed defects.",
+  },
 ] as const;
 
 export type SkillPreferences = ServerSettings["agentSkillPreferences"];
@@ -96,20 +159,74 @@ export function orderedBuiltInSkills(preferences: SkillPreferences) {
     (a, b) => (ranks.get(a.name) ?? 100) - (ranks.get(b.name) ?? 100),
   );
 }
-export function selectBuiltInSkills(text: string, preferences: SkillPreferences, discover = false) {
-  const requested = new Set(
-    [...text.matchAll(/(?:^|\s)\$([a-z0-9-]+)(?=\s|[.,?!]|$)/giu)].map((match) =>
-      match[1]!.toLowerCase(),
-    ),
+// A code sample or quoted conversation can mention skills the current request
+// never asked to use. Work line by line so an unclosed fence stays excluded.
+function requestProse(text: string) {
+  if (!/[\x60~>]/u.test(text)) return text;
+  let fence: string | undefined;
+  const prose: string[] = [];
+  for (const line of text.split(/\r?\n/u)) {
+    const marker = /^ {0,3}(`{3,}|~{3,})/u.exec(line)?.[1];
+    if (fence) {
+      if (marker?.startsWith(fence) && line.trim() === marker) fence = undefined;
+    } else if (marker) {
+      fence = marker;
+    } else if (!line.trimStart().startsWith(">")) {
+      prose.push(line.replace(/`[^`\n]*`/gu, " "));
+    }
+  }
+  return prose.join("\n");
+}
+
+// Plan substantial requests in this turn. Auto-selection never enables persistent execution.
+function needsProjectBoard(text: string) {
+  if (
+    /(?:без|не (?:делай|показывай|составляй))\s+(?:план|панел|окон|доск)|\b(?:no|without|skip|do not show)\s+(?:a |the )?(?:plan|progress panel|board|widget)\b/iu.test(
+      text,
+    )
+  )
+    return false;
+  const actions = text.match(
+    /(?:^|[\s,;])(?:добавь|исправь|сделай|разберись|проверь|запусти|собери|подготовь|перенеси|настрой|сравни|напиши|обнови|реализуй|создай|покажи|выпусти|протестируй|установи|add|implement|fix|investigate|build|test|verify|migrate|prepare|configure|publish|compare|create|update|install|deploy|run|write)(?=[\s,.!?:;]|$)/giu,
   );
+  if (!actions) return false;
+  if (actions.length >= 3 || (text.length >= 600 && actions.length >= 2)) return true;
+  return (text.match(/^\s*(?:[-*•]|\d{1,3}[.)])\s+\S/gmu)?.length ?? 0) >= 3;
+}
+
+export function selectBuiltInSkills(
+  text: string,
+  preferences: SkillPreferences,
+  discover = false,
+  delegated = false,
+) {
+  const request = stripWorkProfile(text);
+  if (request.trimStart().startsWith("/")) return [];
+  const prose = requestProse(request);
+  if (!prose.trim()) return [];
+  const requested = new Set<string>();
+  for (const match of prose.matchAll(/(?:^|[\s([{"'«])\$([a-z0-9-]+)(?=$|[\s.,!?;:)\]}"'»])/giu)) {
+    requested.add(match[1]!.toLowerCase());
+  }
   const available = orderedBuiltInSkills(preferences).filter(
     (entry) => !preferences?.disabled.includes(entry.name),
   );
-  const explicit = available.filter((entry) => requested.has(entry.name));
+  // A helper gets only skills explicitly named in its own brief. Coordination,
+  // discovery and the live project board belong to the parent thread.
+  const explicit = available.filter(
+    (entry) =>
+      requested.has(entry.name) &&
+      (!delegated || !["execution", "discovery", "tracking"].includes(entry.group)),
+  );
+  if (delegated) return explicit.slice(0, 3);
+  // Do not classify a skill-like path or an unknown $name as prose.
+  const tail = prose.slice(-6000).replace(/(?:https?:\/\/\S+|\$[\w-]+)/giu, " ");
   const automatic = available.filter(
     (entry) =>
       !requested.has(entry.name) &&
-      (entry.match.test(text.slice(-6000)) || (discover && entry.name === "skill-search")),
+      (entry.match.test(tail) ||
+        (discover && entry.name === "skill-search") ||
+        (entry.name === "project-board" && needsProjectBoard(tail))),
   );
   const groups = new Set<string>();
   return [...explicit, ...automatic]
@@ -126,11 +243,13 @@ const LIVE_PANEL_INSTRUCTION =
 export function builtInSkillInstructions(
   text: string,
   preferences: SkillPreferences,
-  discover: boolean,
-  project: boolean,
+  options: { discover: boolean; project: boolean; delegated: boolean; goalRegistry?: boolean },
 ) {
-  const selected = selectBuiltInSkills(text, preferences, discover);
-  const panel = project || selected.some((entry) => entry.name === "project-board");
+  const selected = selectBuiltInSkills(text, preferences, options.discover, options.delegated);
+  const panel =
+    !options.delegated &&
+    !options.goalRegistry &&
+    (options.project || selected.some((entry) => entry.name === "project-board"));
   return [
     ...(selected.length
       ? [
