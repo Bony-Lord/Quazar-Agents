@@ -90,6 +90,7 @@ vi.mock("../state/environments", () => ({
       : null,
 }));
 vi.mock("../hooks/useSettings", () => ({
+  subscribeClientSettings: () => () => {},
   updateClientSettings: vi.fn(),
   getClientSettings: () => ({ ...DEFAULT_CLIENT_SETTINGS, ...mocks.settings }),
   isClientSettingsHydrated: () => true,

@@ -7,7 +7,8 @@ import {
 import type { BackgroundPolicySnapshot, EnvironmentId } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigate } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useReducer, useRef } from "react";
+import { useStableCallback } from "~/hooks/useStableCallback";
+import { useEffect, useState, useRef } from "react";
 import { allowThreadSound } from "../../threadNotifications";
 import { projectThreadAwarenessV2, type AgentAwarenessState } from "@t3tools/shared/agentAwareness";
 import * as Option from "effect/Option";
@@ -84,10 +85,12 @@ function BrowserNotificationPolicyObserver({
   );
   const policy = Option.getOrNull(AsyncResult.value(result));
 
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Publish the connected environment policy to the browser notification registry.
   useEffect(() => {
     onChanged(environmentId, policy);
   }, [environmentId, onChanged, policy]);
 
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Remove the environment from the notification registry on disconnect.
   useEffect(
     () => () => {
       onChanged(environmentId, null);
@@ -114,10 +117,7 @@ export function DesktopNotificationCoordinator() {
     reportDefect: false,
   });
   const backgroundPoliciesRef = useRef(new Map<EnvironmentId, BackgroundPolicySnapshot>());
-  const [backgroundPolicyGeneration, markBackgroundPoliciesChanged] = useReducer(
-    (generation: number) => generation + 1,
-    0,
-  );
+  const [readyPolicies, setReadyPolicies] = useState<ReadonlySet<EnvironmentId>>(() => new Set());
   const previousStatesRef = useRef<ReadonlyMap<string, AgentAwarenessState | null> | null>(null);
   const previousAuthoritativeEnvironmentIdsRef = useRef<ReadonlySet<string>>(new Set());
   // Reconciliation consumes an edge once. Keep it here until the browser's same-environment
@@ -128,6 +128,7 @@ export function DesktopNotificationCoordinator() {
   const notificationOperationsRef = useRef(Promise.resolve());
   const lifecycleGenerationRef = useRef(0);
 
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Invalidate outstanding OS notification requests when this coordinator unmounts.
   useEffect(() => {
     lifecycleGenerationRef.current += 1;
     return () => {
@@ -135,23 +136,22 @@ export function DesktopNotificationCoordinator() {
     };
   }, []);
 
-  const enqueueNotificationOperations = useCallback((operation: () => Promise<void>) => {
+  const enqueueNotificationOperations = useStableCallback((operation: () => Promise<void>) => {
     notificationOperationsRef.current = notificationOperationsRef.current
       .then(operation)
       .catch(() => undefined);
-  }, []);
+  });
 
-  const activateTarget = useCallback(
+  const activateTarget = useStableCallback(
     (target: { readonly environmentId: EnvironmentId; readonly threadId: string }) => {
       void navigate({
         to: "/$environmentId/$threadId",
         params: target,
       });
     },
-    [navigate],
   );
 
-  const updateBackgroundPolicy = useCallback(
+  const updateBackgroundPolicy = useStableCallback(
     (environmentId: EnvironmentId, policy: BackgroundPolicySnapshot | null) => {
       if (policy === null) {
         if (!backgroundPoliciesRef.current.delete(environmentId)) {
@@ -163,61 +163,55 @@ export function DesktopNotificationCoordinator() {
         }
         backgroundPoliciesRef.current.set(environmentId, policy);
       }
-      markBackgroundPoliciesChanged();
+      setReadyPolicies(new Set(backgroundPoliciesRef.current.keys()));
     },
-    [],
   );
 
-  const observed = useMemo(() => {
-    const projectsByKey = new Map(
-      projects.map((project) => [
-        scopedProjectKey(scopeProjectRef(project.environmentId, project.id)),
-        project,
-      ]),
+  const projectsByKey = new Map(
+    projects.map((project) => [
+      scopedProjectKey(scopeProjectRef(project.environmentId, project.id)),
+      project,
+    ]),
+  );
+
+  const observed = threads.flatMap((thread) => {
+    const project = projectsByKey.get(
+      scopedProjectKey(scopeProjectRef(thread.environmentId, thread.projectId)),
     );
+    if (!project) {
+      return [];
+    }
+    const target = scopeThreadRef(thread.environmentId, thread.id);
+    return [
+      {
+        key: scopedThreadKey(target),
+        target,
+        state: projectThreadAwarenessV2({
+          environmentId: thread.environmentId,
+          project,
+          thread: thread.source,
+        }),
+      },
+    ];
+  });
 
-    return threads.flatMap((thread) => {
-      const project = projectsByKey.get(
-        scopedProjectKey(scopeProjectRef(thread.environmentId, thread.projectId)),
-      );
-      if (!project) {
-        return [];
-      }
-      const target = scopeThreadRef(thread.environmentId, thread.id);
-      return [
-        {
-          key: scopedThreadKey(target),
-          target,
-          state: projectThreadAwarenessV2({
-            environmentId: thread.environmentId,
-            project,
-            thread: thread.source,
-          }),
-        },
-      ];
-    });
-  }, [projects, threads]);
-
-  const completionContexts = useMemo(
-    () =>
-      new Map(
-        threads.map((thread) => [
-          scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id)),
-          {
-            assistantMessageId: thread.latestRun?.assistantMessageId ?? null,
-            runId: thread.latestRun?.runId ?? null,
-            // The shell already carries the newest visible message, so most
-            // completions need no snapshot load for their preview.
-            latestVisibleMessage: thread.source.latestVisibleMessage,
-            updatedAt: thread.updatedAt,
-            supportsPagination:
-              serverConfigs.get(thread.environmentId)?.threadSnapshotPagination === true,
-          },
-        ]),
-      ),
-    [serverConfigs, threads],
+  const completionContexts = new Map(
+    threads.map((thread) => [
+      scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id)),
+      {
+        assistantMessageId: thread.latestRun?.assistantMessageId ?? null,
+        runId: thread.latestRun?.runId ?? null,
+        // The shell already carries the newest visible message, so most
+        // completions need no snapshot load for their preview.
+        latestVisibleMessage: thread.source.latestVisibleMessage,
+        updatedAt: thread.updatedAt,
+        supportsPagination:
+          serverConfigs.get(thread.environmentId)?.threadSnapshotPagination === true,
+      },
+    ]),
   );
 
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Subscribe to notification clicks from the Electron bridge.
   useEffect(() => {
     if (!bridge) {
       return;
@@ -225,6 +219,7 @@ export function DesktopNotificationCoordinator() {
     return bridge.onActivated(activateTarget);
   }, [activateTarget, bridge]);
 
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Clear delivered OS and browser notifications when the preference is turned off.
   useEffect(() => {
     if (!settingsHydrated || settings.enabled) {
       return;
@@ -237,6 +232,7 @@ export function DesktopNotificationCoordinator() {
     }
   }, [bridge, enqueueNotificationOperations, settings.enabled, settingsHydrated]);
 
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Reconcile live thread changes with notifications already delivered to the operating system.
   useEffect(() => {
     if ((isElectron && !bridge) || !settingsHydrated) {
       return;
@@ -262,7 +258,7 @@ export function DesktopNotificationCoordinator() {
       if (transition.type === "dismiss") {
         pendingBrowserTransitionsRef.current.delete(transitionKey);
         transitions.push(transition);
-      } else if (!bridge && !backgroundPoliciesRef.current.has(transition.state.environmentId)) {
+      } else if (!bridge && !readyPolicies.has(transition.state.environmentId)) {
         pendingBrowserTransitionsRef.current.set(transitionKey, transition);
       } else {
         pendingBrowserTransitionsRef.current.delete(transitionKey);
@@ -275,7 +271,7 @@ export function DesktopNotificationCoordinator() {
           pendingBrowserTransitionsRef.current.delete(transitionKey);
           continue;
         }
-        if (!backgroundPoliciesRef.current.has(transition.state.environmentId)) {
+        if (!readyPolicies.has(transition.state.environmentId)) {
           continue;
         }
         pendingBrowserTransitionsRef.current.delete(transitionKey);
@@ -329,8 +325,13 @@ export function DesktopNotificationCoordinator() {
         }
 
         const target = scopeThreadRef(transition.state.environmentId, transition.state.threadId);
-        const silent=()=>!getClientSettings().desktopNotifications.soundEnabled ||
-          !allowThreadSound(readThreadShell(target),getClientSettings().subagentSoundsEnabled,transition.event!=="completion");
+        const silent = () =>
+          !getClientSettings().desktopNotifications.soundEnabled ||
+          !allowThreadSound(
+            readThreadShell(target),
+            getClientSettings().subagentSoundsEnabled,
+            transition.event !== "completion",
+          );
         const transitionIsCurrent = () => {
           const currentThread = readThreadShell(target);
           if (currentThread === null) {
@@ -469,7 +470,7 @@ export function DesktopNotificationCoordinator() {
     bridge,
     activateTarget,
     authoritativeEnvironmentIds,
-    backgroundPolicyGeneration,
+    readyPolicies,
     completionContexts,
     enqueueNotificationOperations,
     loadCompletionSnapshot,

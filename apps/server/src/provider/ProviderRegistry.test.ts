@@ -435,6 +435,13 @@ const layerTestNodeServices = Layer.mergeAll(
   }),
   Layer.mock(CodexInstallation.CodexInstallation)({
     managedDirectory: "unused-managed-installation",
+    acquire: () =>
+      Effect.fail(
+        new CodexInstallation.CodexInstallationError({
+          operation: "acquire",
+          detail: "No shared installation in this fixture.",
+        }),
+      ),
   }),
   Layer.mock(ServerSecretStore.ServerSecretStore)({}),
   Layer.succeed(ServerEnvironment.ServerEnvironmentIdentity, {
@@ -2012,17 +2019,20 @@ it.layer(
         const manifest = yield* Ref.make(ModelManifest.BUNDLED_MODEL_MANIFEST);
         const updateEvents = yield* Ref.make<ReadonlyArray<string>>([]);
         const hookFails = yield* Ref.make(false);
-        const makeInstance = (name: string) =>
+        const enteredCatalog = yield* Deferred.make<void>();
+        const releaseCatalog = yield* Deferred.make<void>();
+        const holdCatalog = yield* Ref.make(false);
+        const makeInstance = (name: string, signedIn = true) =>
           Effect.gen(function* () {
             const driver = ProviderDriverKind.make("codex");
             const instanceId = ProviderInstanceId.make(name);
             const provider = {
               instanceId,
               driver,
-              status: "ready",
+              status: signedIn ? "ready" : "error",
               enabled: true,
               installed: true,
-              auth: { status: "authenticated" },
+              auth: { status: signedIn ? "authenticated" : "unauthenticated" },
               checkedAt: "2026-06-10T00:00:00.000Z",
               version: "1.0.0",
               models: [],
@@ -2052,7 +2062,14 @@ it.layer(
                     ),
                   ),
                 getSnapshot: Effect.succeed(provider),
-                refresh: Ref.update(probes, (count) => count + 1).pipe(Effect.as(provider)),
+                refresh: Effect.gen(function* () {
+                  yield* Ref.update(probes, (count) => count + 1);
+                  if (signedIn && (yield* Ref.get(holdCatalog))) {
+                    yield* Deferred.succeed(enteredCatalog, undefined);
+                    yield* Deferred.await(releaseCatalog);
+                  }
+                  return provider;
+                }),
                 streamChanges: Stream.empty,
                 applyUsageLimits: () => Effect.void,
               },
@@ -2083,7 +2100,8 @@ it.layer(
           });
         const first = yield* makeInstance("codex_first");
         const second = yield* makeInstance("codex_second");
-        const instances = [first.instance, second.instance];
+        const signedOut = yield* makeInstance("codex_signed_out", false);
+        const instances = [first.instance, second.instance, signedOut.instance];
         const layerInstanceRegistry = Layer.succeed(
           ProviderInstanceRegistry.ProviderInstanceRegistry,
           {
@@ -2150,6 +2168,7 @@ it.layer(
 
           // An opened model picker probes only when the manifest differs from what the last pass saw.
           const probesBefore = yield* Ref.get(second.probes);
+          const loggedOutBefore = yield* Ref.get(signedOut.probes);
           yield* registry.refreshModelCatalog;
           assert.strictEqual(yield* Ref.get(second.probes), probesBefore);
           assert.strictEqual(yield* readCachedVersion("codex_second-package", "3.0.0"), "2.0.0");
@@ -2160,8 +2179,26 @@ it.layer(
           yield* registry.refreshModelCatalog;
           yield* registry.refreshModelCatalog;
           assert.strictEqual(yield* Ref.get(second.probes), probesBefore + 1);
+          // Opening the picker cannot discover new account models before sign-in.
+          assert.strictEqual(yield* Ref.get(signedOut.probes), loggedOutBefore);
           // A changed manifest also rechecks latest CLI versions.
           assert.strictEqual(yield* readCachedVersion("codex_second-package", "3.0.0"), "3.0.0");
+
+          // An explicit refresh arriving during picker discovery must still check logins.
+          yield* Ref.set(holdCatalog, true);
+          yield* Ref.set(manifest, {
+            ...ModelManifest.BUNDLED_MODEL_MANIFEST,
+            updatedAt: "2999-01-02T00:00:00Z",
+          });
+          const picker = yield* registry.refreshModelCatalog.pipe(Effect.forkChild);
+          yield* Deferred.await(enteredCatalog);
+          const explicit = yield* registry
+            .refresh()
+            .pipe(Effect.forkChild({ startImmediately: true }));
+          yield* Deferred.succeed(releaseCatalog, undefined);
+          yield* Fiber.join(picker);
+          yield* Fiber.join(explicit);
+          assert.strictEqual(yield* Ref.get(signedOut.probes), loggedOutBefore + 1);
 
           yield* first.takeMaintenanceReads;
           yield* Ref.set(updateEvents, []);
@@ -2492,6 +2529,21 @@ it.layer(
           yield* registry.refreshWorkspaceSnapshot({ instanceId, cwd: "/workspace" });
           assert.deepStrictEqual((yield* workspaceOf)?.skills, []);
 
+          // Codex can answer skills/list and supply built-in commands even before login.
+          yield* Ref.set(scanResult, {
+            ...unhealthyProvider,
+            auth: { status: "unauthenticated" },
+            slashCommands: [COMPACT_SLASH_COMMAND],
+            skills: firstSkills,
+          });
+          yield* registry.refreshWorkspaceSnapshot({ instanceId, cwd: "/workspace" });
+          yield* TestClock.adjust("12 seconds");
+          yield* Ref.set(scanResult, { ...unhealthyProvider, skills: laterSkills });
+          yield* registry.refreshWorkspaceSnapshot({ instanceId, cwd: "/workspace" });
+          assert.deepStrictEqual((yield* workspaceOf)?.skills, firstSkills);
+          assert.strictEqual((yield* workspaceOf)?.slashCommandsPending, undefined);
+
+          yield* TestClock.adjust(PROVIDER_WORKSPACE_SNAPSHOT_TTL_MS);
           const discoveredCommand = { name: "review", description: "Review changes" };
           yield* Ref.set(scanResult, {
             ...unhealthyProvider,
@@ -3483,6 +3535,54 @@ it.layer(
           ]);
         }).pipe(Effect.provide(runtimeServices));
       }),
+    );
+
+    it.effect(
+      "keeps live estimates across refreshes without carrying one login's quota into another",
+      () =>
+        Effect.gen(function* () {
+          const original = {
+            ...codexUpdateSnapshot("current"),
+            auth: { status: "authenticated" as const, email: "one@example.test" },
+          };
+          const snapshot = yield* Ref.make<ServerProvider>(original);
+          const runtimeServices = yield* buildRegistryOverSnapshot(snapshot);
+          yield* Effect.gen(function* () {
+            const registry = yield* ProviderRegistry.ProviderRegistry;
+            yield* registry.refresh(original.driver);
+            const stats = {
+              forecasts: [],
+              performance: [
+                {
+                  task: "quick" as const,
+                  model: "m",
+                  completed: 4,
+                  attempts: 5,
+                  lastAt: 1,
+                  tokens: 120,
+                  latencyMs: 1,
+                },
+              ],
+            };
+            const publish = registry.setUsageHistory!;
+            yield* publish(new Map([["codex", stats]]));
+            const current = yield* registry.getProviders;
+            expect(decodeServerProvider(encodeServerProvider(current[0]!)).usageHistory).toEqual(
+              stats,
+            );
+            yield* publish(new Map([["codex", { ...stats }]]));
+            assert.strictEqual(yield* registry.getProviders, current);
+            expect((yield* registry.refresh(original.driver))[0]?.usageHistory).toEqual(stats);
+            yield* Ref.set(snapshot, {
+              ...original,
+              auth: { ...original.auth, email: "two@example.test" },
+            });
+            expect(
+              (yield* registry.refreshInstance(original.instanceId))[0]?.usageHistory,
+            ).toBeUndefined();
+            expect((yield* registry.getProviders)[0]?.usageHistory).toBeUndefined();
+          }).pipe(Effect.provide(runtimeServices));
+        }),
     );
 
     describe("update results across refreshes", () => {

@@ -10,6 +10,7 @@ import {
   DEEP_LINK_CHANNEL,
   DEEP_LINK_SUBSCRIBE_CHANNEL,
   DEEP_LINK_UNSUBSCRIBE_CHANNEL,
+  SYNC_HTML_FULLSCREEN_CHANNEL,
 } from "../ipc/channels.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as DesktopIpc from "../ipc/DesktopIpc.ts";
@@ -267,6 +268,7 @@ interface TestEnvironmentOverrides {
   readonly baseName?: string;
   readonly isDevelopment?: boolean;
   readonly isPackaged?: boolean;
+  readonly isolatedLaunch?: boolean;
   readonly platform?: NodeJS.Platform;
 }
 
@@ -274,6 +276,7 @@ const makeServices = (harness: TestHarness, overrides: TestEnvironmentOverrides 
   const environment = DesktopEnvironment.DesktopEnvironment.of({
     isDevelopment: overrides.isDevelopment ?? false,
     isPackaged: overrides.isPackaged ?? false,
+    isolatedLaunch: overrides.isolatedLaunch ?? false,
     platform: overrides.platform ?? "darwin",
     branding: { baseName: overrides.baseName ?? "T3 Code" },
   } as unknown as DesktopEnvironment.DesktopEnvironment["Service"]);
@@ -393,6 +396,7 @@ describe("DesktopDeepLink", () => {
         );
         renderer.send.mockImplementation((channel, ...args) => events.emit(channel, {}, ...args));
         preloadElectron.invoke.mockImplementation((channel: string, raw: unknown) => {
+          if (channel === SYNC_HTML_FULLSCREEN_CHANNEL) return Promise.resolve();
           const handler = harness.ipcHandlers.get(channel);
           assert.isDefined(handler);
           const delayReply = channel === DEEP_LINK_SUBSCRIBE_CHANNEL && first;
@@ -407,7 +411,10 @@ describe("DesktopDeepLink", () => {
           calls.push(call);
           return call;
         });
-        yield* Effect.promise(() => import("../preload.ts"));
+        vi.stubGlobal("document", { fullscreenElement: null, addEventListener: vi.fn() });
+        yield* Effect.promise(() => import("../preload.ts")).pipe(
+          Effect.ensuring(Effect.sync(() => vi.unstubAllGlobals())),
+        );
         const bridge = preloadElectron.exposeInMainWorld.mock.calls.find(
           ([name]) => name === "desktopBridge",
         )?.[1] as DesktopBridge;
@@ -512,14 +519,19 @@ describe("DesktopDeepLink", () => {
     });
   });
 
-  it.effect("does not claim the scheme for unpackaged or Linux builds", () => {
+  it.effect("does not claim the scheme for unpackaged, Linux or isolated builds", () => {
     const dev = makeHarness();
     const linux = makeHarness();
+    const isolated = makeHarness();
 
     return Effect.gen(function* () {
       yield* configureWith(makeServices(dev, { isPackaged: false, platform: "win32" }));
       yield* configureWith(makeServices(linux, { isPackaged: true, platform: "linux" }));
+      yield* configureWith(
+        makeServices(isolated, { isPackaged: true, platform: "win32", isolatedLaunch: true }),
+      );
 
+      assert.deepEqual(isolated.registeredSchemes, []);
       assert.deepEqual(dev.registeredSchemes, []);
       assert.deepEqual(linux.registeredSchemes, []);
     });

@@ -13,7 +13,7 @@ import { isLatestRunSettled } from "~/session-logic";
 export function detectNewTurnCompletions(
   threads: ReadonlyArray<EnvironmentThreadShell>,
   previousCompletions: Readonly<Record<string, string>>,
-  subagentSoundsEnabled=false,
+  subagentSoundsEnabled = false,
 ): {
   readonly hasNewCompletion: boolean;
   readonly completedThreadKeys: readonly string[];
@@ -51,7 +51,7 @@ export function detectNewTurnCompletions(
 
     if (previousState !== completedAt) {
       nextCompletions[threadKey] = completedAt;
-      if(allowThreadSound(thread,subagentSoundsEnabled)) completedThreadKeys.push(threadKey);
+      if (allowThreadSound(thread, subagentSoundsEnabled)) completedThreadKeys.push(threadKey);
     }
   }
 
@@ -89,6 +89,7 @@ export function useTurnCompletionSound(): void {
   const viewedThreadKey = useViewedThreadKey();
   const knownCompletionsRef = useRef<Record<string, string>>({});
 
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Play audio once per newly observed completion, including remote runs.
   useEffect(() => {
     const { completedThreadKeys, nextCompletions } = detectNewTurnCompletions(
       threads,
@@ -103,5 +104,10 @@ export function useTurnCompletionSound(): void {
     ) {
       playTurnCompletionSound();
     }
-  }, [threads, settings.soundNotificationsEnabled, settings.subagentSoundsEnabled, viewedThreadKey]);
+  }, [
+    threads,
+    settings.soundNotificationsEnabled,
+    settings.subagentSoundsEnabled,
+    viewedThreadKey,
+  ]);
 }

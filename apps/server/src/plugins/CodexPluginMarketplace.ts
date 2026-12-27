@@ -1,6 +1,11 @@
 import * as Clock from "effect/Clock";
-import {scanSkillText, type SkillFinding} from "@t3tools/shared/skillSafety";
-import {inspectSkillDirectory} from "../skills/SkillSafety.ts";
+import {
+  MAX_SKILL_FINDINGS,
+  SKILL_MAX_BYTES,
+  scanSkillText,
+  type SkillFinding,
+} from "@t3tools/shared/skillSafety";
+import { inspectSkillDirectory } from "../skills/SkillSafety.ts";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import type * as Duration from "effect/Duration";
@@ -99,6 +104,7 @@ const CODEX_CURATED_REMOTE_MARKETPLACE = "openai-curated-remote";
 const MAX_LOGO_BYTES = 1024 * 1024;
 const MAX_CATALOG_LOGO_BYTES = 48 * 1024;
 const MAX_REMOTE_DESCRIPTION_FILES = 32;
+const MAX_REMOTE_SKILL_FILES = 32;
 const MAX_REMOTE_TREE_ENTRIES = 20_000;
 const decodeCodexSettingsOption = Schema.decodeUnknownOption(CodexSettings);
 const decodeClaudeSettingsOption = Schema.decodeUnknownOption(ClaudeSettings);
@@ -343,6 +349,8 @@ const GitHubTree = Schema.Struct({
     Schema.Struct({
       path: Schema.String,
       type: Schema.String,
+      size: Schema.optional(Schema.Number),
+      mode: Schema.optional(Schema.String),
     }),
   ),
 });
@@ -1388,6 +1396,54 @@ function remotePluginPreviewSource(value: unknown): RemotePluginPreviewSource | 
   };
 }
 
+function remoteReview(file: string, reason: string): SkillFinding {
+  return { file, reason, severity: "review", line: 1 };
+}
+
+// Keep one request budget per plugin, including plugins with many nested skills.
+function remoteSkillFiles(
+  entries: readonly (typeof GitHubTree.Type.tree)[number][],
+  skillPaths: readonly string[],
+) {
+  const grouped = new Map(
+    skillPaths.map((file) => [
+      file.slice(0, -"/SKILL.md".length),
+      { files: [] as string[], findings: [] as SkillFinding[] },
+    ]),
+  );
+  let remaining = MAX_REMOTE_SKILL_FILES;
+  for (const { path, size, mode } of entries) {
+    if (path.endsWith("/SKILL.md")) continue;
+    let index = path.lastIndexOf("/");
+    let group;
+    while (index > 0) {
+      group = grouped.get(path.slice(0, index));
+      if (group) break;
+      index = path.lastIndexOf("/", index - 1);
+    }
+    if (!group || group.findings.length >= MAX_SKILL_FINDINGS) continue;
+    if (
+      mode === "120000" ||
+      (size !== undefined && size > SKILL_MAX_BYTES) ||
+      /\.(?:exe|dll|so|jar|zip|bin|wasm|pyd|node)$/iu.test(path)
+    ) {
+      group.findings.push(
+        remoteReview(path, "Ссылка, двоичный или слишком большой файл не проверен"),
+      );
+    } else if (!/\.(?:png|jpe?g|gif|webp|ico|woff2?)$/iu.test(path)) {
+      if (remaining > 0) {
+        group.files.push(path);
+        remaining--;
+      } else {
+        group.findings.push(
+          remoteReview(path, "Превышено число файлов для предварительной проверки"),
+        );
+      }
+    }
+  }
+  return grouped;
+}
+
 function remoteRawUrl(source: RemotePluginPreviewSource, relativePath: string): string {
   const pathParts = [source.subdirectory, relativePath]
     .filter(Boolean)
@@ -1764,11 +1820,11 @@ export const makeWithOptions = Effect.fn("makeWithOptions")(function* (
             entry,
           );
           const findings = yield* inspectSkillDirectory(skillPath, markdown.value).pipe(
-            Effect.provideService(FileSystem.FileSystem,fileSystem),
-            Effect.provideService(Path.Path,path),
+            Effect.provideService(FileSystem.FileSystem, fileSystem),
+            Effect.provideService(Path.Path, path),
           );
           return {
-            ...(findings.length ? {safetyFindings:findings} : {}),
+            ...(findings.length ? { safetyFindings: findings } : {}),
             id: skillId,
             name,
             description: cleanText(
@@ -1980,7 +2036,12 @@ export const makeWithOptions = Effect.fn("makeWithOptions")(function* (
     readonly findings?: readonly SkillFinding[];
   }> {
     const markdown = yield* readRemoteText(remoteRawUrl(source, relativePath), 512 * 1024);
-    if (!markdown) return { name: undefined, description: undefined };
+    if (!markdown)
+      return {
+        name: undefined,
+        description: undefined,
+        findings: [remoteReview(relativePath, "Не удалось прочитать описание навыка")],
+      };
     const frontmatter = extractFrontmatter(markdown);
     const metadata = frontmatter ? decodeSkillFrontmatter(frontmatter) : Option.none();
     const findings = scanSkillText(markdown, relativePath);
@@ -1988,7 +2049,7 @@ export const makeWithOptions = Effect.fn("makeWithOptions")(function* (
       ...(Option.isSome(metadata)
         ? { name: metadata.value.name, description: metadata.value.description }
         : { name: undefined, description: undefined }),
-      ...(findings.length ? {findings} : {}),
+      ...(findings.length ? { findings } : {}),
     };
   });
 
@@ -2017,9 +2078,15 @@ export const makeWithOptions = Effect.fn("makeWithOptions")(function* (
       return plugin.detail;
     }
     const prefix = source.subdirectory ? `${source.subdirectory}/` : "";
-    const files = tree.value.tree
+    const blobs = tree.value.tree
       .filter((entry) => entry.type === "blob" && entry.path.startsWith(prefix))
-      .map((entry) => entry.path.slice(prefix.length));
+      .map((entry) => ({ ...entry, path: entry.path.slice(prefix.length) }))
+      .filter(
+        ({ path }) =>
+          !/[\\\u0000-\u001f]/u.test(path) &&
+          path.split("/").every((part) => part && part !== "." && part !== ".."),
+      );
+    const files = blobs.map((entry) => entry.path);
     const manifestPath = files.includes(`${plugin.record.manifestDirectory}/plugin.json`)
       ? `${plugin.record.manifestDirectory}/plugin.json`
       : null;
@@ -2038,6 +2105,7 @@ export const makeWithOptions = Effect.fn("makeWithOptions")(function* (
     const skillPaths = files
       .filter((file) => file.startsWith(`${skillsDirectory}/`) && file.endsWith("/SKILL.md"))
       .toSorted();
+    const bundles = remoteSkillFiles(blobs, skillPaths);
     const skills = yield* Effect.forEach(
       skillPaths,
       (skillPath, index) =>
@@ -2047,12 +2115,26 @@ export const makeWithOptions = Effect.fn("makeWithOptions")(function* (
           const metadata =
             index < MAX_REMOTE_DESCRIPTION_FILES
               ? yield* loadRemoteMarkdownDescription(source, skillPath)
-              : { name: undefined, description: undefined };
+              : {
+                  name: undefined,
+                  description: undefined,
+                  findings: [remoteReview(skillPath, "Достигнут предел проверки описаний навыков")],
+                };
+          const bundle = bundles.get(skillPath.slice(0, -"/SKILL.md".length));
+          const findings = [...(metadata.findings ?? []), ...(bundle?.findings ?? [])];
+          for (const file of bundle?.files ?? []) {
+            const text = yield* readRemoteText(remoteRawUrl(source, file), SKILL_MAX_BYTES);
+            if (text === null)
+              findings.push(remoteReview(file, "Не удалось проверить файл навыка"));
+            else findings.push(...scanSkillText(text, file));
+          }
+          // A warning about an unreadable file must never displace a blocking finding.
+          findings.sort((a, b) => Number(b.severity === "block") - Number(a.severity === "block"));
           const id = cleanText(metadata.name, fallbackId);
           return {
             id,
             name: displayNameFromId(id),
-            ...("findings" in metadata && metadata.findings ? {safetyFindings:metadata.findings} : {}),
+            ...(findings.length ? { safetyFindings: findings.slice(0, MAX_SKILL_FINDINGS) } : {}),
             description: cleanText(metadata.description, "Skill included in this plugin."),
             invocation: `${plugin.record.name}:${id}`,
           } satisfies PluginMarketplaceSkill;
@@ -3692,13 +3774,15 @@ export const makeWithOptions = Effect.fn("makeWithOptions")(function* (
     if (operation === "install") {
       const preview = plugin.record.pluginRoot
         ? (yield* loadPlugin(plugin.record)).detail
-        : (yield* loadRemotePreview(plugin).pipe(Effect.orElseSucceed(() => plugin.detail)));
+        : yield* loadRemotePreview(plugin).pipe(Effect.orElseSucceed(() => plugin.detail));
       for (const skill of preview.skills) {
         const blocked = skill.safetyFindings?.find((finding) => finding.severity === "block");
-        if (blocked) return yield* new PluginMarketplaceOperationError({
-          operation, pluginId,
-          detail: `Установка остановлена. ${skill.name} · ${blocked.file}:${blocked.line} · ${blocked.reason}`,
-        });
+        if (blocked)
+          return yield* new PluginMarketplaceOperationError({
+            operation,
+            pluginId,
+            detail: `Установка остановлена. ${skill.name} · ${blocked.file}:${blocked.line} · ${blocked.reason}`,
+          });
       }
     }
     if (plugin.detail.installPolicy !== "AVAILABLE") {

@@ -32,12 +32,10 @@ vi.mock(import("../../state/server"), async (original) => {
     },
   };
 });
-vi.mock(import("../../state/use-atom-command"), async (original) => ({
-  ...(await original()),
+vi.mock("../../state/use-atom-command", () => ({
   useAtomCommand: (() => state.run) as never,
 }));
-vi.mock(import("./SettingsScopeContext"), async (original) => ({
-  ...(await original()),
+vi.mock("./SettingsScopeContext", () => ({
   useSettingsScope: (() => {
     const environments = state.targets.map(({ environmentId, settings }) => ({
       environmentId,
@@ -62,23 +60,37 @@ vi.mock(import("./SettingsScopeContext"), async (original) => ({
     };
   }) as never,
 }));
-vi.mock(import("./useScopedSettings"), async (original) => ({
-  ...(await original()),
+vi.mock("./useScopedSettings", () => ({
   useScopedSettings: (() => state.settings) as never,
   useScopedSettingsMixed: () => false,
   useUpdateScopedSettings: () => state.update,
   useClearScopedSettings: () => vi.fn(),
 }));
-vi.mock(import("./settingsLayout"), async (original) => ({
-  ...(await original()),
+vi.mock("./DatabaseStorageNotice", () => ({ DatabaseStorageNotice: () => null }));
+vi.mock("./settingsLayout", () => ({
+  useSettingsSearchTargetId: () => null,
+  useSettingsSearchTarget: () => null,
+  SettingsSection: ({ children }: { children: ReactNode }) => children,
   SettingsPageContainer: (({ children }: { children: ReactNode }) => children) as never,
-  SettingsRow: ({ title, description, status, control, children }) => (
+  SettingsRow: ({
+    title,
+    description,
+    status,
+    control,
+    children,
+  }: {
+    title: string;
+    description?: ReactNode;
+    status?: ReactNode;
+    control?: ReactNode;
+    children?: ReactNode;
+  }) => (
     <div>
       <h3>{title}</h3>
       {description}
       {status && (
         <div
-          data-testid={`${title === "Delete old browser artifacts" ? "artifact" : "logs"}-retention-status`}
+          data-testid={`${title === "Delete old browser artifacts" ? "artifact" : title === "Временные файлы агента" ? "agent" : "logs"}-retention-status`}
         >
           {status}
         </div>
@@ -89,10 +101,7 @@ vi.mock(import("./settingsLayout"), async (original) => ({
   ),
   SettingResetButton: (() => null) as never,
 }));
-vi.mock(import("../ui/toast"), async (original) => {
-  const actual = await original();
-  return { ...actual, toastManager: { ...actual.toastManager, add: vi.fn() } };
-});
+vi.mock("../ui/toast", () => ({ toastManager: { add: vi.fn() } }));
 
 import { StorageCleanupSections } from "./StorageSettings";
 
@@ -170,6 +179,21 @@ const withSavedAge = (days: number) => {
     storageCleanup: { ...state.settings.storageCleanup, browserArtifactsAfterDays: days },
   };
 };
+
+it("requires an explicit retention for the chat scratch folder and never patches log or capture rules", async () => {
+  setup();
+  await using screen = await render(panel());
+  const title = "Временные файлы агента";
+  const toggle = screen.getByRole("switch", { name: title });
+  await expect.element(toggle).not.toBeChecked();
+  await userEvent.click(toggle);
+  expect(state.update).not.toHaveBeenCalled();
+  await userEvent.fill(screen.getByLabelText(title + " in days"), "14");
+  await userEvent.keyboard("{Enter}");
+  expect(saves()).toEqual([{ agentScratchAfterDays: 14 }]);
+  await userEvent.click(toggle);
+  expect(saves()).toEqual([{ agentScratchAfterDays: 14 }, { agentScratchAfterDays: null }]);
+});
 
 it("saves a newly enabled retention rule only once its age is committed", async () => {
   setup();

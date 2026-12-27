@@ -158,7 +158,7 @@ export function LocalChatChatView(props: {
           <EmptyState
             variant="plain"
             title="Set up local chat"
-            detail="Connect to an OpenAI-compatible or Ollama server on this device or your local network. No PC or account is needed."
+            detail="This app has no built-in model. Connect to an Ollama or OpenAI-compatible server you run yourself. No account or cloud needed."
             action={
               <Button
                 label="Open settings"
@@ -176,7 +176,8 @@ export function LocalChatChatView(props: {
   const conversation =
     state.conversations.find((candidate) => candidate.id === state.activeConversationId) ?? null;
   const messages = conversation?.messages ?? [];
-  const isSending = state.sendingConversationId !== null && state.sendingConversationId === conversation?.id;
+  const isSending =
+    state.sendingConversationId !== null && state.sendingConversationId === conversation?.id;
   const lastMessage = messages[messages.length - 1];
   const canRetry =
     !isSending &&
@@ -281,7 +282,9 @@ export function LocalChatChatView(props: {
               <SymbolView
                 name="arrow.up"
                 size={20}
-                tintColorClassName={canSend ? "accent-primary-foreground" : "accent-foreground-muted"}
+                tintColorClassName={
+                  canSend ? "accent-primary-foreground" : "accent-foreground-muted"
+                }
               />
             </Pressable>
           )}

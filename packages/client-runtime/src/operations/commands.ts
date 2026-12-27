@@ -141,6 +141,7 @@ export type MarkThreadUnreadInput = ThreadCommandInput;
 export interface UpdateThreadMetadataInput extends ThreadCommandInput {
   readonly folderProjectId?: ProjectId | null;
   readonly limitRecovery?: import("@t3tools/contracts").OrchestrationV2LimitRecoveryUpdate | null;
+  readonly workGoalAction?: import("@t3tools/contracts").WorkGoalAction;
   readonly title?: string;
   readonly modelSelection?: ModelSelection;
   readonly branch?: string | null;
@@ -693,11 +694,13 @@ export const updateThreadMetadata = Effect.fn("EnvironmentCommands.updateThreadM
       input.folderProjectId !== undefined ||
       input.regenerateTitle !== undefined ||
       input.linkedPullRequest !== undefined ||
-      input.limitRecovery !== undefined
+      input.limitRecovery !== undefined ||
+      input.workGoalAction !== undefined
     ) {
       result = yield* dispatch({
         type: "thread.metadata.update",
         ...(input.limitRecovery === undefined ? {} : { limitRecovery: input.limitRecovery }),
+        ...(input.workGoalAction === undefined ? {} : { workGoalAction: input.workGoalAction }),
         commandId,
         threadId: input.threadId,
         ...(input.title === undefined ? {} : { title: input.title }),

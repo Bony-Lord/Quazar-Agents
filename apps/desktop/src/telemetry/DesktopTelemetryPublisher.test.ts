@@ -1,5 +1,6 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
+import { DesktopTelemetryControlMessage } from "@t3tools/contracts";
 import * as Deferred from "effect/Deferred";
 import * as Context from "effect/Context";
 import * as Option from "effect/Option";
@@ -61,49 +62,106 @@ function layerElectronApp(
   } satisfies ElectronApp.ElectronApp["Service"]);
 }
 
+const decodeControl = Schema.decodeSync(DesktopTelemetryControlMessage);
+
+function publisherLayer(
+  power: Pick<
+    ElectronPowerMonitor.ElectronPowerMonitor["Service"],
+    "getSystemIdleTime" | "preventAppSuspension" | "allowAppSuspension"
+  >,
+) {
+  return DesktopTelemetryPublisher.layer.pipe(
+    Layer.provide(
+      Layer.mergeAll(
+        layerElectronApp([]),
+        Layer.succeed(ElectronPowerMonitor.ElectronPowerMonitor, {
+          ...power,
+          isOnBatteryPower: Effect.succeed(false),
+          getSystemIdleState: () => Effect.succeed("active"),
+          getCurrentThermalState: Effect.succeed("nominal" as const),
+          onSimpleEvent: () => Effect.void,
+          onThermalStateChange: () => Effect.void,
+          onSpeedLimitChange: () => Effect.void,
+        }),
+        layerHistory,
+        Layer.succeed(DesktopShellEnvironment.DesktopShellEnvironment, {
+          installIntoProcess: () => Effect.succeed(true),
+          awaitDiscovery: Effect.succeed(true),
+          awaitUserShellDiscovery: Effect.succeed(true),
+          updates: Stream.make({
+            version: 1,
+            type: "shellEnvironment",
+            discovered: true,
+            platform: "darwin",
+            environment: { PATH: "/discovered/bin" },
+          }),
+        }),
+      ),
+    ),
+  );
+}
+
 describe("DesktopTelemetryPublisher", () => {
+  it.effect(
+    "holds one sleep blocker across sources and releases it on disable, disconnect and shutdown",
+    () =>
+      Effect.gen(function* () {
+        const released: number[] = [];
+        let starts = 0;
+        const layer = publisherLayer({
+          getSystemIdleTime: Effect.succeed(0),
+          preventAppSuspension: Effect.sync(() => starts++),
+          allowAppSuspension: (id) =>
+            Effect.sync(() => {
+              released.push(id);
+            }),
+        });
+        const scope = yield* Scope.make();
+        const context = yield* Layer.buildWithScope(layer, scope);
+        const publisher = Context.get(context, DesktopTelemetryPublisher.DesktopTelemetryPublisher);
+        const send = (source: string, enabled: boolean) =>
+          publisher.handleControlForSource(
+            source,
+            decodeControl({
+              version: 1,
+              type: "setKeepAwake",
+              enabled,
+            }),
+          );
+        yield* Effect.all([send("a", true), send("a", true), send("b", true)], {
+          concurrency: "unbounded",
+        });
+        assert.equal(starts, 1);
+        yield* send("b", false);
+        yield* publisher.removeControlSource("b");
+        assert.deepEqual(released, []);
+        yield* publisher.removeControlSource("a");
+        assert.deepEqual(released, [0]);
+        yield* send("a", true);
+        yield* send("a", false);
+        yield* send("a", false);
+        assert.deepEqual(released, [0, 1]);
+        yield* send("c", true);
+        yield* Scope.close(scope, Exit.void);
+        assert.deepEqual(released, [0, 1, 2]);
+        assert.equal(starts, 3);
+      }),
+  );
+
   it.effect(
     "forwards shell discovery while a telemetry sample is pending and stops on scope close",
     () =>
       Effect.gen(function* () {
         const pollStarted = yield* Deferred.make<void>();
         const blockPoll = yield* Deferred.make<void>();
-        const layerPower = Layer.succeed(
-          ElectronPowerMonitor.ElectronPowerMonitor,
-          ElectronPowerMonitor.ElectronPowerMonitor.of({
-            isOnBatteryPower: Effect.succeed(false),
-            getSystemIdleTime: Deferred.succeed(pollStarted, undefined).pipe(
-              Effect.andThen(Deferred.await(blockPoll)),
-              Effect.as(0),
-            ),
-            getSystemIdleState: () => Effect.succeed("active"),
-            getCurrentThermalState: Effect.succeed("nominal"),
-            onSimpleEvent: () => Effect.void,
-            onThermalStateChange: () => Effect.void,
-            onSpeedLimitChange: () => Effect.void,
-          }),
-        );
-        const layer = DesktopTelemetryPublisher.layer.pipe(
-          Layer.provide(
-            Layer.mergeAll(
-              layerElectronApp([]),
-              layerPower,
-              layerHistory,
-              Layer.succeed(DesktopShellEnvironment.DesktopShellEnvironment, {
-                installIntoProcess: () => Effect.succeed(true),
-                awaitDiscovery: Effect.succeed(true),
-                awaitUserShellDiscovery: Effect.succeed(true),
-                updates: Stream.make({
-                  version: 1,
-                  type: "shellEnvironment",
-                  discovered: true,
-                  platform: "darwin",
-                  environment: { PATH: "/discovered/bin" },
-                }),
-              }),
-            ),
+        const layer = publisherLayer({
+          getSystemIdleTime: Deferred.succeed(pollStarted, undefined).pipe(
+            Effect.andThen(Deferred.await(blockPoll)),
+            Effect.as(0),
           ),
-        );
+          preventAppSuspension: Effect.die("unexpected keep-awake request"),
+          allowAppSuspension: () => Effect.die("unexpected keep-awake release"),
+        });
         const scope = yield* Scope.make();
 
         const context = yield* Layer.buildWithScope(layer, scope);

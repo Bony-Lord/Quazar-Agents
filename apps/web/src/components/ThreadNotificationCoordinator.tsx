@@ -155,10 +155,12 @@ export function startThreadNotifications(
               : status === "request"
                 ? "Guest request"
                 : "Input needed";
-    const audible=()=>allowThreadSound(thread,getClientSettings().subagentSoundsEnabled,kind==="input");
+    const audible = () =>
+      allowThreadSound(thread, getClientSettings().subagentSoundsEnabled, kind === "input");
     if (hasNotificationSound(mode) && audible()) {
-      void playNotificationSound(kind, () =>
-        hasNotificationSound(getClientSettings().notificationMode) && audible(),
+      void playNotificationSound(
+        kind,
+        () => hasNotificationSound(getClientSettings().notificationMode) && audible(),
       );
     }
     if (

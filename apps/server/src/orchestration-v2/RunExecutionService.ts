@@ -1,3 +1,4 @@
+import { quotaBoundary, quotaObservationTarget } from "@t3tools/shared/delegatedQuota";
 import { makeAssistantStreamingFilter } from "./assistantStreaming.ts";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import {
@@ -43,8 +44,14 @@ import * as McpSessionRegistry from "../mcp/McpSessionRegistry.ts";
 import * as McpAppModelContext from "../mcpApps/McpAppModelContext.ts";
 import * as PreviewAgentActivity from "../preview/PreviewAgentActivity.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import * as ServerConfig from "../config.ts";
+import { provideAgentScratch } from "../agentScratch.ts";
 import { resolveAgentWorkModes, workProfileInstructions } from "@t3tools/shared/agentWorkProfiles";
-import {builtInSkillInstructions,personalizationInstructions} from "@t3tools/shared/builtInSkills";
+import { workGoalInstructions } from "@t3tools/shared/workGoals";
+import {
+  builtInSkillInstructions,
+  personalizationInstructions,
+} from "@t3tools/shared/builtInSkills";
 import { cachedRoutingAdvice } from "../provider/AutoRoutingAdvisor.ts";
 import { isSmartModel } from "@t3tools/shared/smartModelRouting";
 import * as CheckpointService from "./CheckpointService.ts";
@@ -87,6 +94,8 @@ export interface InheritedBackgroundTurnItemRoute {
   readonly id: TurnItemId;
   readonly runId: OrchestrationV2Run["id"];
 }
+
+const encodeScratchPath = Schema.encodeEffect(Schema.fromJsonString(Schema.String));
 
 type ProviderTerminalEvent = Extract<
   ProviderAdapter.ProviderAdapterV2Event,
@@ -665,6 +674,7 @@ export const layer: Layer.Layer<
     const idAllocator = yield* IdAllocator.IdAllocatorV2;
     const providerEventIngestor = yield* ProviderEventIngestor.ProviderEventIngestorV2;
     const serverSettings = yield* ServerSettings.ServerSettingsService;
+    const localConfig = yield* Effect.serviceOption(ServerConfig.ServerConfig);
     const mcpAppModelContext = yield* McpAppModelContext.McpAppModelContext;
     const previewAgentActivity = yield* PreviewAgentActivity.PreviewAgentActivity;
     const turnItemPositions = yield* TurnItemPositionStore.TurnItemPositionStoreV2;
@@ -692,29 +702,18 @@ export const layer: Layer.Layer<
       const futureReset =
         reset && Date.parse(reset) > DateTime.toEpochMillis(now) ? reset : undefined;
       const model = run.modelSelection.model;
-      const { code, message } = terminal.failure;
-      const accountQuota =
-        code === "account_quota" ||
-        code?.startsWith("subscription_sharing_") === true ||
-        (code === "usageLimitExceeded" &&
-          /chatgpt\.com\/codex\/settings\/usage\b/i.test(message));
-      const gatewayPool =
-        model.includes("/") &&
-        /\b(?:free|subscription|account|plan) (?:usage )?limit\b/i.test(message)
-          ? model.split("/")[0]
-          : undefined;
+      const scope = quotaBoundary(
+        { instanceId: run.providerInstanceId, driver: instance.driverKind },
+        model,
+        terminal.failure,
+      );
       yield* instance.snapshot.applyUsageLimits({
         checkedAt: DateTime.formatIso(now),
         windows: [
           {
-            id: accountQuota ? "observed:account" : `observed:${gatewayPool ?? model}`,
-            label: accountQuota ? "Account" : (gatewayPool ?? model),
+            ...quotaObservationTarget(scope),
             kind: "other",
-            ...(accountQuota
-              ? {}
-              : gatewayPool
-                ? { providerIds: [gatewayPool] }
-                : { modelIds: [model] }),
+            observedAt: DateTime.formatIso(now),
             usedPercent: 100,
             observedUntil: futureReset ?? DateTime.formatIso(DateTime.add(now, { minutes: 5 })),
             ...(futureReset ? { resetsAt: futureReset } : {}),
@@ -2016,21 +2015,68 @@ export const layer: Layer.Layer<
           key: `mcp_app_${entry.itemId.replace(/[^\w.-]/g, "_")}`,
           text: entry.text,
         }));
-        const preferences = yield* serverSettings.getSettings.pipe(Effect.orElseSucceed(() => undefined));
-        const workModes = resolveAgentWorkModes(preferences ?? {},input.appThread.projectId);
+        const preferences = yield* serverSettings.getSettings.pipe(
+          Effect.orElseSucceed(() => undefined),
+        );
+        const workModes = resolveAgentWorkModes(preferences ?? {}, input.appThread.projectId);
         const automatic = isSmartModel(input.appThread.modelSelection.model);
         const delegated = input.appThread.lineage?.relationshipToParent === "subagent";
-        const workInstructions = !input.message.text.trimStart().startsWith("/")
+        const ordinary = !input.message.text.trimStart().startsWith("/");
+        const retention = preferences?.storageCleanup?.agentScratchAfterDays;
+        const scratch =
+          ordinary &&
+          retention &&
+          input.appThread.interactionMode !== "plan" &&
+          Option.isSome(localConfig)
+            ? yield* DateTime.now.pipe(
+                Effect.flatMap((now) =>
+                  Effect.tryPromise({
+                    try: () =>
+                      provideAgentScratch(
+                        localConfig.value.stateDir,
+                        input.run.threadId,
+                        DateTime.toEpochMillis(now),
+                      ),
+                    catch: () => "ScratchUnavailable" as const,
+                  }),
+                ),
+                Effect.orElseSucceed(() => null),
+              )
+            : null;
+        const temporary = scratch
+          ? "Reuse " +
+            (yield* encodeScratchPath(scratch).pipe(Effect.orDie)) +
+            " for disposable scratch files only. They expire after " +
+            retention +
+            " idle days. Keep deliverables and originals elsewhere."
+          : "";
+        const workInstructions = ordinary
           ? delegated
-            ? workProfileInstructions([],false) + "\nYou are a bounded helper. Do not delegate recursively. Report only your assigned task and verified evidence."
+            ? workProfileInstructions([], false) +
+              "\nYou are a bounded helper. Do not delegate recursively. Report only your assigned task and verified evidence." +
+              (temporary ? "\n" + temporary : "")
             : [
-              workProfileInstructions(workModes,automatic),
-              personalizationInstructions(preferences?.agentPersonalization),
-              builtInSkillInstructions(input.message.text,preferences?.agentSkillPreferences,workModes.includes("skills"),workModes.includes("project")),
-            ].filter(Boolean).join("\n")
+                workProfileInstructions(workModes, automatic),
+                temporary,
+                workGoalInstructions(input.appThread.workGoals, input.run.id),
+                personalizationInstructions(preferences?.agentPersonalization),
+                builtInSkillInstructions(
+                  input.message.text,
+                  preferences?.agentSkillPreferences,
+                  workModes.includes("skills"),
+                  workModes.includes("project"),
+                ),
+              ]
+                .filter(Boolean)
+                .join("\n")
           : "";
         const advice =
-          !delegated && automatic && (preferences?.autoRoutingAdvisor==="online" || preferences?.autoRoutingAdvisor==="online-free") ? cachedRoutingAdvice(input.run.userMessageId) : undefined;
+          !delegated &&
+          automatic &&
+          (preferences?.autoRoutingAdvisor === "online" ||
+            preferences?.autoRoutingAdvisor === "online-free")
+            ? cachedRoutingAdvice(input.run.userMessageId)
+            : undefined;
         const helperPlan =
           advice?.parallelTasks.length &&
           workModes.some((mode) => mode === "fast" || mode === "conductor")

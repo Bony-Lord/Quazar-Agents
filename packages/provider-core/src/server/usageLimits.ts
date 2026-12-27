@@ -1,4 +1,7 @@
+import { coversUsageScope } from "@t3tools/shared/usageLimits";
 import { HttpClientRequest } from "effect/http";
+import * as DateTime from "effect/DateTime";
+import * as Option from "effect/Option";
 import type {
   ProviderUsageLimitsUpdate,
   ServerProviderUsageLimits,
@@ -132,6 +135,7 @@ function usageWindowEquals(a: ServerProviderUsageWindow, b: ServerProviderUsageW
         a.modelFamilies.length === b.modelFamilies.length &&
         a.modelFamilies.every((id, index) => id === b.modelFamilies?.[index]))) &&
     a.resetsAt === b.resetsAt &&
+    a.observedAt === b.observedAt &&
     a.observedUntil === b.observedUntil &&
     a.windowDurationMins === b.windowDurationMins
   );
@@ -163,8 +167,9 @@ export function resolveUsageLimitsAfterProbe(input: {
       (window) =>
         !numeric.some(
           (measurement) =>
-            measurement.modelIds?.some((model) => window.modelIds?.includes(model)) &&
-            Date.parse(probed.checkedAt) >= Date.parse(published.checkedAt),
+            !probed.unavailable &&
+            coversUsageScope(measurement, window) &&
+            Date.parse(probed.checkedAt) >= Date.parse(window.observedAt ?? published.checkedAt),
         ),
     );
     if (liveObserved.length > 0) {
@@ -222,15 +227,13 @@ function chatGptUsageWindow(value: unknown, fallbackMins: number) {
           : "other";
   const label = { monthly: "Monthly", weekly: "Weekly", session: "Session", other: "Other" }[kind];
   const reset = chatGptUsageNumber(window?.reset_at);
-  const resetDate = reset && reset > 0 ? new Date(reset * 1000) : null;
+  const resetDate = reset && reset > 0 ? DateTime.make(reset * 1000) : Option.none();
   return {
     kind,
     label,
     usedPercent: clampPercent(usedPercent),
     windowDurationMins,
-    ...(resetDate && Number.isFinite(resetDate.getTime())
-      ? { resetsAt: resetDate.toISOString() }
-      : {}),
+    ...(Option.isSome(resetDate) ? { resetsAt: DateTime.formatIso(resetDate.value) } : {}),
   } as const;
 }
 

@@ -32,6 +32,29 @@ describe("buildCodexAdditionalContext", () => {
 });
 
 describe("Codex runtime context", () => {
+  it("preserves long UTF-8 input, keys and workflow instructions across capped entries", () => {
+    const history = "б".repeat(1450) + "\n" + "🦊".repeat(2048) + "\nконец";
+    const context = buildCodexAdditionalContext(
+      { model: "custom", modelName: "Очень длинное имя".repeat(260) },
+      true,
+      { computerHistoryContext: history, desktopToolsAvailable: true, computerHomeWorkspace: true },
+    );
+    for (const { value } of Object.values(context)) {
+      NodeAssert.ok(Buffer.byteLength(value) <= CODEX_ADDITIONAL_CONTEXT_VALUE_MAX_BYTES);
+      NodeAssert.ok(!value.includes("\uFFFD"));
+    }
+    const restore = (prefix: string) =>
+      Object.keys(context)
+        .filter((key) => key.startsWith(prefix))
+        .sort()
+        .map((key) => context[key]!.value)
+        .join("");
+    NodeAssert.equal(restore("mt_code_computer_history"), history);
+    NodeAssert.match(
+      restore("t3_code_runtime"),
+      /<workspace_efficiency>[\s\S]*<pull_request_linking>[\s\S]*<worktree_handoff>/,
+    );
+  });
   it("flattens multiline metadata into single-line runtime info", () => {
     const instructions = runtimeInstructions({
       model: "gpt\n5.3\ncodex",

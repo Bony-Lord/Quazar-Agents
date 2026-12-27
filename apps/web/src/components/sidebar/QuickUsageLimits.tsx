@@ -11,7 +11,12 @@ import {
 } from "@t3tools/shared/usageLimits";
 import { useState } from "react";
 import { flushSync } from "react-dom";
-import { isSmartModel, routingObservations, quotaForRoute } from "@t3tools/shared/smartModelRouting";
+import {
+  isSmartModel,
+  routingObservations,
+  quotaForecastForModel,
+  quotaForRoute,
+} from "@t3tools/shared/smartModelRouting";
 import {
   CODEX_LIMITS_REFRESH_INTERVAL_MS,
   canRefreshCodexLimits,
@@ -84,8 +89,12 @@ export function QuickUsageLimits({ onOpenUsage }: { readonly onOpenUsage: () => 
       : undefined;
   const source = providerUsageDisplaySource(provider, providers ?? []);
   const limits = source?.usageLimits;
-  const helperEstimate =
+  const accountEstimate =
     open && provider && selection
+      ? quotaForecastForModel(provider, selection.model, now, source)
+      : null;
+  const helperEstimate =
+    open && provider && selection && !accountEstimate
       ? estimateDelegatedQuota(
           detail?.projection.subagents ?? [],
           provider,
@@ -94,12 +103,25 @@ export function QuickUsageLimits({ onOpenUsage }: { readonly onOpenUsage: () => 
           false,
         )
       : null;
-  const ids=open && provider ? usageAccountIds(providers??[],provider) : null;
-  const primaryEstimate=ids && selection && detail && provider ? quotaForRoute(
-    routingObservations(detail.projection,now).filter(entry=>ids.has(entry.instanceId)),selection.model,now,{provider,source}
-  ):null;
-  const estimate=primaryEstimate && (primaryEstimate.cycles>0 || primaryEstimate.retryAt!==null) ? primaryEstimate:helperEstimate;
-  const hasFreshUsage=!!selection && freshUsageWindows(source,selection.model,now).length>0;
+  const ids =
+    open && provider && !accountEstimate ? usageAccountIds(providers ?? [], provider) : null;
+  const primaryEstimate =
+    ids && selection && detail && provider
+      ? quotaForRoute(
+          routingObservations(detail.projection, now, providers).filter((entry) =>
+            ids.has(entry.instanceId),
+          ),
+          selection.model,
+          now,
+          { provider, source },
+        )
+      : null;
+  const estimate =
+    accountEstimate ??
+    (primaryEstimate && (primaryEstimate.cycles > 0 || primaryEstimate.retryAt !== null)
+      ? primaryEstimate
+      : helperEstimate);
+  const hasFreshUsage = !!selection && freshUsageWindows(source, selection.model, now).length > 0;
   const estimatedRetry =
     estimate?.retryAt !== null && estimate?.retryAt !== undefined && estimate.retryAt > now
       ? new Date(estimate.retryAt).toLocaleString("ru-RU", { hour: "2-digit", minute: "2-digit" })
@@ -350,17 +372,34 @@ export function QuickUsageLimits({ onOpenUsage }: { readonly onOpenUsage: () => 
                   </div>
                 ))
               )}
-              {estimate &&
-              !hasFreshUsage && !exhausted ? (
+              {estimate && !hasFreshUsage && !exhausted ? (
                 <div className="space-y-1 border-t border-border pt-2 text-muted-foreground">
-                  <div>Оценка по {estimate===primaryEstimate?"запросам":"помощникам"} в этом чате</div>
-                  {estimate.remaining!==null ? (
+                  <div>
+                    {accountEstimate
+                      ? "Оценка по всем чатам аккаунта за 7 дней"
+                      : estimate === primaryEstimate
+                        ? "Оценка по запросам в этом чате"
+                        : "Оценка по помощникам в этом чате"}
+                  </div>
+                  {estimate.remaining !== null ? (
                     <div>
-                      Осталось ≈ {estimate.remaining} запусков · {estimate.basis==="tokens"?"по расходу токенов":"по числу запросов"} · циклов: {estimate.cycles}
-                      {estimate.remaining<=1 ? <div className="text-warning">Высокий риск исчерпания лимита</div>:null}
+                      Осталось ≈ {estimate.remaining} запусков ·{" "}
+                      {estimate.basis === "tokens" ? "по расходу токенов" : "по числу запросов"} ·
+                      циклов: {estimate.cycles}
+                      {estimate.remaining <= 1 ? (
+                        <div className="text-warning">Высокий риск исчерпания лимита</div>
+                      ) : null}
                     </div>
-                  ) : <div>{estimatedRetry?"Провайдер сообщил о лимите.":estimate.retryAt!==null?"Восстановление ещё не подтверждено.":"Недостаточно данных для прогноза."}</div>}
-                  {estimate.inFlight>0?<div>Активных запусков: {estimate.inFlight}</div>:null}
+                  ) : (
+                    <div>
+                      {estimatedRetry
+                        ? "Провайдер сообщил о лимите."
+                        : estimate.retryAt !== null
+                          ? "Восстановление ещё не подтверждено."
+                          : "Недостаточно данных для прогноза."}
+                    </div>
+                  )}
+                  {estimate.inFlight > 0 ? <div>Активных запусков: {estimate.inFlight}</div> : null}
                   {estimate.recoveryMs !== null ? (
                     <div>
                       В прошлых циклах первый успех через ≈{" "}

@@ -19,6 +19,7 @@ import * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
 import * as ElectronApp from "../electron/ElectronApp.ts";
@@ -319,11 +320,42 @@ export const make = Effect.fn("desktop.telemetryPublisher.make")(function* () {
     }
   }).pipe(Effect.forkScoped);
 
+  // Backends can overlap during restart. The desktop owns a single native
+  // blocker and must release it even if a backend dies without sending "off".
+  const awakeSources = new Set<string>();
+  const awakeLock = yield* Semaphore.make(1);
+  let blocker: number | undefined;
+  const releaseBlocker = Effect.gen(function* () {
+    if (blocker === undefined) return;
+    yield* powerMonitor.allowAppSuspension(blocker);
+    blocker = undefined;
+  });
+  const setKeepAwake = (sourceId: string, enabled: boolean) =>
+    awakeLock.withPermits(1)(
+      Effect.gen(function* () {
+        if (enabled) {
+          if (blocker === undefined) blocker = yield* powerMonitor.preventAppSuspension;
+          awakeSources.add(sourceId);
+        } else {
+          awakeSources.delete(sourceId);
+          if (awakeSources.size === 0) yield* releaseBlocker;
+        }
+      }).pipe(
+        Effect.uninterruptible,
+        Effect.catchCause((cause) =>
+          Effect.logWarning("Could not change the sleep blocker", { cause }),
+        ),
+      ),
+    );
+  yield* Effect.addFinalizer(() => awakeLock.withPermits(1)(releaseBlocker));
+
   const handleControlForSource: DesktopTelemetryPublisher["Service"]["handleControlForSource"] = (
     sourceId,
     message,
   ) => {
     switch (message.type) {
+      case "setKeepAwake":
+        return setKeepAwake(sourceId, message.enabled);
       case "setDiagnosticsDemand":
         return Ref.modify(diagnosticsDemandSources, (sources) => {
           const previous = sources.size > 0;
@@ -365,6 +397,7 @@ export const make = Effect.fn("desktop.telemetryPublisher.make")(function* () {
       next.delete(sourceId);
       return [[previous, next.size > 0] as const, next] as const;
     }).pipe(
+      Effect.tap(() => setKeepAwake(sourceId, false)),
       Effect.flatMap(([previous, enabled]) =>
         previous === enabled
           ? Effect.void

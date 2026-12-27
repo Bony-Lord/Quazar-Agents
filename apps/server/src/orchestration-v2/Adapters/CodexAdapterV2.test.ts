@@ -1549,6 +1549,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       const adapter = yield* CodexAdapterV2.makeCodexAdapterV2({
         instanceId: CodexAdapterV2.CODEX_DEFAULT_INSTANCE_ID,
         settings: DEFAULT_CODEX_SETTINGS,
+        sharedHomePath: serverConfig.attachmentsDir,
         environment: {},
         clientFactory,
         ...(onUsageLimits ? { onUsageLimits } : {}),
@@ -4067,19 +4068,21 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       const nativeTurnId = (attempt: number) => `${nativeThreadId}-${attempt}`;
       const prompt = "Continue the task.";
       const opaque400 = outcome.startsWith("http-400-");
-      const capacityError = opaque400 ? {
-        message: JSON.stringify({
-          status: 400,
-          error: { message: "Bad Request", type: null, code: null, param: null },
-        }),
-        codexErrorInfo: "other",
-      } : {
-        message: "Selected model is at capacity. Please try a different model.",
-        codexErrorInfo:
-          outcome === "completion-with-error"
-            ? { responseStreamDisconnected: { httpStatusCode: null } }
-            : "serverOverloaded",
-      };
+      const capacityError = opaque400
+        ? {
+            message: JSON.stringify({
+              status: 400,
+              error: { message: "Bad Request", type: null, code: null, param: null },
+            }),
+            codexErrorInfo: "other",
+          }
+        : {
+            message: "Selected model is at capacity. Please try a different model.",
+            codexErrorInfo:
+              outcome === "completion-with-error"
+                ? { responseStreamDisconnected: { httpStatusCode: null } }
+                : "serverOverloaded",
+          };
       const failureEntries = (attempt: number): Array<CodexReplay.CodexAppServerReplayEntry> => [
         {
           type: "emit_inbound",
@@ -4214,7 +4217,8 @@ describe("CodexAdapterV2 post-settle continuation", () => {
             }
           }
         }
-        if (outcome === "exhaust" || outcome === "http-400-exhaust") entries.push(...failureEntries(attempt));
+        if (outcome === "exhaust" || outcome === "http-400-exhaust")
+          entries.push(...failureEntries(attempt));
         if (
           outcome === "recover" ||
           outcome === "http-400-recover" ||
@@ -4494,6 +4498,55 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           ),
         );
       }
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(
+          IdAllocator.layer,
+          McpProviderSessions.layer,
+          NodeServices.layer,
+          NodeCrypto.layer,
+        ),
+      ),
+    ),
+  );
+
+  it.effect("detects an external Codex writer before sending thread/resume", () =>
+    Effect.gen(function* () {
+      const nativeId = "019a0000-0000-7000-8000-000000000001";
+      const methods: string[] = [];
+      const harness = yield* makeCodexReplayHarness(
+        makeCodexReplayTranscript({
+          scenario: "codex-writer-preflight",
+          entries: codexReplayPreamble({
+            nativeThreadId: "local-thread",
+            nativeTurnId: "unused-turn",
+            prompt: "unused-prompt",
+          }).slice(0, 5),
+        }),
+        undefined,
+        (method) =>
+          Effect.sync(() => {
+            methods.push(method);
+          }),
+      );
+      const fs = yield* FileSystem.FileSystem;
+      const folder = harness.serverConfig.attachmentsDir + "/thread-writer-locks";
+      yield* fs.makeDirectory(folder, { recursive: true });
+      const lock = folder + "/" + nativeId + ".lock";
+      yield* fs.writeFileString(lock, "");
+      const ref = harness.providerThread.nativeThreadRef;
+      assert.isNotNull(ref);
+      const error = yield* Effect.flip(
+        harness.runtime.resumeThread({
+          providerThread: { ...harness.providerThread, nativeThreadRef: { ...ref!, nativeId } },
+          modelSelection: CODEX_TEST_MODEL_SELECTION,
+          runtimePolicy: CODEX_TEST_RUNTIME_POLICY,
+        }),
+      );
+      assert.equal(error._tag, "ProviderAdapterThreadInUseError");
+      assert.notInclude(methods, "thread/resume");
+      assert.equal(yield* fs.exists(lock), true);
+      assert.lengthOf(harness.events, 0);
     }).pipe(
       Effect.provide(
         Layer.mergeAll(

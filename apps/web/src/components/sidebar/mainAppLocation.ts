@@ -24,12 +24,46 @@ let mainAppHref: string | null = null;
 let appModalReturnHref: string | null = null;
 let appModalReturnHistoryIndex: number | null = null;
 let appModalReturnThreadTarget: ThreadRouteTarget | null = null;
+const MODAL_THREAD_KEY = "mt:modal-return-thread";
+
+// Keep only the route of the chat under an open modal. Search params, quote
+// text and history offsets belong to the previous document.
+function restoreModalThread() {
+  try {
+    const path = window.sessionStorage.getItem(MODAL_THREAD_KEY);
+    if (!path || !/^\/[^/?#\\]+\/[^/?#\\]+$/.test(path) || isAppModalPage(path)) return;
+    const [, scope, id] = path.split("/").map(decodeURIComponent);
+    if (!scope || !id || [scope, id].some((part) => part === "." || part === "..")) return;
+    appModalReturnThreadTarget = resolveThreadRouteTarget(
+      scope === "draft" ? { draftId: id } : { environmentId: scope, threadId: id },
+    );
+    mainAppHref = appModalReturnHref = path;
+  } catch {
+    // Missing storage or an invalid URL must not break opening Settings.
+  }
+}
 
 /** Remembers where Settings, Usage, and the utility pages lead back to. */
 export function startMainAppLocationTracking(router: AnyRouter): () => void {
+  mainAppHref = appModalReturnHref = appModalReturnHistoryIndex = appModalReturnThreadTarget = null;
+  let modalOpen = isAppModalPage(router.state.location.pathname);
+  if (modalOpen) restoreModalThread();
   const record = () => {
     const { pathname } = router.state.location;
-    if (isAppModalPage(pathname) || SHELL_LESS_PATHS.has(pathname)) return;
+    const nextModalOpen = isAppModalPage(pathname);
+    if (nextModalOpen !== modalOpen) {
+      modalOpen = nextModalOpen;
+      try {
+        if (modalOpen && appModalReturnThreadTarget && appModalReturnHref) {
+          window.sessionStorage.setItem(MODAL_THREAD_KEY, appModalReturnHref.split(/[?#]/, 1)[0]!);
+        } else {
+          window.sessionStorage.removeItem(MODAL_THREAD_KEY);
+        }
+      } catch {
+        // The in-memory return path also works with storage disabled.
+      }
+    }
+    if (modalOpen || SHELL_LESS_PATHS.has(pathname)) return;
     const href = withoutAssistantCitationHash(router.state.location.href);
     appModalReturnHref = href;
     // Only an entry that is exactly the return location can be stepped back to.

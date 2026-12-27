@@ -1564,6 +1564,8 @@ describe("OrchestratorMcpService provider resolution", () => {
         model: "gpt-5.4",
         status: ready && terminal ? "completed" : "running",
         result: ready && wake === "parent completion" ? "done" : null,
+        updatedAt: DateTime.makeUnsafe(ready ? 1 : 0),
+        completedAt: ready && terminal ? DateTime.makeUnsafe(1) : null,
       });
       const child = () =>
         ({
@@ -1640,7 +1642,14 @@ describe("OrchestratorMcpService provider resolution", () => {
         const waiting = yield* service
           .delegateTask(scope, { task: "Review the change.", mode: "wait" })
           .pipe(Effect.forkChild);
-        yield* Deferred.await(subscribed);
+        yield* Effect.raceFirst(
+          Deferred.await(subscribed),
+          Fiber.join(waiting).pipe(
+            Effect.flatMap(() =>
+              Effect.die("Delegation returned before subscribing to task events"),
+            ),
+          ),
+        );
         if (wake === "Node fetch's 300 s idle timeout") {
           // Nothing is written during the wait, so undici drops the call at 300 s, before any handle.
           const beforeClientTimeout = yield* Fiber.join(waiting).pipe(
@@ -1720,6 +1729,8 @@ describe("OrchestratorMcpService provider resolution", () => {
         model: "gpt-5.4",
         status: "running",
         result: null,
+        updatedAt: DateTime.makeUnsafe(0),
+        completedAt: null,
       };
       const dependencies = Layer.mergeAll(
         NodeServices.layer,
@@ -1774,7 +1785,14 @@ describe("OrchestratorMcpService provider resolution", () => {
             Effect.tap(() => Deferred.succeed(returned, undefined)),
             Effect.forkChild,
           );
-        yield* Deferred.await(subscribed);
+        yield* Effect.raceFirst(
+          Deferred.await(subscribed),
+          Fiber.join(waiting).pipe(
+            Effect.flatMap(() =>
+              Effect.die("Delegation returned before subscribing to task events"),
+            ),
+          ),
+        );
         yield* TestClock.adjust(Duration.millis(scenario.budgetMs - 1));
         assert.isFalse(yield* Deferred.isDone(returned));
         yield* TestClock.adjust(Duration.millis(1));
@@ -2126,6 +2144,9 @@ describe("OrchestratorMcpService provider resolution", () => {
                     ),
                 }),
                 ServerSettings.layerTest({
+                  providerInstances: {
+                    [opencodeInstanceId]: { driver: "opencode", enabled: true },
+                  },
                   favorites: [
                     { provider: codexInstanceId, model: "gpt-4" },
                     { provider: opencodeInstanceId, model: "oc/m10" },
@@ -2282,7 +2303,9 @@ describe("OrchestratorMcpService provider resolution", () => {
                 } as never;
               }),
           }),
-          ServerSettings.layerTest(),
+          ServerSettings.layerTest({
+            providerInstances: { [museInstanceId]: { driver: "muse", enabled: true } },
+          }),
           Layer.mock(ProviderRegistry.ProviderRegistry)({
             getProviders: Effect.succeed([
               provider(availability === "already advertised" ? model : "muse-spark-1.3"),
@@ -2658,7 +2681,12 @@ describe("OrchestratorMcpService provider resolution", () => {
         Layer.mock(SecretRequests.SecretRequests)({}),
         Layer.mock(RemoteDelegation.RemoteDelegation)({}),
         Layer.mock(ScheduledTaskService.ScheduledTaskService)({}),
-        ServerSettings.layerTest(),
+        ServerSettings.layerTest({
+          providerInstances: { [altInstanceId]: { driver: "codex", enabled: true } },
+          projectSettingsOverrides: {
+            [projectId]: { providerInstances: { [codexInstanceId]: { enabled: false } } },
+          },
+        }),
       );
 
       yield* Effect.gen(function* () {
@@ -3563,9 +3591,7 @@ describe("OrchestratorMcpService provider resolution", () => {
         const commands = yield* Ref.get(dispatched);
         assert.equal(commands.length, 2);
         assert.deepEqual(
-          commands.map(
-            (command) => (command as DispatchedCommand).modelSelection.instanceId,
-          ),
+          commands.map((command) => (command as DispatchedCommand).modelSelection.instanceId),
           [codexInstanceId, codexAltInstanceId],
         );
       }).pipe(Effect.provide(layerOrchestratorService.pipe(Layer.provide(layers))));
@@ -4328,7 +4354,9 @@ describe("OrchestratorMcpService provider resolution", () => {
                   } as never;
                 }),
             }),
-            ServerSettings.layerTest(),
+            ServerSettings.layerTest({
+              providerInstances: { [peerId]: { driver: "codex", enabled: true } },
+            }),
             providerRegistryLayer([
               {
                 ...providerSnapshot({

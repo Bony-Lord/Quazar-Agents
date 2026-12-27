@@ -1,9 +1,11 @@
 import * as Cause from "effect/Cause";
+import { skillUpdates } from "../skills/skillUpdates.ts";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
+import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import { DEFAULT_SERVER_SETTINGS, ServerSettings } from "@t3tools/contracts/settings";
 
@@ -351,7 +353,11 @@ const bootstrap = Effect.fn("desktop.bootstrap")(function* (backendStarted: bool
     );
     // Browser control needs MT Code's Chrome native host registered; do it now
     // (in the background) so it works without a visit to Settings.
-    if (decoded.desktopControl.enabled && decoded.desktopControl.browserControlEnabled) {
+    if (
+      !environment.isolatedLaunch &&
+      decoded.desktopControl.enabled &&
+      decoded.desktopControl.browserControlEnabled
+    ) {
       void ensureChromeNativeHostRegistered();
       // And load the extension itself into Chrome, once, so a new install
       // needs no trip to chrome://extensions.
@@ -362,6 +368,15 @@ const bootstrap = Effect.fn("desktop.bootstrap")(function* (backendStarted: bool
     }
   });
 
+  // Never reach out to a source unless its owner opted into daily checks.
+  if (!environment.isolatedLaunch) {
+    yield* Effect.forkScoped(
+      Effect.promise(() => skillUpdates(environment, { action: "due" })).pipe(
+        Effect.delay("1 minute"),
+        Effect.repeat({ schedule: Schedule.spaced("6 hours") }),
+      ),
+    );
+  }
   yield* appActivation.start.pipe(
     Effect.tap(() => logBootstrapInfo("desktop app control socket ready")),
     Effect.catch((error) => logStartupError("desktop app control socket unavailable", { error })),
@@ -458,7 +473,7 @@ const startup = Effect.gen(function* () {
   yield* applicationMenu.configure;
   yield* tray.configure;
   // Portal identity is prepared pre-ready; MIME helpers must not gate the backend or window.
-  yield* linuxUrlHandler.register.pipe(Effect.forkScoped);
+  if (!environment.isolatedLaunch) yield* linuxUrlHandler.register.pipe(Effect.forkScoped);
   yield* bootstrap(backendStarted).pipe(
     Effect.catchCause((cause) => fatalStartupCause("bootstrap", cause)),
   );

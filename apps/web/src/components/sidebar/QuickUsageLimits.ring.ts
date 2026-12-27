@@ -60,7 +60,7 @@ function usageWindowRank(window: ServerProviderUsageWindow): number {
   }
 }
 
-export function usageWindowLabel(window: ServerProviderUsageWindow): string {
+function usageWindowLabel(window: ServerProviderUsageWindow): string {
   if (window.kind === "weekly") return "Недельный лимит";
   if (window.kind === "session") {
     return window.windowDurationMins === 300 ? "5-часовой лимит" : "Сессия";
@@ -90,10 +90,6 @@ export function usageWindowSummary(window: ServerProviderUsageWindow): string {
   return `${usageWindowLabel(window)} · ${percent === null ? "нет данных" : `осталось ${percent.toFixed(1)}%`}`;
 }
 
-export function usageWindowExpired(window: ServerProviderUsageWindow, now: number): boolean {
-  return !activeUsageWindow(window, now);
-}
-
 /**
  * Keeps non-expired windows, drops duplicate ids (first fresh reading wins), and orders them
  * 5h, other sessions, weekly, monthly, then provider-specific windows.
@@ -109,7 +105,7 @@ export function distinctUsageWindows(
     readonly rank: number;
   }> = [];
   windows.forEach((window, index) => {
-    if (usageWindowExpired(window, now)) return;
+    if (!activeUsageWindow(window, now)) return;
     const key = usageWindowKey(window);
     if (seen.has(key)) return;
     seen.add(key);

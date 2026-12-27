@@ -20,6 +20,7 @@ import {
   canRefreshCodexLimits,
   refreshUsageLimits,
 } from "@t3tools/client-runtime/state/usage";
+import { useNowMinute } from "../../hooks/useNowMinute";
 import { useLiveRefresh } from "../../hooks/useLiveRefresh";
 import {
   updatingProvidersLabel,
@@ -46,7 +47,6 @@ import { isCommandPaletteOpen } from "../../commandPaletteBus";
 import { isModelPickerOpen } from "../../modelPickerVisibility";
 import { shortcutLabelForCommand } from "../../keybindings";
 import { useUsage, type EnvironmentUsageStatus } from "../../state/usage";
-import { isEnvironmentUsageStillReporting } from "../../state/usageEnvironmentScope";
 import { useAtomCommand } from "../../state/use-atom-command";
 import {
   enumerateDays,
@@ -214,7 +214,9 @@ export function UsagePage() {
   const metric = preferences.metric;
   const showingLimits = metric === "limits";
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const [limitsNow, setLimitsNow] = useState(() => Date.now());
+  const [limitsRefreshedAt, setLimitsNow] = useState(() => Date.now());
+  const minute = useNowMinute();
+  const limitsNow = Math.max(limitsRefreshedAt, Date.parse(minute + "Z"));
   const refreshingRef = useRef(false);
   const [priceDialog, setPriceDialog] = useState<{ readonly model?: string } | null>(null);
   const [selectedEnvironmentIds, setSelectedEnvironmentIds] =
@@ -895,7 +897,7 @@ function UsageOverview({
           <Metric
             loading={loadingPartial}
             label="Cache savings"
-            value={costUnavailable ? "—" : formatUsd(merged.costQuality.cacheSavingsUsd)}
+            value={costUnavailable ? "–" : formatUsd(merged.costQuality.cacheSavingsUsd)}
           />
         </div>
       </section>
@@ -1012,7 +1014,7 @@ function UsageOverview({
                       </td>
                       <td className={cn("py-2.5 pl-6 text-foreground", rowFigures)}>
                         {costUnavailable ? (
-                          "—"
+                          "–"
                         ) : isModelCostUnknown(model) ? (
                           <span className="text-muted-foreground">Unpriced</span>
                         ) : (
@@ -1084,7 +1086,7 @@ function UsageOverview({
                           )}
                         >
                           {costUnavailable
-                            ? "—"
+                            ? "–"
                             : formatUsd(period.byProvider.get(provider)?.costUsd ?? 0)}
                         </td>
                       ))}
@@ -1094,7 +1096,7 @@ function UsageOverview({
                           figureClass(loadingPartial),
                         )}
                       >
-                        {costUnavailable ? "—" : formatUsd(period.costUsd)}
+                        {costUnavailable ? "–" : formatUsd(period.costUsd)}
                       </td>
                       <td
                         className={cn(

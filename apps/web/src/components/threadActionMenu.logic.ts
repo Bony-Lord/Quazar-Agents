@@ -100,22 +100,33 @@ export interface ThreadActionMenuState {
   readonly folderDestinations?: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>>;
 }
 
-export function planThreadFolderMove<T extends {
-  environmentId: EnvironmentId;
-  projectId: ProjectId;
-  folderProjectId?: ProjectId | null | undefined;
-}>(
+export function planThreadFolderMove<
+  T extends {
+    environmentId: EnvironmentId;
+    projectId: ProjectId;
+    folderProjectId?: ProjectId | null | undefined;
+  },
+>(
   threads: readonly T[],
-  projects: readonly {environmentId: EnvironmentId; id: ProjectId; archivedAt?: string | null | undefined}[],
+  projects: readonly {
+    environmentId: EnvironmentId;
+    id: ProjectId;
+    archivedAt?: string | null | undefined;
+  }[],
 ) {
-  const changes: Array<{thread: T; before: ProjectId | null; after: ProjectId | null}> = [];
+  const changes: Array<{ thread: T; before: ProjectId | null; after: ProjectId | null }> = [];
   for (const thread of threads) {
-    const destinations = projects.filter((project) =>
-      project.environmentId === thread.environmentId && project.archivedAt == null);
+    const destinations = projects.filter(
+      (project) => project.environmentId === thread.environmentId && project.archivedAt == null,
+    );
     if (destinations.length !== 1) return null;
     const target = destinations[0]!.id;
     if (target === (thread.folderProjectId ?? thread.projectId)) continue;
-    changes.push({thread, before: thread.folderProjectId ?? null, after: target === thread.projectId ? null : target});
+    changes.push({
+      thread,
+      before: thread.folderProjectId ?? null,
+      after: target === thread.projectId ? null : target,
+    });
   }
   return changes;
 }
@@ -196,17 +207,32 @@ export function buildThreadActionMenuItems(
           },
         ]
       : []),
-    ...(state.folderPin !== undefined ? [
-      state.folderPin
-        ? {id:"unpin-in-folder" as const, label:"Открепить в проекте", icon:"pin-off"}
-        : {id:"pin-in-folder" as const, label:"Закрепить в проекте", icon:"pin"},
-      ...(state.hasFolderOrder ? [{id:"reset-folder-order" as const,label:"Сортировать по активности",icon:"history"}] : [])
-    ] : []),
+    ...(state.folderPin !== undefined
+      ? [
+          state.folderPin
+            ? { id: "unpin-in-folder" as const, label: "Открепить в проекте", icon: "pin-off" }
+            : { id: "pin-in-folder" as const, label: "Закрепить в проекте", icon: "pin" },
+          ...(state.hasFolderOrder
+            ? [
+                {
+                  id: "reset-folder-order" as const,
+                  label: "Сортировать по активности",
+                  icon: "history",
+                },
+              ]
+            : []),
+        ]
+      : []),
     ...(state.supports.pinning
       ? [
           state.isPinned
             ? { id: "unpin" as const, label: "Unpin thread", icon: "pin-off" }
-            : { id: "pin" as const, label: state.folderPin === undefined ? "Pin thread" : "Закрепить над всеми проектами", icon: "pin" },
+            : {
+                id: "pin" as const,
+                label:
+                  state.folderPin === undefined ? "Pin thread" : "Закрепить над всеми проектами",
+                icon: "pin",
+              },
         ]
       : []),
     ...(state.supports.settlement

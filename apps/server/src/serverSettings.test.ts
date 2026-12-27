@@ -1,7 +1,7 @@
 import { deriveProviderInstanceConfigMap } from "./provider/ProviderInstanceRegistryHydration.ts";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import * as NodePath from "@effect/platform-node/NodePath";
+import { symlinksSupported } from "@t3tools/shared/testing/symlinks";
 import {
   DEFAULT_SERVER_SETTINGS,
   globalIdleCompaction,
@@ -47,6 +47,7 @@ import { SECRET_REDACTED } from "./settingsSecrets.ts";
 import * as ManagedPolicy from "./policy/ManagedPolicy.ts";
 import { resolveProviderInstanceTerminalEnvironment } from "./terminal/Manager.ts";
 import { isolatedCodexLoginHome } from "./provider/Drivers/CodexHomeLayout.ts";
+import * as ProviderCredentialStore from "./provider/ProviderCredentialStore.ts";
 
 const decodeServerSettings = Schema.decodeUnknownEffect(ServerSettings);
 const decodePersistedWorktreesDirectory = Schema.decodeUnknownEffect(
@@ -159,6 +160,17 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         const id = ProviderInstanceId.make("codex_temporary");
         const quota = codexQuotaInstanceId(id);
         const permanent = ProviderInstanceId.make("codex_permanent");
+        const credentials = yield* Effect.forEach([id, quota, permanent], (login) =>
+          Effect.forEach(["codex-chatgpt", "codex-chatgpt-registration"], (namespace) =>
+            Effect.map(ProviderCredentialStore.make(namespace, login), (store) => ({
+              login,
+              store,
+            })),
+          ),
+        );
+        for (const { store } of credentials.flat()) {
+          yield* store.set(new TextEncoder().encode("test-only"));
+        }
         const expiresAt = DateTime.formatIso(
           DateTime.makeUnsafe((yield* Clock.currentTimeMillis) + 60_000),
         );
@@ -192,6 +204,9 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         assert.isDefined(expired.providerInstances[permanent]);
         assert.isFalse(yield* fs.exists(path.join(home, "auth.json")));
         assert.isTrue(yield* fs.exists(path.join(home, "history.jsonl")));
+        for (const { login, store } of credentials.flat()) {
+          assert.equal(Option.isSome(yield* store.get), login === permanent);
+        }
         yield* Effect.flip(
           service.updateProviderInstance({
             operation: "upsert",
@@ -199,7 +214,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
             instance: { driver, expiresAt },
           }),
         );
-      }).pipe(Effect.provide(layerServerSettings())),
+      }).pipe(Effect.provide(layerServerSettingsWithSecrets())),
   );
   it.effect("serializes concurrent model preference edits without cancelling duplicate adds", () =>
     Effect.gen(function* () {
@@ -405,26 +420,28 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
     }).pipe(Effect.provide(layerServerSettings())),
   );
 
-  it.effect("saves through a symlinked settings file without replacing the link", () =>
-    Effect.gen(function* () {
-      const config = yield* ServerConfig.ServerConfig;
-      const fs = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
-      const service = yield* ServerSettingsModule.ServerSettingsService;
-      const dotfiles = yield* fs.makeTempDirectoryScoped({ prefix: "t3-settings-dotfiles-" });
-      const linkedSettingsPath = path.join(dotfiles, "settings.json");
-      yield* fs.writeFileString(linkedSettingsPath, `{ "responseStreamingMode": "turn" }`);
-      yield* fs.remove(config.settingsPath, { force: true });
-      yield* fs.symlink(linkedSettingsPath, config.settingsPath);
+  it.effect.skipIf(!symlinksSupported)(
+    "saves through a symlinked settings file without replacing the link",
+    () =>
+      Effect.gen(function* () {
+        const config = yield* ServerConfig.ServerConfig;
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const service = yield* ServerSettingsModule.ServerSettingsService;
+        const dotfiles = yield* fs.makeTempDirectoryScoped({ prefix: "t3-settings-dotfiles-" });
+        const linkedSettingsPath = path.join(dotfiles, "settings.json");
+        yield* fs.writeFileString(linkedSettingsPath, `{ "responseStreamingMode": "turn" }`);
+        yield* fs.remove(config.settingsPath, { force: true });
+        yield* fs.symlink(linkedSettingsPath, config.settingsPath);
 
-      yield* service.updateSettings({ responseStreamingMode: "paragraph" });
+        yield* service.updateSettings({ responseStreamingMode: "paragraph" });
 
-      assert.equal(yield* fs.readLink(config.settingsPath), linkedSettingsPath);
-      const persisted = yield* decodeServerSettingsJson(
-        yield* fs.readFileString(linkedSettingsPath),
-      );
-      assert.equal(persisted.responseStreamingMode, "paragraph");
-    }).pipe(Effect.provide(layerServerSettings())),
+        assert.equal(yield* fs.readLink(config.settingsPath), linkedSettingsPath);
+        const persisted = yield* decodeServerSettingsJson(
+          yield* fs.readFileString(linkedSettingsPath),
+        );
+        assert.equal(persisted.responseStreamingMode, "paragraph");
+      }).pipe(Effect.provide(layerServerSettings())),
   );
 
   it.effect("retries a failed settings read instead of keeping the failure", () =>

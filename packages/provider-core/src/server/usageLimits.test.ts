@@ -144,3 +144,36 @@ describe("resolveUsageLimitsAfterProbe", () => {
     expect(resolveUsageLimitsAfterProbe({ published: undefined, probed: failed })).toBe(failed);
   });
 });
+
+it("uses only a newer matching measurement to lift a temporary account or gateway block", () => {
+  const at = "2026-09-03T12:05:00.000Z";
+  for (const target of [{}, { providerIds: ["other"] }, { modelFamilies: ["Gemini"] }]) {
+    const observed = {
+      ...session,
+      ...target,
+      id: "observed",
+      usedPercent: 100,
+      observedAt: at,
+      observedUntil: "2026-09-03T12:10:00.000Z",
+    };
+    const previous = { ...published, windows: [session, observed] };
+    const next = resolveUsageLimitsAfterProbe({
+      published: previous,
+      probed: { checkedAt: "2026-09-03T12:06:00.000Z", windows: [{ ...session, ...target }] },
+    });
+    expect(next?.windows).toHaveLength(1);
+    const stale = resolveUsageLimitsAfterProbe({
+      published: previous,
+      probed: { checkedAt: "2026-09-03T12:01:00.000Z", windows: [{ ...session, ...target }] },
+    });
+    expect(stale?.windows).toContainEqual(observed);
+    const wrong = resolveUsageLimitsAfterProbe({
+      published: previous,
+      probed: {
+        checkedAt: "2026-09-03T12:06:00.000Z",
+        windows: [{ ...session, modelIds: ["unrelated"] }],
+      },
+    });
+    expect(wrong?.windows).toContainEqual(observed);
+  }
+});

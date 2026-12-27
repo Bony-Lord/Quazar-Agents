@@ -721,6 +721,22 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: ["notification toast popup completion input approval failure"],
   },
   {
+    id: "profile-sync",
+    title: "Transfer between computers",
+    to: "/settings/general",
+    searchTerms: [
+      "github sync transfer backup provider account import export encrypted профиль перенос синхронизация провайдеры архив",
+    ],
+  },
+  {
+    id: "agent-personalization",
+    title: "Response preferences",
+    to: "/settings/general",
+    searchTerms: [
+      "personalization agent name language answer custom instructions detail персонализация имя язык ответ стиль модели пожелания подробность",
+    ],
+  },
+  {
     id: "language",
     title: msg("Language"),
     to: "/settings/general",
@@ -752,6 +768,14 @@ export const SETTINGS_SEARCH_ITEMS = [
     id: "skills",
     title: "Skills",
     to: "/settings/skills",
+  },
+  {
+    id: "built-in-skills",
+    title: "Built-in skills",
+    to: "/settings/skills",
+    searchTerms: [
+      "priority reorder skills built in free api context mode встроенные навыки скиллы приоритет порядок отключить",
+    ],
   },
   {
     id: "default-diff-file-state",
@@ -896,10 +920,10 @@ export const SETTINGS_SEARCH_ITEMS = [
     desktopOnly: true,
   },
   {
-    id:"subagent-sounds",
-    title:"Звуки субагентов",
-    searchTerms:["subagent sounds notifications helpers помощники звук тихий"],
-    to:"/settings/general",
+    id: "subagent-sounds",
+    title: "Звуки субагентов",
+    searchTerms: ["subagent sounds notifications helpers помощники звук тихий"],
+    to: "/settings/general",
   },
   {
     id: "sound-notifications",

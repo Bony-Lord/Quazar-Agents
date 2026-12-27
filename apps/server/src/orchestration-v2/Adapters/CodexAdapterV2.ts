@@ -397,6 +397,7 @@ function toProtocolError(
 const CODEX_THREAD_IN_USE_MESSAGE =
   "This conversation is open in another Codex client, such as the Codex app, the Codex CLI, or an IDE extension. Codex lets one client write to a conversation at a time. Quit that client, then send your message again.";
 
+const isThreadInUse = Schema.is(ProviderAdapter.ProviderAdapterThreadInUseError);
 const isCodexAppServerRequestError = Schema.is(CodexErrors.CodexAppServerRequestError);
 
 // Codex holds a per-thread writer lock for as long as a thread stays loaded in
@@ -2012,6 +2013,7 @@ export const createCodexAdapterV2 = Effect.fn("CodexAdapterV2.createCodexAdapter
   return yield* makeCodexAdapterV2({
     instanceId,
     settings,
+    sharedHomePath: homeLayout.sharedHomePath,
     environment: config.isolatedLogin
       ? isolatedCodexEnvironment(mergedEnvironment)
       : mergedEnvironment,
@@ -2029,6 +2031,7 @@ export const createCodexAdapterV2 = Effect.fn("CodexAdapterV2.createCodexAdapter
 });
 
 export interface CodexAdapterV2Options {
+  readonly sharedHomePath?: string;
   readonly instanceId: ProviderInstanceId;
   readonly settings: CodexSettings;
   readonly environment: NodeJS.ProcessEnv;
@@ -2369,6 +2372,31 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
         const pendingRuntimeRequests = yield* Ref.make(
           new Map<string, PendingCodexRuntimeRequest>(),
         );
+        const localWriters = new Set<string>();
+        const writerHomes = new Set([
+          sessionSettings.homePath ||
+            sessionEnvironment.CODEX_HOME ||
+            adapterOptions.sharedHomePath,
+          ...(sessionSettings.homePath === adapterOptions.settings.homePath &&
+          sessionSettings.homePath
+            ? [adapterOptions.sharedHomePath]
+            : []),
+        ]);
+        const externalWriter = Effect.fn("CodexAdapterV2.externalWriter")(function* (id: string) {
+          if (localWriters.has(id) || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id))
+            return false;
+          for (const home of writerHomes) {
+            // When the filesystem cannot be inspected, Codex's own conflict check still applies.
+            if (
+              home &&
+              (yield* fileSystem
+                .exists(home + "/thread-writer-locks/" + id + ".lock")
+                .pipe(Effect.orElseSucceed(() => false)))
+            )
+              return true;
+          }
+          return false;
+        });
         /** Completed by thread/closed after this connection unsubscribes from the native thread. */
         const threadClosings = new Map<string, Deferred.Deferred<void>>();
         /** Codex acceptForSession covers only the exact command or patch, not future commands. */
@@ -5599,6 +5627,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
         // their command items, while the shared provider session stays alive.
         yield* client.handleServerNotification("thread/closed", (payload) =>
           Effect.gen(function* () {
+            localWriters.delete(payload.threadId);
             pendingThreadWarnings.delete(payload.threadId);
             const closing = threadClosings.get(payload.threadId);
             threadClosings.delete(payload.threadId);
@@ -7677,7 +7706,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 failure: makeProviderFailure({
                   message: opaqueBadRequest
                     ? "Codex returned HTTP 400. Continuing the existing conversation once."
-                    : context.latestProviderFailure?.failure.message ?? terminal.failureMessage,
+                    : (context.latestProviderFailure?.failure.message ?? terminal.failureMessage),
                   code: opaqueBadRequest ? CODEX_OPAQUE_BAD_REQUEST : "serverOverloaded",
                   class: "provider_error",
                   retryable: true,
@@ -8012,6 +8041,11 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               },
             }),
             Effect.flatMap(decodeCodexResumeMetadata),
+            Effect.tap((response) =>
+              Effect.sync(() => {
+                localWriters.add(response.thread.id);
+              }),
+            ),
             Effect.flatMap(verifyModelProvider),
           );
         });
@@ -8432,6 +8466,11 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 }),
               ),
               Effect.flatMap(verifyModelProvider),
+              Effect.tap((response) =>
+                Effect.sync(() => {
+                  localWriters.add(response.thread.id);
+                }),
+              ),
               Effect.map((response): OrchestrationV2ProviderThread =>
                 providerThreadFromCodexThread({
                   appThreadId: threadInput.threadId,
@@ -8455,6 +8494,14 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             function* (threadInput) {
               const nativeThreadId = yield* getNativeThreadId(threadInput.providerThread);
               const appThreadId = threadInput.threadId ?? threadInput.providerThread.appThreadId;
+              if (yield* externalWriter(nativeThreadId)) {
+                return yield* new ProviderAdapter.ProviderAdapterThreadInUseError({
+                  driver: CODEX_PROVIDER,
+                  providerThreadId: threadInput.providerThread.id,
+                  detail: CODEX_THREAD_IN_USE_MESSAGE,
+                  cause: new Error("Codex thread writer lock is present"),
+                });
+              }
               const resume = resumeNativeThread(nativeThreadId, {
                 excludeTurns: true,
                 ...codexThreadRuntimeParams({
@@ -8486,19 +8533,21 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             (effect, threadInput) =>
               effect.pipe(
                 Effect.mapError((cause) =>
-                  isCodexActiveWriterError(cause)
-                    ? new ProviderAdapter.ProviderAdapterThreadInUseError({
-                        driver: CODEX_PROVIDER,
-                        providerThreadId: threadInput.providerThread.id,
-                        detail: CODEX_THREAD_IN_USE_MESSAGE,
-                        cause,
-                      })
-                    : new ProviderAdapter.ProviderAdapterResumeThreadError({
-                        driver: CODEX_PROVIDER,
-                        providerSessionId: input.providerSessionId,
-                        providerThreadId: threadInput.providerThread.id,
-                        cause,
-                      }),
+                  isThreadInUse(cause)
+                    ? cause
+                    : isCodexActiveWriterError(cause)
+                      ? new ProviderAdapter.ProviderAdapterThreadInUseError({
+                          driver: CODEX_PROVIDER,
+                          providerThreadId: threadInput.providerThread.id,
+                          detail: CODEX_THREAD_IN_USE_MESSAGE,
+                          cause,
+                        })
+                      : new ProviderAdapter.ProviderAdapterResumeThreadError({
+                          driver: CODEX_PROVIDER,
+                          providerSessionId: input.providerSessionId,
+                          providerThreadId: threadInput.providerThread.id,
+                          cause,
+                        }),
                 ),
               ),
           ),
@@ -8651,6 +8700,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               // unarchives it on the next turn.
               if (unloadInput.archive === true) {
                 yield* client.request("thread/archive", { threadId: nativeThreadId });
+                localWriters.delete(nativeThreadId);
               } else {
                 // A resume may already wait on the pending entry; replacing it would strand that wait.
                 let closing = threadClosings.get(nativeThreadId);
@@ -8663,6 +8713,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                   threadId: nativeThreadId,
                 });
                 if (status === "notLoaded" || (status === "notSubscribed" && !wasClosing)) {
+                  localWriters.delete(nativeThreadId);
                   threadClosings.delete(nativeThreadId);
                   yield* Deferred.succeed(closing, undefined);
                 } else if (unloadInput.waitForClose === true) {
@@ -8710,7 +8761,8 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                   ? undefined
                   : pendingContinuations.get(nativeThreadId)?.context;
               const startingRetry =
-                pendingContinuation?.providerTurnId === latestRunTurnId(requestedInput.providerTurnId)
+                pendingContinuation?.providerTurnId ===
+                latestRunTurnId(requestedInput.providerTurnId)
                   ? pendingContinuation
                   : undefined;
               if (startingRetry?.continuationPending !== undefined) {

@@ -11,6 +11,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 
 import * as OrchestrationEventStore from "../persistence/OrchestrationEventStore.ts";
+import * as DesktopTelemetryReceiver from "../resourceTelemetry/DesktopTelemetryReceiver.ts";
 import { forkParked } from "../serverActivation.ts";
 import * as Settings from "../serverSettings.ts";
 
@@ -94,9 +95,31 @@ class KeepAwakeInhibitorExited extends Schema.TaggedError<KeepAwakeInhibitorExit
   { exitCode: Schema.Number },
 ) {}
 
+// Desktop can hold the native Windows inhibitor without keeping a separate
+// PowerShell runtime alive. Standalone servers still own the child process.
+export function holdInDesktopOrProcess<E, F>(
+  platform: NodeJS.Platform,
+  setKeepAwake: ((enabled: boolean) => Effect.Effect<void, E>) | undefined,
+  holdProcess: Effect.Effect<void, F>,
+): Effect.Effect<void, F> {
+  if (platform !== "win32" || !setKeepAwake) return holdProcess;
+  return Effect.acquireRelease(setKeepAwake(true), () =>
+    setKeepAwake(false).pipe(
+      Effect.catch((error) =>
+        Effect.logWarning("Could not release the desktop sleep blocker", { error }),
+      ),
+    ),
+  ).pipe(
+    Effect.andThen(Effect.never),
+    Effect.scoped,
+    Effect.catch(() => holdProcess),
+  );
+}
+
 export const layer = Layer.effectDiscard(
   Effect.gen(function* () {
-    const command = inhibitorCommand(yield* HostProcess.Platform, process.pid);
+    const platform = yield* HostProcess.Platform;
+    const command = inhibitorCommand(platform, process.pid);
     if (command === undefined) return;
     const settings = yield* Settings.ServerSettingsService;
     const events = yield* OrchestrationEventStore.OrchestrationEventStore;
@@ -176,7 +199,8 @@ export const layer = Layer.effectDiscard(
         ),
         Effect.scoped,
       );
-    const hold = holdOnce.pipe(
+    const desktop = yield* DesktopTelemetryReceiver.DesktopTelemetryReceiver;
+    const hold = holdInDesktopOrProcess(platform, desktop.setKeepAwake, holdOnce).pipe(
       retryWithBackoff("keep-awake sleep inhibitor stopped"),
       Effect.ignore,
     );

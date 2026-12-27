@@ -1,12 +1,18 @@
 import { describe, expect, it } from "vite-plus/test";
 import * as DateTime from "effect/DateTime";
 import {
+  DEFAULT_SERVER_SETTINGS,
+  ProjectId,
   ProviderDriverKind,
   ProviderInstanceId,
   type ProviderInstanceConfig,
   type ServerProvider,
 } from "@t3tools/contracts";
-import { freeAccountUpdates, availableAccountForModel } from "./providerAccountControl.ts";
+import {
+  freeAccountUpdates,
+  availableAccountForModel,
+  canUseRecoverySelection,
+} from "./providerAccountControl.ts";
 
 it("switches only to a different verified saved account with fresh allowance and never cycles", () => {
   const now = Date.parse("2026-11-16T12:00:00Z");
@@ -45,13 +51,130 @@ it("switches only to a different verified saved account with fresh allowance and
     ]),
   );
   const alternate = provider("c", 30);
-  for (const candidate of [
-    {...available,usageLimits:{...available.usageLimits!,zeroSpendCap:true}},
-    {...available,usageLimits:{...available.usageLimits!,windows:[{...available.usageLimits!.windows[0]!,resetsAt:DateTime.formatIso(DateTime.makeUnsafe(now-1))}]}},
-  ]) {
-    expect(availableAccountForModel(current,[candidate,alternate],instances,"gpt-test",now)?.instanceId).toBe("c");
+  const retry = {
+    providers: [current, available, exhausted],
+    settings: { ...DEFAULT_SERVER_SETTINGS, providerInstances: instances },
+    projectId: ProjectId.make("p"),
+    text: "Translate hello",
+    now,
+  };
+  const proposed = { instanceId: available.instanceId, model: "gpt-test" };
+  for (const name of ["mt-auto", "gpt-test"]) {
+    const request = { ...retry, requested: { instanceId: current.instanceId, model: name } };
+    expect(canUseRecoverySelection(request, current.instanceId, proposed)).toBe(true);
+    expect(
+      canUseRecoverySelection(request, current.instanceId, { ...proposed, model: "missing" }),
+    ).toBe(false);
+    expect(
+      canUseRecoverySelection(
+        { ...request, providers: [current, { ...available, status: "error" }] },
+        current.instanceId,
+        proposed,
+      ),
+    ).toBe(false);
+    expect(
+      canUseRecoverySelection(
+        {
+          ...request,
+          settings: {
+            ...request.settings,
+            projectSettingsOverrides: {
+              [request.projectId]: {
+                providerInstances: { [available.instanceId]: { enabled: false } },
+              },
+            },
+          },
+        },
+        current.instanceId,
+        proposed,
+      ),
+    ).toBe(false);
+    expect(
+      canUseRecoverySelection(request, current.instanceId, {
+        ...proposed,
+        instanceId: exhausted.instanceId,
+      }),
+    ).toBe(false);
   }
-  expect(availableAccountForModel(current,[available,alternate],{...instances,b:{...instances.b!,routingRole:"excluded"}},"gpt-test",now)?.instanceId).toBe("c");
+  const estimated = {
+    ...available,
+    usageLimits: undefined,
+    usageHistory: {
+      forecasts: [
+        {
+          scope: "account",
+          cycles: 3,
+          successes: 15,
+          tokens: 0,
+          tokenSamples: 0,
+          inFlight: 1,
+          basis: "requests" as const,
+          lastAt: now - 6000,
+          retryAt: null,
+          remaining: 6,
+          requestsPerCycle: 10,
+          recoveryMs: 700000,
+        },
+      ],
+      performance: [],
+    },
+  };
+  expect(
+    availableAccountForModel(current, [estimated], instances, "gpt-test", now)?.instanceId,
+  ).toBe("b");
+  expect(
+    availableAccountForModel(current, [estimated, alternate], instances, "gpt-test", now)
+      ?.instanceId,
+  ).toBe("c");
+  for (const candidate of [
+    { ...estimated, hidden: true },
+    {
+      ...estimated,
+      usageHistory: {
+        forecasts: [{ ...estimated.usageHistory.forecasts[0]!, remaining: 0 }],
+        performance: [],
+      },
+    },
+    {
+      ...estimated,
+      usageHistory: {
+        forecasts: [{ ...estimated.usageHistory.forecasts[0]!, cycles: 1 }],
+        performance: [],
+      },
+    },
+  ])
+    expect(
+      availableAccountForModel(current, [candidate], instances, "gpt-test", now),
+    ).toBeUndefined();
+  for (const candidate of [
+    { ...available, usageLimits: { ...available.usageLimits!, zeroSpendCap: true } },
+    {
+      ...available,
+      usageLimits: {
+        ...available.usageLimits!,
+        windows: [
+          {
+            ...available.usageLimits!.windows[0]!,
+            resetsAt: DateTime.formatIso(DateTime.makeUnsafe(now - 1)),
+          },
+        ],
+      },
+    },
+  ]) {
+    expect(
+      availableAccountForModel(current, [candidate, alternate], instances, "gpt-test", now)
+        ?.instanceId,
+    ).toBe("c");
+  }
+  expect(
+    availableAccountForModel(
+      current,
+      [available, alternate],
+      { ...instances, b: { ...instances.b!, routingRole: "excluded" } },
+      "gpt-test",
+      now,
+    )?.instanceId,
+  ).toBe("c");
   const managed = {
     ...available,
     auth: { ...available.auth, subscriptionSharing: true },
@@ -131,7 +254,7 @@ describe("free account pause", () => {
     expect(paused[0]?.next.config).toBe(instances.free?.config);
     expect(paused[0]?.next.enabled).toBe(false);
     expect(instances.free?.enabled).toBeUndefined();
-    const next: Record<string,ProviderInstanceConfig> = { ...instances, free: paused[0]!.next };
+    const next: Record<string, ProviderInstanceConfig> = { ...instances, free: paused[0]!.next };
     const resumed = freeAccountUpdates(next, driver, false);
     expect(resumed.map((update) => update.instanceId)).toEqual(["free"]);
     expect(resumed[0]?.next).toEqual(instances.free && { ...instances.free, enabled: true });

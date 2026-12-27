@@ -144,16 +144,23 @@ async function readResponseText(response: Response): Promise<string> {
 
 function extractErrorMessage(parsed: unknown): string | null {
   if (parsed === null || typeof parsed !== "object") return null;
-  const record = parsed as { readonly error?: unknown; readonly message?: unknown; readonly detail?: unknown };
-  if (typeof record.error === "string" && record.error.trim().length > 0) return record.error.trim();
+  const record = parsed as {
+    readonly error?: unknown;
+    readonly message?: unknown;
+    readonly detail?: unknown;
+  };
+  if (typeof record.error === "string" && record.error.trim().length > 0)
+    return record.error.trim();
   if (record.error !== null && typeof record.error === "object") {
     const nested = record.error as { readonly message?: unknown };
     if (typeof nested.message === "string" && nested.message.trim().length > 0) {
       return nested.message.trim();
     }
   }
-  if (typeof record.message === "string" && record.message.trim().length > 0) return record.message.trim();
-  if (typeof record.detail === "string" && record.detail.trim().length > 0) return record.detail.trim();
+  if (typeof record.message === "string" && record.message.trim().length > 0)
+    return record.message.trim();
+  if (typeof record.detail === "string" && record.detail.trim().length > 0)
+    return record.detail.trim();
   return null;
 }
 
@@ -189,7 +196,10 @@ function readTextPart(value: unknown): string | null {
 }
 
 /** Extract assistant message content from an Ollama or OpenAI-compatible response body. */
-export function extractAssistantContent(json: unknown, apiFormat: LocalChatApiFormat): string | null {
+export function extractAssistantContent(
+  json: unknown,
+  apiFormat: LocalChatApiFormat,
+): string | null {
   if (json === null || typeof json !== "object") return null;
   if (apiFormat === "ollama") {
     const message = (json as { readonly message?: unknown; readonly response?: unknown }).message;
@@ -234,7 +244,9 @@ function buildChatBody(
       ? options.temperature
       : null;
   const maxTokens =
-    typeof options.maxTokens === "number" && Number.isInteger(options.maxTokens) && options.maxTokens > 0
+    typeof options.maxTokens === "number" &&
+    Number.isInteger(options.maxTokens) &&
+    options.maxTokens > 0
       ? options.maxTokens
       : null;
   if (apiFormat === "ollama") {

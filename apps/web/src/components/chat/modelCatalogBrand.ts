@@ -1,4 +1,3 @@
-
 import { isWebChatInstance } from "@t3tools/contracts";
 const gatewaySources: Readonly<Record<string, { name: string; url: string }>> = {
   "qwen-free": { name: "OVHcloud", url: "https://www.ovhcloud.com/en/public-cloud/ai-endpoints/" },
@@ -11,7 +10,9 @@ const modelSources: Readonly<Record<string, { name: string; url: string }>> = {
   "ovh-free": { name: "OVHcloud", url: "https://www.ovhcloud.com/en/public-cloud/ai-endpoints/" },
   "ollama-local": { name: "Ollama", url: "https://ollama.com/library" },
 };
-export const webSites: Readonly<Record<string, { manufacturer: string; name: string; url: string }>> = {
+export const webSites: Readonly<
+  Record<string, { manufacturer: string; name: string; url: string }>
+> = {
   chatgpt: { manufacturer: "OpenAI", name: "ChatGPT", url: "https://chatgpt.com/" },
   gemini: { manufacturer: "Google", name: "Gemini", url: "https://gemini.google.com/app" },
   qwen: { manufacturer: "Alibaba", name: "Qwen", url: "https://chat.qwen.ai/" },

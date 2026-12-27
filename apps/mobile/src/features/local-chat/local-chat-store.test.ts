@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import type {
-  LocalChatMessage,
-  LocalChatResult,
-  LocalChatSendOptions,
-} from "./local-chat-client";
+import type { LocalChatMessage, LocalChatResult, LocalChatSendOptions } from "./local-chat-client";
 import {
   DEFAULT_LOCAL_CHAT_CONFIG,
   LOCAL_CHAT_SCHEMA_VERSION,
@@ -522,7 +518,9 @@ describe("local chat store sending", () => {
     gate.resolve({ kind: "ok", content: "Late answer" });
     await pending;
 
-    const firstChat = store.getState().conversations.find((conversation) => conversation.id === firstId)!;
+    const firstChat = store
+      .getState()
+      .conversations.find((conversation) => conversation.id === firstId)!;
     expect(firstChat.messages.map((message) => message.content)).toEqual([
       "First chat",
       "Immediate",
@@ -549,7 +547,9 @@ describe("local chat store sending", () => {
 
     pendingResult.resolve({ kind: "ok", content: "Late" });
     await pending;
-    const original = store.getState().conversations.find((conversation) => conversation.id !== newId)!;
+    const original = store
+      .getState()
+      .conversations.find((conversation) => conversation.id !== newId)!;
     expect(original.messages).toHaveLength(1);
   });
 
@@ -664,7 +664,6 @@ describe("local chat store conversation management", () => {
     store.setConfig(READY_CONFIG);
 
     await store.sendMessage("Hello");
-    const id = store.getState().activeConversationId!;
     const before = store.getState();
     store.selectConversation("missing");
     expect(store.getState()).toBe(before);

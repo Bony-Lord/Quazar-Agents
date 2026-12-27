@@ -5,6 +5,8 @@ import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
 import * as Option from "effect/Option";
 import { resolveAgentWorkModes } from "@t3tools/shared/agentWorkProfiles";
+import { usageAccountIndex } from "@t3tools/shared/usageLimits";
+import { holdsGoalRecovery } from "@t3tools/shared/workGoals";
 import { availableAccountForModel } from "@t3tools/shared/providerAccountControl";
 import { isSmartModel, selectSmartModel } from "@t3tools/shared/smartModelRouting";
 import { resolveProjectProviderInstanceEnabled } from "@t3tools/contracts";
@@ -27,6 +29,7 @@ export function limitRecoveryCommand(
   snooze = false,
 ): OrchestrationV2Command | null {
   if (
+    holdsGoalRecovery(thread.workGoals, thread.latestRunId) ||
     thread.status !== "failed" ||
     thread.lastErrorClass !== "usage_limit" ||
     !thread.latestRunId ||
@@ -141,8 +144,15 @@ const makeSweep = Effect.gen(function* () {
     });
     let acted = false;
     for (const thread of candidates) {
-      const persistent = resolveAgentWorkModes(preferences, thread.projectId).includes("persistent");
-      if ((preferences.autoSwitchLimitedAccounts || persistent) && Option.isSome(providerRegistry)) {
+      if (holdsGoalRecovery(thread.workGoals, thread.latestRunId)) continue;
+      const persistent =
+        thread.workGoals?.mode === "persistent" &&
+        thread.workGoals.runId === thread.latestRunId &&
+        resolveAgentWorkModes(preferences, thread.projectId).includes("persistent");
+      if (
+        (preferences.autoSwitchLimitedAccounts || persistent) &&
+        Option.isSome(providerRegistry)
+      ) {
         const shell = yield* projections.getThreadShell(thread.id);
         if (
           shell?.status === "failed" &&
@@ -151,46 +161,66 @@ const makeSweep = Effect.gen(function* () {
               (shell.lastErrorClass === "transport_error" ||
                 shell.lastErrorClass === "provider_error"))) &&
           shell.latestRunId &&
+          shell.latestRunId === thread.latestRunId &&
           shell.archivedAt === null &&
           shell.settledOverride !== "settled" &&
           (shell.snoozedUntil == null || DateTime.toEpochMillis(shell.snoozedUntil) <= nowMs) &&
           shell.pendingRuntimeRequest === null
         ) {
           const providers = yield* providerRegistry.value.getProviders;
-          const current = providers.find(
-            (provider) => provider.instanceId === shell.modelSelection.instanceId,
-          );
-          const excluded = attempted.get(thread.id) ?? new Set<string>();
-          excluded.add(shell.modelSelection.instanceId);
+          const failedId = thread.attemptedInstanceIds?.[0] ?? shell.modelSelection.instanceId;
+          const current = providers.find((provider) => provider.instanceId === failedId);
+          const tried = attempted.get(thread.id) ?? new Set<string>();
+          for (const id of thread.attemptedInstanceIds ?? [failedId]) tried.add(id);
+          const excluded = new Set(tried);
+          if (shell.lastErrorClass === "usage_limit") {
+            const accounts = usageAccountIndex(providers);
+            for (const provider of providers) {
+              if (tried.has(provider.instanceId)) {
+                for (const id of accounts.ids(provider)) excluded.add(id);
+              }
+            }
+          }
+          const maySwitch = tried.size < 4 && (thread.attemptedInstanceIds?.length ?? 0) < 4;
           if (attempted.size > 1000) attempted.delete(attempted.keys().next().value!);
-          attempted.set(thread.id, excluded);
+          attempted.set(thread.id, tried);
           const automatic = isSmartModel(shell.modelSelection.model);
-          const alternateAccount = !automatic && current
-            ? availableAccountForModel(
-                current,
-                providers,
-                preferences.providerInstances,
-                shell.modelSelection.model,
-                nowMs,
-                excluded,
-                { settings: preferences, projectId: shell.projectId },
-              )
-            : undefined;
-          const target = automatic && excluded.size < 4
-            ? selectSmartModel({
-                requested: shell.modelSelection,
-                providers: providers.filter((provider) => !excluded.has(provider.instanceId)),
-                settings: preferences,
-                projectId: shell.projectId,
-                text: shell.title,
-                now: nowMs,
-              })?.selection
-            : alternateAccount && { ...shell.modelSelection, instanceId: alternateAccount.instanceId };
+          const alternateAccount =
+            maySwitch && !automatic && current
+              ? availableAccountForModel(
+                  current,
+                  providers,
+                  preferences.providerInstances,
+                  shell.modelSelection.model,
+                  nowMs,
+                  excluded,
+                  { settings: preferences, projectId: shell.projectId },
+                )
+              : undefined;
+          const request =
+            automatic && maySwitch && thread.recoveryOriginRunId
+              ? yield* projections.getRunMessage(thread.id, thread.recoveryOriginRunId)
+              : undefined;
+          const target =
+            automatic && maySwitch
+              ? selectSmartModel({
+                  requested: shell.modelSelection,
+                  providers: providers.filter((provider) => !excluded.has(provider.instanceId)),
+                  settings: preferences,
+                  projectId: shell.projectId,
+                  text: request?.text ?? shell.title,
+                  images: request?.attachments.some((a) => a.type === "image"),
+                  now: nowMs,
+                })?.selection
+              : alternateAccount && {
+                  ...shell.modelSelection,
+                  instanceId: alternateAccount.instanceId,
+                };
           if (
             target &&
             resolveProjectProviderInstanceEnabled(preferences, shell.projectId, target.instanceId)
           ) {
-            excluded.add(target.instanceId);
+            tried.add(target.instanceId);
             const identity = `limit-switch:${thread.id}:${shell.latestRunId}:${target.instanceId}`;
             yield* threads
               .dispatch({

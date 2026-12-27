@@ -109,7 +109,7 @@ function publishPause(): void {
     }
   }
 }
-function escape(): void {
+export function pauseComputerUse(): void {
   paused = true;
   if (stopMarker) {
     try {
@@ -178,7 +178,7 @@ export function startComputerActivityBridge(): void {
           send(false);
           return;
         }
-        if (!escRegistered) escRegistered = globalShortcut.register("Escape", escape);
+        if (!escRegistered) escRegistered = globalShortcut.register("Escape", pauseComputerUse);
         if (!escRegistered) {
           send(false, "Esc занят другим приложением. Управление не началось.");
           return;

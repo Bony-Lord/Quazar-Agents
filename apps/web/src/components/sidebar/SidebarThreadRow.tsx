@@ -1,3 +1,4 @@
+import { sidebarInsertIndicatorClass } from "./SidebarThreadRow.logic";
 import { useAtomMount } from "@effect/atom-react";
 import { asLaunchingThread } from "@t3tools/client-runtime/state/thread-inbox";
 import { ThreadHoverCard, ThreadHoverCardPopup } from "../ThreadHoverCard";
@@ -1258,8 +1259,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
                     : "flex h-9 items-center gap-2.5 overflow-visible px-2.5",
                   // Lines titles up with the folder name, past its chevron and icon.
                   inFolder && "ps-9",
-                  props.insertSide === "before" && "shadow-[inset_0_2px_var(--primary)]",
-                  props.insertSide === "after" && "shadow-[inset_0_-2px_var(--primary)]",
+                  sidebarInsertIndicatorClass(props.insertSide),
                 )}
                 onClick={handleClick}
                 onDoubleClick={handleDoubleClick}
@@ -1450,7 +1450,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
               aria-current={accessibility.current}
               data-testid="sidebar-row-card"
               aria-busy={isRegeneratingTitle || undefined}
-              className={rowSurfaceClassName}
+              className={cn(rowSurfaceClassName, sidebarInsertIndicatorClass(props.insertSide))}
               onClick={handleClick}
               onDoubleClick={handleDoubleClick}
               onKeyDown={handleKeyDown}

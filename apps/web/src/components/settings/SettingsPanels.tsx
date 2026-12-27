@@ -122,6 +122,8 @@ import { searchableSetting, type SettingsSearchItemId } from "./settingsSearch";
 import { nativeLanguageName, SYSTEM_LANGUAGE } from "@t3tools/client-runtime/locales";
 import { SUPPORTED_LOCALES } from "../../i18n/locales";
 import { DesktopNotificationsSettings } from "./DesktopNotificationsSettings";
+import { AgentPreferences } from "./AgentPreferences";
+import { ProfileSync } from "./ProfileSync";
 import { ExternalTerminalSetting } from "./ExternalTerminalSetting";
 import { BackgroundActivitySettingsRow } from "./BackgroundActivitySettings";
 import { AdvancedSettings } from "./AdvancedSettings";
@@ -635,7 +637,9 @@ export function useSettingsRestore(onRestored?: () => void) {
       ? ["Delete confirmation"]
       : []),
     ...(settings.confirmQuit !== DEFAULT_UNIFIED_SETTINGS.confirmQuit ? ["Quit shortcut"] : []),
-    ...(settings.subagentSoundsEnabled !== DEFAULT_UNIFIED_SETTINGS.subagentSoundsEnabled ? ["Subagent sounds"] : []),
+    ...(settings.subagentSoundsEnabled !== DEFAULT_UNIFIED_SETTINGS.subagentSoundsEnabled
+      ? ["Subagent sounds"]
+      : []),
     ...(settings.soundNotificationsEnabled !== DEFAULT_UNIFIED_SETTINGS.soundNotificationsEnabled
       ? ["Background turn chime"]
       : []),
@@ -876,6 +880,8 @@ export function GeneralSettingsPanel() {
 
   return (
     <SettingsPageContainer>
+      <AgentPreferences area="agent-personalization" />
+      <ProfileSync />
       <SettingsSection id="notifications" title={gt("Notifications")}>
         <NotificationSettings />
         <SettingsRow
@@ -894,11 +900,18 @@ export function GeneralSettingsPanel() {
             />
           }
         />
-        <SettingsRow {...searchableSetting("subagent-sounds")}
+        <SettingsRow
+          {...searchableSetting("subagent-sounds")}
           description="Если выключено, помощники работают без звуков. Запросы на подтверждение и уведомления остаются видны."
-          control={<Switch checked={settings.subagentSoundsEnabled}
-            onCheckedChange={checked=>updateSettings({subagentSoundsEnabled:Boolean(checked)})}
-            aria-label="Звуки субагентов"/>}
+          control={
+            <Switch
+              checked={settings.subagentSoundsEnabled}
+              onCheckedChange={(checked) =>
+                updateSettings({ subagentSoundsEnabled: Boolean(checked) })
+              }
+              aria-label="Звуки субагентов"
+            />
+          }
         />
         <SettingsRow
           {...searchableSetting("sound-notifications")}

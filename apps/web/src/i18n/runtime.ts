@@ -8,18 +8,12 @@ import {
 } from "../hooks/useSettings";
 import { initializeI18n } from "./initializeI18n";
 import { DEFAULT_LOCALE, SUPPORTED_LOCALES } from "./locales";
+import { getI18nSnapshot, publishLocale } from "./snapshot";
 
 type LocaleTranslations = Awaited<ReturnType<typeof getTranslationsSnapshot>>;
 
-export interface I18nSnapshot {
-  readonly locale: string;
-  readonly translations: LocaleTranslations;
-}
-
-const loadedTranslations: LocaleTranslations = { [DEFAULT_LOCALE]: {} };
+const loadedTranslations: LocaleTranslations = { ...getI18nSnapshot().translations };
 const pendingLoads = new Map<string, Promise<void>>();
-const listeners = new Set<() => void>();
-let snapshot: I18nSnapshot = { locale: DEFAULT_LOCALE, translations: { ...loadedTranslations } };
 let requestedLocale = DEFAULT_LOCALE;
 
 function loadLocale(locale: string): Promise<void> {
@@ -42,12 +36,7 @@ function loadLocale(locale: string): Promise<void> {
 
 function activateLocale(locale: string): void {
   if (requestedLocale !== locale) return;
-  if (snapshot.locale === locale && snapshot.translations[locale] === loadedTranslations[locale]) {
-    return;
-  }
-  snapshot = { locale, translations: { ...loadedTranslations } };
-  document.documentElement.lang = locale;
-  for (const listener of listeners) listener();
+  publishLocale(locale, loadedTranslations);
 }
 
 function applyLanguageSetting(): void {
@@ -76,15 +65,4 @@ export function startI18n(): void {
 export function whenLocaleReady(): Promise<void> {
   const locale = requestedLocale;
   return loadLocale(locale).then(() => activateLocale(locale));
-}
-
-export function subscribeI18n(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-}
-
-export function getI18nSnapshot(): I18nSnapshot {
-  return snapshot;
 }

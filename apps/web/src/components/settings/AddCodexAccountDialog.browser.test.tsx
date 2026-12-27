@@ -8,6 +8,7 @@ import { Atom } from "effect/reactivity";
 import { useState } from "react";
 import { page, userEvent } from "vite-plus/test/browser";
 import { describe, expect, it, vi } from "vite-plus/test";
+import "~/index.css";
 
 import { act, render } from "../../../test/render";
 import { AppAtomRegistryProvider, appAtomRegistry as registry } from "../../rpc/atomRegistry";
@@ -108,7 +109,10 @@ describe("AddCodexAccountDialog", () => {
       </AppAtomRegistryProvider>,
     );
 
-    await userEvent.click(page.getByRole("switch", { name: "Use ChatGPT Sharing" }));
+    const sharing = page.getByRole("switch", { name: "Use ChatGPT Sharing" });
+    await expect.element(sharing).toHaveAttribute("aria-checked", "false");
+    await userEvent.click(sharing);
+    await expect.element(sharing).toHaveAttribute("aria-checked", "true");
     await userEvent.selectOptions(page.getByLabelText("Срок действия входа"), "60");
     await userEvent.click(page.getByRole("button", { name: "Continue" }));
     await vi.waitFor(() => expect(onAccountCreated).toHaveBeenCalledOnce());
@@ -118,7 +122,10 @@ describe("AddCodexAccountDialog", () => {
         input: expect.objectContaining({
           providerInstanceMutation: expect.objectContaining({
             instanceId,
-            instance: expect.objectContaining({ expiresAt: expect.any(String) }),
+            instance: expect.objectContaining({
+              expiresAt: expect.any(String),
+              config: { enabled: true, setupMode: "managed" },
+            }),
           }),
         }),
       }),

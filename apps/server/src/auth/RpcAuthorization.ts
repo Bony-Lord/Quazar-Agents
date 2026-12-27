@@ -281,7 +281,11 @@ const decodeSettingsUpdate = Schema.decodeUnknownSync(Schema.toType(SettingsUpda
 const requiredScopesForSettingsUpdate = (payload: unknown) => {
   const input = decodeSettingsUpdate(payload);
   const scopes = requiredScopesForServerSettingsPatch(input.patch);
-  if (input.installFreeModels === true || input.refreshFreeModels === true || input.gatewayConnection !== undefined) {
+  if (
+    input.installFreeModels === true ||
+    input.refreshFreeModels === true ||
+    input.gatewayConnection !== undefined
+  ) {
     const patchScopes = Object.values(input.patch).every((value) => value === undefined)
       ? []
       : scopes;

@@ -123,7 +123,33 @@ function resolveAppVariant(value: string | undefined): AppVariant {
   }
 }
 
-const variant = VARIANT_CONFIG[APP_VARIANT];
+const baseVariant = VARIANT_CONFIG[APP_VARIANT];
+const mtSuffix =
+  APP_VARIANT === "production" ? "" : APP_VARIANT === "development" ? "dev" : "preview";
+const mtPackage = "dev.toicy.mtcode" + (mtSuffix ? "." + mtSuffix : "");
+const mtIcon = fromRepoRoot(BRAND_ASSET_PATHS.munimIosIconPng);
+const mtMark = fromRepoRoot("assets/munim/munim-universal-1024.png");
+const variant = mtCode
+  ? {
+      ...baseVariant,
+      scheme: "mtcode" + (mtSuffix ? "-" + mtSuffix : ""),
+      iosBundleIdentifier: mtPackage,
+      androidPackage: mtPackage,
+      assets: {
+        ...baseVariant.assets,
+        appIcon: mtIcon,
+        iosIcon: fromRepoRoot(BRAND_ASSET_PATHS.munimIconComposerProject),
+        splashIcon: fromRepoRoot(BRAND_ASSET_PATHS.munimIosIconLightPng),
+        splashIconDark: mtIcon,
+        androidAdaptiveForeground: mtMark,
+        androidAdaptiveBackgroundImage: undefined,
+        androidAdaptiveBackgroundColor: "#111827",
+        androidSplashIcon: mtMark,
+        androidMonochromeIcon: undefined,
+        androidNotificationIcon: mtMark,
+      },
+    }
+  : baseVariant;
 // Copied thread links open the app. app.t3.codes/.well-known lists every variant's identifiers.
 const HOSTED_APP_HOST = "app.t3.codes";
 const iosBundleIdentifier = isIosPersonalTeamBuild
@@ -154,7 +180,7 @@ const widgetsPlugin: NonNullable<ExpoConfig["plugins"]>[number] = [
       {
         name: "SubscriptionUsage",
         displayName: "Subscription usage",
-        description: "Subscription quotas from your connected T3 Code environments.",
+        description: `Subscription quotas from your connected ${brandName} environments.`,
         ios: {
           configuration: {
             title: "Subscription usage",
@@ -246,10 +272,10 @@ const sharingPlugin: NonNullable<ExpoConfig["plugins"]>[number] = [
 
 const config: ExpoConfig = {
   name: repoEnv.T3CODE_APP_NAME ?? variant.appName,
-  slug: repoEnv.T3CODE_APP_SLUG ?? "t3-code",
+  slug: repoEnv.T3CODE_APP_SLUG ?? (mtCode ? "mt-code" : "t3-code"),
   platforms: ["ios", "android"],
   scheme: repoEnv.T3CODE_APP_SCHEME ?? variant.scheme,
-  version: repoEnv.T3CODE_MOBILE_VERSION ?? "2.3.0",
+  version: repoEnv.T3CODE_MOBILE_VERSION ?? (mtCode ? "0.2.0" : "2.3.0"),
   runtimeVersion: {
     // Skip costly fingerprinting on dev launches; preview and production OTAs require matching native projects.
     policy: runtimeVersionPolicy,
@@ -257,20 +283,21 @@ const config: ExpoConfig = {
   orientation: "portrait",
   icon: variant.assets.appIcon,
   userInterfaceStyle: "automatic",
-  updates: {
-    enabled: !mtCode && repoEnv.T3CODE_MOBILE_UPDATES_ENABLED !== "0",
-    url: `https://u.expo.dev/${easProjectId}`,
-    checkAutomatically: "ON_LOAD",
-    fallbackToCacheTimeout: 0,
-  },
+  updates: mtCode
+    ? { enabled: false }
+    : {
+        enabled: repoEnv.T3CODE_MOBILE_UPDATES_ENABLED !== "0",
+        url: `https://u.expo.dev/${easProjectId}`,
+        checkAutomatically: "ON_LOAD",
+        fallbackToCacheTimeout: 0,
+      },
   ios: {
     icon: variant.assets.iosIcon,
     supportsTablet: true,
     requireFullScreen: process.env.T3_SHOWCASE_CAPTURE_BUILD === "1",
     bundleIdentifier: iosBundleIdentifier,
     // Avoid Personal Team fallback: it cannot sign App Groups, Apple sign-in or push entitlements.
-    appleTeamId: "ARK85ZXQ4Z",
-    associatedDomains,
+    ...(mtCode ? {} : { appleTeamId: "ARK85ZXQ4Z", associatedDomains }),
     entitlements: {
       "keychain-access-groups": [`$(AppIdentifierPrefix)${variant.iosBundleIdentifier}`],
     },
@@ -304,7 +331,8 @@ const config: ExpoConfig = {
   },
   android: {
     icon: variant.assets.appIcon,
-    package: repoEnv.T3CODE_ANDROID_PACKAGE ?? (mtCode ? "dev.toicy.mtcode" : variant.androidPackage),
+    package: repoEnv.T3CODE_ANDROID_PACKAGE ?? variant.androidPackage,
+    ...(mtCode ? { versionCode: 200 } : {}),
     ...(repoEnv.T3CODE_ANDROID_GOOGLE_SERVICES_FILE
       ? { googleServicesFile: repoEnv.T3CODE_ANDROID_GOOGLE_SERVICES_FILE }
       : {}),
@@ -314,20 +342,24 @@ const config: ExpoConfig = {
         ? { backgroundImage: variant.assets.androidAdaptiveBackgroundImage }
         : {}),
       foregroundImage: variant.assets.androidAdaptiveForeground,
-      monochromeImage: variant.assets.androidMonochromeIcon,
+      ...(variant.assets.androidMonochromeIcon
+        ? { monochromeImage: variant.assets.androidMonochromeIcon }
+        : {}),
     },
     // JS back dispatch needs RN's Android 16 shim and withAndroidPredictiveBackCompat on Android 13-15.
     predictiveBackGestureEnabled: true,
     // expo-sensors declares this for its pedometer, which the app does not use.
     blockedPermissions: ["android.permission.ACTIVITY_RECOGNITION"],
-    intentFilters: [
-      {
-        action: "VIEW",
-        autoVerify: true,
-        data: [{ scheme: "https", host: HOSTED_APP_HOST, pathPrefix: "/threads/" }],
-        category: ["BROWSABLE", "DEFAULT"],
-      },
-    ],
+    intentFilters: mtCode
+      ? []
+      : [
+          {
+            action: "VIEW",
+            autoVerify: true,
+            data: [{ scheme: "https", host: HOSTED_APP_HOST, pathPrefix: "/threads/" }],
+            category: ["BROWSABLE", "DEFAULT"],
+          },
+        ],
   },
   web: {
     favicon: variant.assets.appIcon,
@@ -398,7 +430,7 @@ const config: ExpoConfig = {
     [
       "expo-audio",
       {
-        microphonePermission: "Allow T3 Code to use your microphone for voice input.",
+        microphonePermission: `Allow ${brandName} to use your microphone for voice input.`,
         recordAudioAndroid: true,
         enableBackgroundPlayback: false,
         enableBackgroundRecording: false,
@@ -484,12 +516,12 @@ const config: ExpoConfig = {
     ),
     iosPersonalTeamBuild: isIosPersonalTeamBuild,
     branding: {
-      distroId: "default",
+      distroId: mtCode ? "munim" : "default",
       productName: brandName,
-      connectProductName: "T3 Connect",
-      scheme: "t3code",
-      schemeDev: "t3code-dev",
-      schemePreview: "t3code-preview",
+      connectProductName: mtCode ? "MT Connect" : "T3 Connect",
+      scheme: mtCode ? "mtcode" : "t3code",
+      schemeDev: mtCode ? "mtcode-dev" : "t3code-dev",
+      schemePreview: mtCode ? "mtcode-preview" : "t3code-preview",
     },
     relay: {
       url: repoEnv.T3CODE_RELAY_URL ?? null,
@@ -509,11 +541,13 @@ const config: ExpoConfig = {
       tracesToken: repoEnv.EXPO_PUBLIC_OTLP_TRACES_TOKEN ?? null,
     },
     eas: {
-      projectId: easProjectId,
+      ...(!mtCode || repoEnv.T3CODE_EAS_PROJECT_ID ? { projectId: easProjectId } : {}),
       observe: { endpointUrl: observeEndpointUrl },
     },
   },
-  owner: repoEnv.T3CODE_EXPO_OWNER ?? "pingdotgg",
+  ...(!mtCode || repoEnv.T3CODE_EXPO_OWNER
+    ? { owner: repoEnv.T3CODE_EXPO_OWNER ?? "pingdotgg" }
+    : {}),
   experiments: {
     // Metro only runs babel-plugin-react-compiler when this is set; see src/reactCompilerCoverage.test.ts.
     reactCompiler: true,

@@ -8372,6 +8372,14 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         })).find((row) => row.id === threadId)?.latestRunId,
         original.id,
       );
+      const pendingSwitch = (yield* store.getLimitRecoveryCandidates({
+        now,
+        autoSwitchAccounts: true,
+        autoResume: false,
+        snooze: false,
+      })).find((row) => row.id === threadId);
+      assert.deepEqual(pendingSwitch?.attemptedInstanceIds, [original.providerInstanceId]);
+      assert.equal(pendingSwitch?.recoveryOriginRunId, original.id);
       yield* store.apply({
         id: EventId.make("event:limit-shell:known-reset"),
         type: "turn-item.updated",

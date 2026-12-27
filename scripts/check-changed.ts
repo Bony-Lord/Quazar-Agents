@@ -223,10 +223,11 @@ export const comparisonBase = Effect.fn("checkChanged.comparisonBase")(function*
 // CI's lint and knip also read Astro components' frontmatter.
 const CODE = /\.(?:[cm]?[jt]sx?|astro)$/;
 const TEST = /\.test\.[cm]?[jt]sx?$/;
-// CI runs the .github/scripts tests with `node --test`; vitest passes a failing node:test file.
-const NODE_TEST = /^\.github[/\\]scripts[/\\]/;
+// Vitest does not track node:test's pending assertions and cleanup callbacks.
+const NODE_TEST = /^(?:\.github\/scripts\/|scripts\/lib\/web-assistant-[^/]+\.test\.mjs$)/;
 export const splitTests = (tests: Iterable<string>) => {
-  const all = [...tests];
+  // Git uses slashes while Windows path.join uses backslashes for the same adjacent file.
+  const all = [...new Set(Array.from(tests, (file) => file.replaceAll("\\", "/")))];
   return {
     vitestTests: all.filter((file) => !NODE_TEST.test(file)),
     nodeTests: all.filter((file) => NODE_TEST.test(file)),

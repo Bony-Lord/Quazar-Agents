@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import russian from "./translations/ru-ui.json";
-import { getI18nSnapshot, subscribeI18n } from "./runtime";
+import { getI18nSnapshot, subscribeI18n } from "./snapshot";
 
 const locale = () => getI18nSnapshot().locale;
 const dictionary: Readonly<Record<string, string>> = russian;

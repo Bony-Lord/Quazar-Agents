@@ -3,12 +3,14 @@ import * as Schema from "effect/Schema";
 import { TrimmedNonEmptyString } from "./baseSchemas.ts";
 import { ProviderDriverKind, ProviderInstanceId } from "./providerInstance.ts";
 
-export const SkillSafetyFindings = Schema.Array(Schema.Struct({
-  severity: Schema.Literals(["review","block"]),
-  file: Schema.String,
-  line: Schema.Int,
-  reason: Schema.String,
-}));
+export const SkillSafetyFindings = Schema.Array(
+  Schema.Struct({
+    severity: Schema.Literals(["review", "block"]),
+    file: Schema.String,
+    line: Schema.Int,
+    reason: Schema.String,
+  }),
+);
 
 /**
  * Filesystem inventory intentionally omits per-skill enablement. Codex only

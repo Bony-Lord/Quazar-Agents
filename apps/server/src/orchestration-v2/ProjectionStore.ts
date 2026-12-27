@@ -15,6 +15,7 @@ import type {
 import {
   latestRootProviderFailure,
   latestUnheldRun,
+  canRecoverProviderFailure,
   threadErrorSummary,
   usageLimitRunPresentedAsLatest,
 } from "@t3tools/shared/orchestrationV2ThreadError";
@@ -83,6 +84,7 @@ import {
 } from "@t3tools/contracts";
 import {
   createOrchestrationV2TurnItemVisibility,
+  INTERRUPTED_RUN_CONTINUATION_MESSAGE_PREFIX,
   isOrchestrationV2HiddenContinuationMessage,
 } from "@t3tools/shared/orchestrationV2Timeline";
 import {
@@ -178,6 +180,7 @@ export const ProjectionStoreV2Error = Schema.Union([
 export type ProjectionStoreV2Error = typeof ProjectionStoreV2Error.Type;
 
 export type ProjectionRecoveryKind =
+  | "work-goals"
   | "queued-runs"
   | "runtime"
   | "restart-continuations"
@@ -199,7 +202,14 @@ export type ProjectionLimitRecoveryCandidate = Pick<
   | "updatedAt"
   | "limitRecovery"
   | "snoozedUntil"
->;
+> & {
+  readonly attemptedInstanceIds?: readonly string[];
+  readonly recoveryOriginRunId?: RunId;
+  readonly workGoals?: Pick<
+    NonNullable<OrchestrationV2AppThread["workGoals"]>,
+    "runId" | "mode" | "state" | "reason"
+  >;
+};
 
 export type ProjectionThreadPullRequests = Pick<
   OrchestrationV2AppThread,
@@ -1208,6 +1218,9 @@ const shellIndexLineage = (row: {
   ...(row.side_chat === null ? {} : { sideChat: row.side_chat === 1 }),
 });
 
+const decodeRecoveryChain = Schema.decodeSync(
+  Schema.fromJsonString(Schema.Array(Schema.Struct({ runId: RunId, instance: Schema.String }))),
+);
 const encodeIdList = Schema.encodeSync(Schema.fromJsonString(Schema.Array(Schema.String)));
 
 // Empty filters still scan SQLite rows; short-circuit them, including turnItemTypes: [].
@@ -4652,10 +4665,28 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
           readonly run_id: string;
           readonly completed_at: string | null;
           readonly failure_payload_json: string;
+          readonly attempted_ids: string | null;
           readonly last_error: string | null;
         }>`
           SELECT t.payload_json, r.run_id, r.completed_at,
             item.payload_json AS failure_payload_json,
+            -- Only follow automatic switches from this request. A manual retry starts a new budget.
+            CASE WHEN ${booleanInt(options.autoSwitchAccounts === true)} THEN (
+              WITH RECURSIVE chain(id, instance, parent, depth) AS (
+                SELECT r.run_id,r.provider_instance_id,
+                  CASE WHEN json_extract(r.payload_json, '$.userMessageId') LIKE 'limit-switch:%'
+                    THEN json_extract(r.payload_json, '$.manualContinuationOfRunId') END, 1
+                UNION ALL
+                SELECT older.run_id,older.provider_instance_id,
+                  CASE WHEN json_extract(older.payload_json, '$.userMessageId') LIKE 'limit-switch:%'
+                    THEN json_extract(older.payload_json, '$.manualContinuationOfRunId') END,
+                  chain.depth + 1
+                FROM chain JOIN orchestration_v2_projection_runs older
+                  ON older.run_id = chain.parent AND older.thread_id = t.thread_id
+                WHERE chain.depth < 4
+              )
+              SELECT json_group_array(json_object('instance',instance,'runId',id) ORDER BY depth) FROM chain
+            ) END AS attempted_ids,
             (
               SELECT json_extract(session.payload_json, '$.lastError')
               -- Keep bindings outermost: one provider instance can hold every session.
@@ -4698,7 +4729,6 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
               WHERE failure.type = 'error' AND failure.status = 'failed'
                 AND (json_extract(failure.payload_json, '$.failure.class') = 'usage_limit'
                   OR (${booleanInt(options.autoSwitchAccounts === true)}
-                    AND json_extract(t.payload_json, '$.modelSelection.model') LIKE 'mt-auto%'
                     AND json_extract(failure.payload_json, '$.failure.class') IN ('transport_error', 'provider_error')))
             )
             AND json_extract(t.payload_json, '$.archivedAt') IS NULL
@@ -4751,6 +4781,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
         for (const row of rows) {
           const thread = yield* decodeThreadPayload(row.payload_json);
           const item = yield* decodeTurnItemPayload(row.failure_payload_json);
+          if (item.type !== "error" || !canRecoverProviderFailure(item.failure)) continue;
           const summary = threadErrorSummary(
             item.type === "error" ? item.failure : null,
             row.last_error,
@@ -4765,9 +4796,27 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
             )
           )
             continue;
+          const chain = row.attempted_ids === null ? [] : decodeRecoveryChain(row.attempted_ids);
+          const origin = chain.at(-1);
           candidates.push({
             id: thread.id,
             projectId: thread.projectId,
+            ...(origin
+              ? {
+                  attemptedInstanceIds: chain.map((e) => e.instance),
+                  recoveryOriginRunId: origin.runId,
+                }
+              : {}),
+            ...(thread.workGoals
+              ? {
+                  workGoals: {
+                    state: thread.workGoals.state,
+                    runId: thread.workGoals.runId,
+                    mode: thread.workGoals.mode,
+                    reason: thread.workGoals.reason,
+                  },
+                }
+              : {}),
             status: "failed",
             lastErrorClass: summary.lastErrorClass,
             usageLimitResetAt: summary.usageLimitResetAt,
@@ -4825,6 +4874,13 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
       ) {
         const candidates = (() => {
           switch (kind) {
+            case "work-goals":
+              return sql`
+                SELECT thread_id FROM orchestration_v2_projection_threads
+                WHERE CASE WHEN json_valid(payload_json)
+                  THEN json_extract(payload_json, '$.workGoals.state') IN ('tracking','ready')
+                  ELSE 0 END
+              `;
             case "queued-runs":
               return sql`
                 SELECT thread_id FROM orchestration_v2_projection_runs
@@ -6895,9 +6951,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
           nodeId: null,
         })),
       });
-      // Only these runs can hide rows: every row of a rolled-back run, the queued turn of a
-      // queued or cancelled run, and the stop result of a replaced attempt. So the hidden rows
-      // are found without reading the thread.
+      // Check hidden runs and the indexed continuation message prefix without reading the transcript.
       const stoppedRuns = new Set(stopRequests.map((row) => row.run_id));
       const runsWithStatus = (...statuses: ReadonlyArray<OrchestrationV2Run["status"]>) =>
         records.runs.flatMap((run) => (statuses.includes(run.status) ? [String(run.id)] : []));
@@ -6917,7 +6971,15 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
       const candidateColumns = sql`item.turn_item_id, item.run_id, item.node_id, item.type,
         item.ordinal, CASE WHEN item.type = 'user_message'
           THEN json_extract(item.payload_json, '$.inputIntent') END AS input_intent`;
-      const [rolledBackRows, conversationRows] = yield* Effect.all([
+      const [continuations, rolledBackRows, conversationRows] = yield* Effect.all([
+        sql<HiddenCandidate>`
+          SELECT ${candidateColumns}
+          FROM orchestration_v2_projection_turn_items AS item
+            INDEXED BY orchestration_v2_projection_turn_items_message_ordinal_idx
+          WHERE item.thread_id = ${threadId}
+            AND item.type IN ('user_message', 'assistant_message') AND json_valid(item.payload_json)
+            AND json_extract(item.payload_json, '$.messageId') GLOB ${INTERRUPTED_RUN_CONTINUATION_MESSAGE_PREFIX + "*"}
+            AND item.type = 'user_message'`,
         rolledBack.length === 0
           ? Effect.succeed([])
           : sql<HiddenCandidate>`
@@ -6941,7 +7003,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
                   OR (item.type = 'run_interrupt_result'
                     AND item.run_id IN (SELECT value FROM json_each(${encodeIdList(steered)}))))`,
       ]);
-      const hidden = [...rolledBackRows, ...conversationRows].filter(
+      const hiddenByRun = [...rolledBackRows, ...conversationRows].filter(
         (row) =>
           !isVisible({
             type: row.type,
@@ -6950,6 +7012,15 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
             ...(row.input_intent === null ? {} : { inputIntent: row.input_intent }),
           }),
       );
+      // A continuation can also be queued or rolled back. Count each hidden row exactly once.
+      const hidden =
+        continuations.length === 0
+          ? hiddenByRun
+          : [
+              ...new Map(
+                [...hiddenByRun, ...continuations].map((row) => [row.turn_item_id, row]),
+              ).values(),
+            ];
       /** Counts the visible rows that sort before the given ordinal and item id. */
       const visibleBefore = Effect.fn("ProjectionStore.countVisibleTimelineRows")(function* (
         ordinal: number,
@@ -7328,52 +7399,54 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
                       findCursorEndIndex(indexed, decodeThreadHistoryCursor(cursor)),
                       indexed.length - 1,
                     );
-              while (workMode !== undefined) {
-                const { page } = selection;
-                const span = [...page.items.slice(0, 1), ...page.items.slice(-1)].map(
-                  (row) => row.canonicalPosition,
-                );
-                if (cursorPosition >= 0) span.push(cursorPosition);
-                if (span.length === 0) break;
-                const runs = new Map(
-                  // A work page holds rows of one run, which can be the rows that have no run.
-                  (workMode === "work"
-                    ? page.items.slice(0, 1)
-                    : indexed.slice(Math.min(...span), Math.max(...span) + 1)
-                  ).flatMap(({ sourceThreadId, item }) =>
-                    (workMode === "work" ||
-                      (item.runId !== null &&
-                        (item.runStatus === "completed" || item.attemptStatus === "superseded"))) &&
-                    !scannedRuns.has(`${sourceThreadId}:${item.runId}`)
-                      ? [
-                          [
-                            `${sourceThreadId}:${item.runId}`,
-                            { threadId: sourceThreadId, id: item.runId },
-                          ] as const,
-                        ]
-                      : [],
-                  ),
-                );
-                if (runs.size === 0) break;
-                for (const run of runs.keys()) scannedRuns.add(run);
-                const found = yield* sql<{ thread_id: string; turn_item_id: string }>`
+              if (workMode !== undefined)
+                for (;;) {
+                  const { page } = selection;
+                  const span = [...page.items.slice(0, 1), ...page.items.slice(-1)].map(
+                    (row) => row.canonicalPosition,
+                  );
+                  if (cursorPosition >= 0) span.push(cursorPosition);
+                  if (span.length === 0) break;
+                  const runs = new Map(
+                    // A work page holds rows of one run, which can be the rows that have no run.
+                    (workMode === "work"
+                      ? page.items.slice(0, 1)
+                      : indexed.slice(Math.min(...span), Math.max(...span) + 1)
+                    ).flatMap(({ sourceThreadId, item }) =>
+                      (workMode === "work" ||
+                        (item.runId !== null &&
+                          (item.runStatus === "completed" ||
+                            item.attemptStatus === "superseded"))) &&
+                      !scannedRuns.has(`${sourceThreadId}:${item.runId}`)
+                        ? [
+                            [
+                              `${sourceThreadId}:${item.runId}`,
+                              { threadId: sourceThreadId, id: item.runId },
+                            ] as const,
+                          ]
+                        : [],
+                    ),
+                  );
+                  if (runs.size === 0) break;
+                  for (const run of runs.keys()) scannedRuns.add(run);
+                  const found = yield* sql<{ thread_id: string; turn_item_id: string }>`
           SELECT item.thread_id, item.turn_item_id
           FROM json_each(${yield* encodeTimelineSources([...runs.values()])}) AS wanted
           CROSS JOIN orchestration_v2_projection_turn_items AS item
             ON item.thread_id = json_extract(wanted.value, '$.threadId')
             AND item.run_id IS json_extract(wanted.value, '$.id')
           WHERE item.status = 'completed' AND ${inlineWorkOutput}`;
-                if (found.length === 0) break;
-                for (const row of found)
-                  persistentOutputs.add(`${row.thread_id}:${row.turn_item_id}`);
-                selection = yield* select(
-                  indexed.map((row) =>
-                    persistentOutputs.has(`${row.sourceThreadId}:${row.sourceItemId}`)
-                      ? { ...row, item: { ...row.item, persistentOutput: true } }
-                      : row,
-                  ),
-                );
-              }
+                  if (found.length === 0) break;
+                  for (const row of found)
+                    persistentOutputs.add(`${row.thread_id}:${row.turn_item_id}`);
+                  selection = yield* select(
+                    indexed.map((row) =>
+                      persistentOutputs.has(`${row.sourceThreadId}:${row.sourceItemId}`)
+                        ? { ...row, item: { ...row.item, persistentOutput: true } }
+                        : row,
+                    ),
+                  );
+                }
               return {
                 indexed,
                 selection,
@@ -8686,7 +8759,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
               : null,
           ...threadErrorSummary(
             terminalFailureItem?.type === "error" ? terminalFailureItem.failure : null,
-            latestRunStatus !== null && latestRunStatus !== "failed" ? null : row.last_error,
+            latestRunId !== null && latestRunStatus !== "failed" ? null : row.last_error,
           ),
           pendingRuntimeRequest,
           latestUserMessageAt:

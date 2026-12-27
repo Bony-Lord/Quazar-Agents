@@ -1186,7 +1186,90 @@ export type DesktopMediaRead = typeof DesktopMediaReadSchema.Type;
 export const SystemSettingsPaneSchema = Schema.Literals(["full-disk-access"]);
 export type SystemSettingsPane = typeof SystemSettingsPaneSchema.Type;
 
+export const DesktopSkillUpdateRequest = Schema.Union([
+  Schema.Struct({ action: Schema.Literal("list") }),
+  Schema.Struct({
+    action: Schema.Literal("preview"),
+    source: Schema.String.check(Schema.isMaxLength(512)),
+  }),
+  Schema.Struct({
+    action: Schema.Literal("install"),
+    source: Schema.String.check(Schema.isMaxLength(512)),
+    digest: Schema.String,
+    automatic: Schema.Boolean,
+  }),
+  Schema.Struct({ action: Schema.Literal("check"), name: Schema.String }),
+  Schema.Struct({ action: Schema.Literal("unlink"), name: Schema.String }),
+  Schema.Struct({
+    action: Schema.Literal("automatic"),
+    name: Schema.String,
+    enabled: Schema.Boolean,
+  }),
+]);
+export type DesktopSkillUpdateRequest = typeof DesktopSkillUpdateRequest.Type;
+export const DesktopSkillSubscription = Schema.Struct({
+  name: Schema.String,
+  source: Schema.String,
+  digest: Schema.String,
+  automatic: Schema.Boolean,
+  checkedAt: Schema.Number,
+  status: Schema.String,
+});
+export type DesktopSkillSubscription = typeof DesktopSkillSubscription.Type;
+export const DesktopSkillUpdateResult = Schema.Struct({
+  installed: Schema.Array(DesktopSkillSubscription),
+  preview: Schema.optionalKey(
+    Schema.Struct({
+      name: Schema.String,
+      source: Schema.String,
+      content: Schema.String,
+      digest: Schema.String,
+      findings: Schema.Array(Schema.String),
+    }),
+  ),
+  error: Schema.optionalKey(Schema.String),
+});
+export type DesktopSkillUpdateResult = typeof DesktopSkillUpdateResult.Type;
+
+// Encrypted profile only. The passphrase and plaintext stay in the renderer.
+export const MT_PROFILE_ARCHIVE_LIMIT = 655_360;
+export const MtProfileArchive = Schema.String.check(
+  Schema.isMaxLength(MT_PROFILE_ARCHIVE_LIMIT),
+  Schema.isPattern(/^mt1\.[A-Za-z0-9+/]{22}==\.[A-Za-z0-9+/]{16}\.[A-Za-z0-9+/]{24,}={0,2}$/u),
+);
+const profileRepository = Schema.String.check(
+  Schema.isPattern(/^[a-zA-Z0-9][a-zA-Z0-9-]{0,38}\/[a-zA-Z0-9][a-zA-Z0-9_.-]{0,99}$/u),
+);
+const profileRevision = Schema.NullOr(Schema.String.check(Schema.isPattern(/^[a-f0-9]{40}$/u)));
+export const DesktopProfileSyncRequest = Schema.Union([
+  Schema.Struct({ action: Schema.Literals(["create", "read"]), repository: profileRepository }),
+  Schema.Struct({
+    action: Schema.Literal("write"),
+    repository: profileRepository,
+    archive: MtProfileArchive,
+    revision: profileRevision,
+  }),
+]);
+export type DesktopProfileSyncRequest = typeof DesktopProfileSyncRequest.Type;
+export const DesktopProfileSyncResult = Schema.Union([
+  Schema.Struct({ revision: profileRevision, archive: Schema.optionalKey(MtProfileArchive) }),
+  Schema.Struct({
+    error: Schema.Literals([
+      "owner",
+      "private-only",
+      "missing",
+      "invalid",
+      "conflict",
+      "github",
+      "cli",
+    ]),
+  }),
+]);
+export type DesktopProfileSyncResult = typeof DesktopProfileSyncResult.Type;
+
 export interface DesktopBridge {
+  syncProfile?: (request: DesktopProfileSyncRequest) => Promise<DesktopProfileSyncResult>;
+  manageSkills?: (request: DesktopSkillUpdateRequest) => Promise<DesktopSkillUpdateResult>;
   getAppBranding: () => DesktopAppBranding | null;
   getRelayTelemetryEnabled: () => boolean;
   getPathForFile: (file: File) => string;
@@ -1291,12 +1374,17 @@ export interface DesktopBridge {
     readonly site: string;
     readonly mode: "open" | "layout" | "setup";
     readonly profileId?: string;
-  }) => Promise<{ readonly changed: boolean; readonly script?: string; readonly runtime?: string; readonly error?: string }>;
+  }) => Promise<{
+    readonly changed: boolean;
+    readonly script?: string;
+    readonly runtime?: string;
+    readonly error?: string;
+  }>;
   /** Opens a private browser window to choose another account without shared cookies. */
   openPrivateExternal?: (url: string) => Promise<boolean>;
   /** Supported external browsers installed on this computer, for the link preference. */
   listExternalBrowsers?: () => Promise<readonly ExternalBrowserOption[]>;
-  computerUsePause?: (resume?: boolean) => Promise<boolean>;
+  computerUsePause?: (resume?: boolean | "pause") => Promise<boolean>;
   onComputerUsePauseChange?: (listener: (paused: boolean) => void) => () => void;
   /** Reads http(s) media in the main process, outside renderer CORS and CSP; null on network failure. */
   readMedia: (url: string) => Promise<DesktopMediaRead | null>;

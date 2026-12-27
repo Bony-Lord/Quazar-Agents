@@ -13,12 +13,14 @@ export function IntervalSecondsField({
   value,
   min,
   step,
+  normalize,
   onCommit,
 }: {
   label: string;
   value: number;
   min: number;
   step: number;
+  normalize?: (value: number, previous: number) => number;
   onCommit: (seconds: number, options: { onFailed: () => void }) => void;
 }) {
   const [field, setField] = useState({
@@ -44,7 +46,9 @@ export function IntervalSecondsField({
           setField((current) => ({ ...current, draft: current.saved }));
           return;
         }
-        const seconds = normalizeIntervalSeconds(next, min);
+        const seconds = normalize
+          ? normalize(next, field.committed)
+          : normalizeIntervalSeconds(next, min);
         if (seconds === field.committed) {
           setField((current) => ({ ...current, draft: seconds }));
           return;

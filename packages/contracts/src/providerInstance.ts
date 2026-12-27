@@ -23,7 +23,11 @@ export const ProviderInstanceId = slugSchema.pipe(Schema.brand("ProviderInstance
 export type ProviderInstanceId = typeof ProviderInstanceId.Type;
 
 export function isWebChatInstance(id: string | null | undefined) {
-  return id === "web-ai" || (typeof id==="string" && /^web-ai-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/u.test(id));
+  return (
+    id === "web-ai" ||
+    (typeof id === "string" &&
+      /^web-ai-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/u.test(id))
+  );
 }
 
 export const ProviderInstanceEnvironmentVariableName = TrimmedNonEmptyString.check(

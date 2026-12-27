@@ -724,7 +724,7 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
   layerThreadPullRequestWorker,
   // Fork: self-hosted push notifications for settled/attention threads.
   SelfHostedPushNotifications.layer,
-  KeepAwake.layer,
+  KeepAwake.layer.pipe(Layer.provide(layerDesktopTelemetryReceiver)),
   DelegatedTaskAnalytics.layer,
   Layer.effectDiscard(
     Effect.gen(function* () {

@@ -33,6 +33,17 @@ function text(markdown: string) {
 }
 
 describe("chat math parsing", () => {
+  it("keeps URLs in TeX commands inside the formula instead of creating Markdown links", () => {
+    for (const command of [
+      String.raw`\includegraphics{https://example.com/image.png}`,
+      String.raw`x + \href{https://example.com}{y}`,
+    ]) {
+      const source = `$${command}$`;
+      expect(formulas(source)).toEqual([["inline", command]]);
+      expect(collect(parse(source)).some((node) => node.type === "link")).toBe(false);
+    }
+  });
+
   it("keeps GFM autolink destinations intact while restoring literal dollars", () => {
     const source = "Query www.example.com/?$select=id and $x$.";
     const link = collect(parse(source)).find((node) => node.type === "link");

@@ -15,7 +15,7 @@ import {
   DialogTitle,
 } from "../ui/dialog";
 import { Input } from "../ui/input";
-import {scanSkillText,skillVerdict} from "@t3tools/shared/skillSafety";
+import { scanSkillText, skillVerdict } from "@t3tools/shared/skillSafety";
 
 export function WebComposerSkillPicker({
   environmentId,
@@ -96,27 +96,33 @@ export function WebComposerSkillPicker({
             ) : (
               <ul className="max-h-72 space-y-1 overflow-y-auto">
                 {visible.map((skill) => {
-                  const findings=skill.safetyFindings ?? scanSkillText(skill.content);
-                  const blocked=skillVerdict(findings)==="block";
+                  const findings = skill.safetyFindings ?? scanSkillText(skill.content);
+                  const blocked = skillVerdict(findings) === "block";
                   return (
-                  <li key={skill.skillFilePath + skill.providerInstanceId}>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost-muted"
-                      disabled={blocked}
-                      onClick={() => onAttach(skill)}
-                    >
-                      {skill.name}
-                    </Button>
-                    {!!findings.length && <p className="px-2 text-xs text-warning">{blocked ? "Вложение заблокировано" : "Проверьте навык"} · {findings[0]?.reason}</p>}
-                    {skill.description ? (
-                      <p className="line-clamp-2 px-2 pb-1 text-xs text-muted-foreground">
-                        {skill.description}
-                      </p>
-                    ) : null}
-                  </li>
-                );})}
+                    <li key={skill.skillFilePath + skill.providerInstanceId}>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost-muted"
+                        disabled={blocked}
+                        onClick={() => onAttach(skill)}
+                      >
+                        {skill.name}
+                      </Button>
+                      {!!findings.length && (
+                        <p className="px-2 text-xs text-warning">
+                          {blocked ? "Вложение заблокировано" : "Проверьте навык"} ·{" "}
+                          {findings[0]?.reason}
+                        </p>
+                      )}
+                      {skill.description ? (
+                        <p className="line-clamp-2 px-2 pb-1 text-xs text-muted-foreground">
+                          {skill.description}
+                        </p>
+                      ) : null}
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </div>

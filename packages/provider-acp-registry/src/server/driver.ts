@@ -584,33 +584,78 @@ export const AcpRegistryDriver: ProviderDriver<AcpRegistrySettings, AcpRegistryD
     if (effectiveConfig.directChat) {
       // No registry discovery or local executable. Only the owning account's
       // explicit credential is eligible, never an inherited host variable.
-      const {service}=effectiveConfig.directChat;
-      const keyName=service==="gigachat" ? "MT_GIGACHAT_KEY" : "MT_GATEWAY_API_KEY";
-      const keyless=service==="loopback" || service==="kilo" || service==="zen";
-      const hasKey=environment.some(variable=>variable.name===keyName && variable.value.trim()!=="");
-      const models=gatewayModelIds(effectiveConfig.customModels);
-      const available=models.length>0 && (keyless || hasKey);
-      const checkProvider=Effect.map(DateTime.now,now=>({
-        ...baseSnapshot({
-          ...identity, settings:effectiveConfig, checkedAt:DateTime.formatIso(now),
-          installed:true,version:null,status:available?"ready":"warning",
-          auth:{status:keyless?"authenticated":hasKey?"unknown":"unauthenticated",type:keyless?"direct":"apiKey"},
-          ...(!available ? {message: models.length?"Добавьте ключ API для этого аккаунта.":"Укажите модели API."} : {}),
-        }),
-        models:models.map((slug,index)=>({slug,name:slug,isCustom:true,isDefault:index===0,capabilities:EMPTY_CAPABILITIES})),
-      } satisfies ServerProvider));
-      const source=yield* makeProviderSnapshotSettingsSource(effectiveConfig);
-      const snapshot=yield* makeManagedServerProvider<ProviderSnapshotSettings<AcpRegistrySettings>>({
-        resolveMaintenance:()=>Effect.succeed(MAINTENANCE),
-        getSettings:source.getSettings,streamSettings:source.streamSettings,
-        haveSettingsChanged:haveProviderSnapshotSettingsChanged,
-        initialSnapshot:()=>checkProvider,checkProvider,refreshOnInterval:false,
-      }).pipe(Effect.mapError(cause=>new ProviderDriverError({
-        driver:DRIVER_KIND,instanceId,detail:"Failed to load the direct API profile.",cause,
-      })));
+      const { service } = effectiveConfig.directChat;
+      const keyName = service === "gigachat" ? "MT_GIGACHAT_KEY" : "MT_GATEWAY_API_KEY";
+      const keyless = service === "loopback" || service === "kilo" || service === "zen";
+      const hasKey = environment.some(
+        (variable) => variable.name === keyName && variable.value.trim() !== "",
+      );
+      const models = gatewayModelIds(effectiveConfig.customModels);
+      const available = models.length > 0 && (keyless || hasKey);
+      const checkProvider = Effect.map(
+        DateTime.now,
+        (now) =>
+          ({
+            ...baseSnapshot({
+              ...identity,
+              settings: effectiveConfig,
+              checkedAt: DateTime.formatIso(now),
+              installed: true,
+              version: null,
+              status: available ? "ready" : "warning",
+              auth: {
+                status: keyless ? "authenticated" : hasKey ? "unknown" : "unauthenticated",
+                type: keyless ? "direct" : "apiKey",
+              },
+              ...(!available
+                ? {
+                    message: models.length
+                      ? "Добавьте ключ API для этого аккаунта."
+                      : "Укажите модели API.",
+                  }
+                : {}),
+            }),
+            models: models.map((slug, index) => ({
+              slug,
+              name: slug,
+              isCustom: true,
+              isDefault: index === 0,
+              capabilities: EMPTY_CAPABILITIES,
+            })),
+          }) satisfies ServerProvider,
+      );
+      const source = yield* makeProviderSnapshotSettingsSource(effectiveConfig);
+      const snapshot = yield* makeManagedServerProvider<
+        ProviderSnapshotSettings<AcpRegistrySettings>
+      >({
+        resolveMaintenance: () => Effect.succeed(MAINTENANCE),
+        getSettings: source.getSettings,
+        streamSettings: source.streamSettings,
+        haveSettingsChanged: haveProviderSnapshotSettingsChanged,
+        initialSnapshot: () => checkProvider,
+        checkProvider,
+        refreshOnInterval: false,
+      }).pipe(
+        Effect.mapError(
+          (cause) =>
+            new ProviderDriverError({
+              driver: DRIVER_KIND,
+              instanceId,
+              detail: "Failed to load the direct API profile.",
+              cause,
+            }),
+        ),
+      );
       return {
-        instanceId,driverKind:DRIVER_KIND,continuationIdentity,displayName,accentColor,
-        enabled,snapshot,orchestrationAdapter,textGeneration:makeUnsupportedTextGeneration(),
+        instanceId,
+        driverKind: DRIVER_KIND,
+        continuationIdentity,
+        displayName,
+        accentColor,
+        enabled,
+        snapshot,
+        orchestrationAdapter,
+        textGeneration: makeUnsupportedTextGeneration(),
       } satisfies ProviderInstance;
     }
     const confirmedAuthentication =

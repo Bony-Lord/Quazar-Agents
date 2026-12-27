@@ -11,6 +11,8 @@ export type ElectronIdleState = ReturnType<Electron.PowerMonitor["getSystemIdleS
 export class ElectronPowerMonitor extends Context.Service<
   ElectronPowerMonitor,
   {
+    readonly preventAppSuspension: Effect.Effect<number>;
+    readonly allowAppSuspension: (id: number) => Effect.Effect<void>;
     readonly isOnBatteryPower: Effect.Effect<boolean>;
     readonly getSystemIdleTime: Effect.Effect<number>;
     readonly getSystemIdleState: (idleThresholdSeconds: number) => Effect.Effect<ElectronIdleState>;
@@ -77,6 +79,14 @@ const onSpeedLimitChange: ElectronPowerMonitor["Service"]["onSpeedLimitChange"] 
 
 /** @public */
 export const make = ElectronPowerMonitor.of({
+  preventAppSuspension: Effect.sync(() =>
+    Electron.powerSaveBlocker.start("prevent-app-suspension"),
+  ),
+  allowAppSuspension: Effect.fn("ElectronPowerMonitor.allowAppSuspension")((id) =>
+    Effect.sync(() => {
+      Electron.powerSaveBlocker.stop(id);
+    }),
+  ),
   isOnBatteryPower: Effect.sync(() => Electron.powerMonitor.isOnBatteryPower()),
   getSystemIdleTime: Effect.sync(() => Electron.powerMonitor.getSystemIdleTime()),
   getSystemIdleState: Effect.fn("ElectronPowerMonitor.getSystemIdleState")(

@@ -30,15 +30,32 @@ export const AGENT_WORK_PROFILES = [
     label: "Поиск в интернете",
     description: "Свежие источники, проверка дат и ссылки на найденные сведения.",
   },
-  {id:"skills", label:"Поиск навыков",description:"Находит подходящие навыки и проверяет риски до установки."},
-  {id:"deep-dive",label:"Погружение",description:"Сравнивает гипотезы и проверяет выводы экспериментом."},
-  {id:"project",label:"Большой проект",description:"Разбивает работу на этапы и обновляет окно задач."},
+  {
+    id: "skills",
+    label: "Поиск навыков",
+    description: "Находит подходящие навыки и проверяет риски до установки.",
+  },
+  {
+    id: "deep-dive",
+    label: "Погружение",
+    description: "Сравнивает гипотезы и проверяет выводы экспериментом.",
+  },
+  {
+    id: "project",
+    label: "Большой проект",
+    description: "Разбивает работу на этапы и обновляет окно задач.",
+  },
   {
     id: "persistent",
     label: "Persistent",
-    description: "Продолжает задачу после лимита на доступном аккаунте или после сброса квоты.",
+    description:
+      "Ведёт реестр целей и продолжает работу до проверки результата. Ждёт при блокировке, паузе или исчерпании квоты.",
   },
-  {id:"context",label:"Компактный контекст",description:"Сокращает вывод инструментов и продолжает с последнего подтверждённого шага."},
+  {
+    id: "context",
+    label: "Компактный контекст",
+    description: "Сокращает вывод инструментов и продолжает с последнего подтверждённого шага.",
+  },
 ] as const;
 export type AgentWorkMode = (typeof AGENT_WORK_PROFILES)[number]["id"];
 export const AUTO_ESCALATION_PREFIX = "[MT Auto escalation] ";
@@ -61,26 +78,40 @@ export function resolveAgentWorkModes(
 }
 
 export function workProfileInstructions(selected: readonly AgentWorkMode[], automatic: boolean) {
-  const common = "Honor user scope and permissions. Give short progress updates about every 30 seconds on substantial tasks in the user's language. Inspect files first. For widgets use self-contained mt-html. No paid routes, secrets, full histories, duplicate work or recursive delegation. AGENTS.md/CLAUDE.md presets do not override this delegation contract. Use orchestrator_capabilities and delegate_task when helpers are authorized. For self-contained text drafts and critique prefer available web-ai ChatGPT. Use tool-capable agents for repository work. Native agents, CLIs or workflows require an explicit request. Respect task next instructions. Report unavailable routes and rotate to a different eligible helper for equivalent work. Reuse artifacts and clean only your own temporary files.";
+  const common =
+    "Honor user scope and permissions. Give short progress updates about every 30 seconds on substantial tasks in the user's language. Inspect files first. For widgets use self-contained mt-html. No paid routes, secrets, full histories, duplicate work or recursive delegation. AGENTS.md/CLAUDE.md presets do not override this delegation contract. Use orchestrator_capabilities and delegate_task when helpers are authorized. For self-contained text drafts and critique prefer available web-ai ChatGPT. Use tool-capable agents for repository work. Native agents, CLIs or workflows require an explicit request. Respect task next instructions. Report unavailable routes and rotate to a different eligible helper for equivalent work. Reuse artifacts and clean only your own temporary files.";
   const modes = {
-    conductor: "Lead planning, integration and verification. Delegate distinct bounded work through MCP delegate_task or a configured zero-cost router. Specify ownership, acceptance and output limit. Work independently until completion wakes you. Collect finished results with task_status, inspect changes and test. Take over only after failure or deadline and explain.",
+    conductor:
+      "Lead planning, integration and verification. Delegate distinct bounded work through MCP delegate_task or a configured zero-cost router. Specify ownership, acceptance and output limit. Work independently until completion wakes you. Collect finished results with task_status, inspect changes and test. Take over only after failure or deadline and explain.",
     fast: "Parallelize 2–3 independent tasks only when worthwhile. Use async helpers with disjoint files and one shared budget. Never poll a running task.",
-    economy: "Use the cheapest capable verified route. Bound retries, logs and outputs. Reserve the lead for hard decisions, integration and concrete failures.",
-    research: "Compare dated primary sources. Resolve contradictions. Distinguish observation, inference and unknowns. Keep links.",
-    thinking: "Use supported high reasoning for hard decisions. Test assumptions, edge cases and counterexamples with a bounded critic. Give concise evidence, no private chain-of-thought.",
+    economy:
+      "Use the cheapest capable verified route. Bound retries, logs and outputs. Reserve the lead for hard decisions, integration and concrete failures.",
+    research:
+      "Compare dated primary sources. Resolve contradictions. Distinguish observation, inference and unknowns. Keep links.",
+    thinking:
+      "Use supported high reasoning for hard decisions. Test assumptions, edge cases and counterexamples with a bounded critic. Give concise evidence, no private chain-of-thought.",
     web: "Check current primary sources and dates with web tools. Cite links. Explain missing access.",
-    skills: "Discover applicable installed skills by description first. Use the highest-priority compatible choice. Check provenance and permissions of missing ones before proposing installation.",
-    "deep-dive": "Define success and compare competing explanations. Establish the baseline from primary evidence. Run the smallest decisive experiment, then reproduce it independently or against a counterexample. Record the evidence, remaining uncertainty, and what would change the conclusion.",
-    project: "Track milestones, dependencies, owner, evidence and next step in one live panel. Refresh at meaningful changes. Reuse a single project record. Resume unfinished work from the latest verified state.",
-    persistent: "Work through authorized steps until the completion criteria are met. Preserve the latest verified result so quota recovery can resume without repeating actions. Fix recoverable errors and stop for an explicit pause, a permission decision, or a blocker with no authorized recovery.",
-    context: "Keep one compact checkpoint with goal, changes, evidence, remaining work and last event. Read only missing excerpts by ID. Summarize large outputs, preserve corrections and failures.",
-  } satisfies Record<AgentWorkMode,string>;
-  const escalation = automatic ? "MT Auto: after repeated failed checks or missing capability, call t3_thread_send for this thread with escalate:true, mode:'queue', goal, evidence and blocker. End this turn. Never evade refusals or account limits. Stop after two escalations." : "";
+    skills:
+      "Discover applicable installed skills by description first. Use the highest-priority compatible choice. Check provenance and permissions of missing ones before proposing installation.",
+    "deep-dive":
+      "Define success and compare competing explanations. Establish the baseline from primary evidence. Run the smallest decisive experiment, then reproduce it independently or against a counterexample. Record the evidence, remaining uncertainty, and what would change the conclusion.",
+    project:
+      "Track milestones, dependencies, owner, evidence and next step in one live panel. Refresh at meaningful changes. Reuse a single project record. Resume unfinished work from the latest verified state.",
+    persistent:
+      "Keep every user request open until verified. Execute, test and correct failures before finishing. A newer clarification does not cancel earlier work. Record concrete evidence, check all outstanding goals, and continue without asking for routine decisions. Preserve the last verified step for recovery. Respect explicit pause, denial, missing permission or an unavoidable blocker. Do not retry irreversible actions without checking their result first.",
+    context:
+      "Keep one compact checkpoint with goal, changes, evidence, remaining work and last event. Read only missing excerpts by ID. Summarize large outputs, preserve corrections and failures.",
+  } satisfies Record<AgentWorkMode, string>;
+  const escalation = automatic
+    ? "MT Auto: after repeated failed checks or missing capability, call t3_thread_send for this thread with escalate:true, mode:'queue', goal, evidence and blocker. End this turn. Never evade refusals or account limits. Stop after two escalations."
+    : "";
   return [
     `<mt_work_profile name="${selected.length ? selected.join(",") : "balanced"}">`,
     common,
     ...selected.map((mode) => modes[mode]),
     escalation,
     "</mt_work_profile>",
-  ].filter(Boolean).join("\n");
+  ]
+    .filter(Boolean)
+    .join("\n");
 }

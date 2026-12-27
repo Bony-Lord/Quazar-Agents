@@ -100,13 +100,19 @@ it.layer(testNodeServices)("ServerEnvironmentLive", (it) => {
       );
       // This fixture simulates a Linux npm install. Windows restricts symlink
       // creation and returns backslashes even with the platform service mocked.
-      const link=`${prefix}/bin/t3`;
-      if (process.platform !== "win32") yield* fs.symlink(entry, link);
-      const linuxFs=process.platform==="win32" ? FileSystem.FileSystem.of({
-        ...fs,
-        realPath:filename=>fs.realPath(filename.replaceAll("\\","/")===link?entry:filename)
-          .pipe(Effect.map(value=>value.replaceAll("\\","/"))),
-      }):fs;
+      const link = `${prefix}/bin/t3`;
+      const platform = yield* HostProcess.Platform;
+      if (platform !== "win32") yield* fs.symlink(entry, link);
+      const linuxFs =
+        platform === "win32"
+          ? FileSystem.FileSystem.of({
+              ...fs,
+              realPath: (filename) =>
+                fs
+                  .realPath(filename.replaceAll("\\", "/") === link ? entry : filename)
+                  .pipe(Effect.map((value) => value.replaceAll("\\", "/"))),
+            })
+          : fs;
       const config = yield* makeServerConfig(baseDir);
       yield* fs.makeDirectory(config.stateDir, { recursive: true });
       for (const mode of ["web", "desktop"] as const) {
@@ -120,7 +126,7 @@ it.layer(testNodeServices)("ServerEnvironmentLive", (it) => {
               Layer.provide(ServerConfig.layer({ ...config, mode })),
             ),
           ),
-          Effect.provideService(FileSystem.FileSystem,linuxFs),
+          Effect.provideService(FileSystem.FileSystem, linuxFs),
           Effect.provideService(HostProcess.Arguments, ["node", entry]),
           Effect.provideService(HostProcess.IsExecutable, false),
           Effect.provideService(HostProcess.Platform, "linux"),

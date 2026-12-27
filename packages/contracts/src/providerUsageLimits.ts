@@ -23,6 +23,8 @@ export const ServerProviderUsageWindow = Schema.Struct({
   resetsAt: Schema.optional(IsoDateTime),
   /** Expires a runtime report of exhaustion without treating the next check as a provider reset. */
   observedUntil: Schema.optional(IsoDateTime),
+  /** A denial can arrive after the numeric percentage was last checked. */
+  observedAt: Schema.optional(IsoDateTime),
   windowDurationMins: Schema.optional(NonNegativeInt),
 });
 export type ServerProviderUsageWindow = typeof ServerProviderUsageWindow.Type;
@@ -48,6 +50,38 @@ export const ServerProviderResetCredits = Schema.Struct({
 export type ServerProviderResetCredits = typeof ServerProviderResetCredits.Type;
 
 /** Clear bars for unavailable accounts; retain last good bars after a failed probe. */
+/** Only aggregated usage crosses the provider channel. All timestamps here are epoch milliseconds. */
+export const ProviderQuotaForecast = Schema.Struct({
+  scope: TrimmedNonEmptyString,
+  lastAt: NonNegativeInt,
+  successes: NonNegativeInt,
+  tokens: NonNegativeInt,
+  tokenSamples: NonNegativeInt,
+  cycles: NonNegativeInt,
+  basis: Schema.Literals(["requests", "tokens"]),
+  inFlight: NonNegativeInt,
+  remaining: Schema.NullOr(NonNegativeInt),
+  requestsPerCycle: Schema.NullOr(NonNegativeInt),
+  recoveryMs: Schema.NullOr(NonNegativeInt),
+  retryAt: Schema.NullOr(NonNegativeInt),
+});
+export type ProviderQuotaForecast = typeof ProviderQuotaForecast.Type;
+export const ProviderUsageHistory = Schema.Struct({
+  forecasts: Schema.Array(ProviderQuotaForecast),
+  performance: Schema.Array(
+    Schema.Struct({
+      model: TrimmedNonEmptyString,
+      task: Schema.Literals(["code", "reasoning", "vision", "quick", "computer"]),
+      lastAt: NonNegativeInt,
+      completed: NonNegativeInt,
+      attempts: NonNegativeInt,
+      tokens: Schema.optional(NonNegativeInt),
+      latencyMs: Schema.optional(NonNegativeInt),
+    }),
+  ),
+});
+export type ProviderUsageHistory = typeof ProviderUsageHistory.Type;
+
 export const ServerProviderUsageLimits = Schema.Struct({
   checkedAt: IsoDateTime,
   plan: Schema.optional(TrimmedNonEmptyString),

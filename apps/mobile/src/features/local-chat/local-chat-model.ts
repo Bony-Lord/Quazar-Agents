@@ -1,4 +1,8 @@
-import { validateEndpoint, type LocalChatApiFormat, type LocalChatMessage } from "./local-chat-client";
+import {
+  validateEndpoint,
+  type LocalChatApiFormat,
+  type LocalChatMessage,
+} from "./local-chat-client";
 
 export const LOCAL_CHAT_SCHEMA_VERSION = 1;
 
@@ -181,7 +185,10 @@ export function sanitizeLocalChatConfig(raw: unknown): LocalChatConfig {
         ? "openai"
         : DEFAULT_LOCAL_CHAT_CONFIG.apiFormat;
   return {
-    baseUrl: typeof record.baseUrl === "string" ? record.baseUrl.trim() : DEFAULT_LOCAL_CHAT_CONFIG.baseUrl,
+    baseUrl:
+      typeof record.baseUrl === "string"
+        ? record.baseUrl.trim()
+        : DEFAULT_LOCAL_CHAT_CONFIG.baseUrl,
     apiFormat,
     model: typeof record.model === "string" ? record.model.trim() : DEFAULT_LOCAL_CHAT_CONFIG.model,
     systemPrompt:
@@ -201,7 +208,9 @@ function decodeStoredMessage(raw: unknown): LocalChatStoredMessage | null {
   if (record.role !== "user" && record.role !== "assistant") return null;
   if (typeof record.content !== "string") return null;
   const createdAt =
-    typeof record.createdAt === "number" && Number.isFinite(record.createdAt) ? record.createdAt : 0;
+    typeof record.createdAt === "number" && Number.isFinite(record.createdAt)
+      ? record.createdAt
+      : 0;
   return { id: record.id, role: record.role, content: record.content, createdAt };
 }
 
@@ -212,7 +221,9 @@ function decodeStoredConversation(raw: unknown): LocalChatConversation | null {
   const rawTitle = typeof record.title === "string" ? record.title.trim() : "";
   const title = rawTitle.length > 0 ? rawTitle : DEFAULT_CONVERSATION_TITLE;
   const createdAt =
-    typeof record.createdAt === "number" && Number.isFinite(record.createdAt) ? record.createdAt : 0;
+    typeof record.createdAt === "number" && Number.isFinite(record.createdAt)
+      ? record.createdAt
+      : 0;
   const updatedAt =
     typeof record.updatedAt === "number" && Number.isFinite(record.updatedAt)
       ? record.updatedAt
@@ -399,4 +410,42 @@ export function parseHistoryLimitInput(text: string): LocalChatNumberInputResult
     };
   }
   return { ok: true, value };
+}
+
+export type LocalChatConfigFormResult =
+  | { readonly ok: true; readonly config: LocalChatConfig }
+  | { readonly ok: false; readonly reason: string };
+
+/**
+ * Validate the settings form into a complete config, or return the first problem found.
+ * Shared by "Save settings" and "Go to chat" so leaving the form always persists the
+ * edited values and never hides a validation error.
+ */
+export function buildLocalChatConfigForm(fields: {
+  readonly baseUrl: string;
+  readonly apiFormat: LocalChatApiFormat;
+  readonly model: string;
+  readonly systemPrompt: string;
+  readonly temperatureText: string;
+  readonly maxTokensText: string;
+  readonly historyLimitText: string;
+}): LocalChatConfigFormResult {
+  const temperature = parseTemperatureInput(fields.temperatureText);
+  if (!temperature.ok) return temperature;
+  const maxTokens = parseMaxTokensInput(fields.maxTokensText);
+  if (!maxTokens.ok) return maxTokens;
+  const historyLimit = parseHistoryLimitInput(fields.historyLimitText);
+  if (!historyLimit.ok) return historyLimit;
+  const config: LocalChatConfig = {
+    baseUrl: fields.baseUrl.trim(),
+    apiFormat: fields.apiFormat,
+    model: fields.model.trim(),
+    systemPrompt: fields.systemPrompt.trim(),
+    temperature: temperature.value,
+    maxTokens: maxTokens.value,
+    historyLimit: historyLimit.value ?? DEFAULT_LOCAL_CHAT_HISTORY_LIMIT,
+  };
+  const check = validateLocalChatConfig(config);
+  if (!check.ok) return check;
+  return { ok: true, config };
 }

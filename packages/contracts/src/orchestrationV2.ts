@@ -463,6 +463,57 @@ const OrchestrationV2LastTitleRegeneration = Schema.Struct({
   completedAt: Schema.DateTimeUtc,
 });
 
+// Stored in the thread projection, never copied into every sidebar row. HTML stays
+// in the original assistant messages and is not part of this execution record.
+export const MAX_WORK_GOALS = 128;
+const WorkGoalId = TrimmedNonEmptyString.check(Schema.isMaxLength(48));
+const WorkGoalTitle = TrimmedNonEmptyString.check(Schema.isMaxLength(280));
+const WorkGoalState = Schema.Literals(["queued", "working", "blocked", "done"]);
+export const WorkGoal = Schema.Struct({
+  id: WorkGoalId,
+  title: WorkGoalTitle,
+  origin: Schema.Literals(["user", "agent"]),
+  state: WorkGoalState,
+  progress: Schema.NullOr(Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 100 }))),
+  evidence: Schema.optional(Schema.String.check(Schema.isMaxLength(360))),
+});
+export type WorkGoal = typeof WorkGoal.Type;
+export const WorkGoals = Schema.Struct({
+  revision: NonNegativeInt,
+  mode: Schema.Literals(["manual", "persistent", "project"]),
+  state: Schema.Literals(["tracking", "ready", "paused", "blocked", "done"]),
+  runId: Schema.NullOr(RunId),
+  items: Schema.Array(WorkGoal).check(Schema.isMaxLength(MAX_WORK_GOALS)),
+  next: Schema.optional(Schema.String.check(Schema.isMaxLength(360))),
+  reason: Schema.optional(
+    Schema.Literals([
+      "stop",
+      "permission",
+      "stalled",
+      "limit",
+      "error",
+      "disabled",
+      "blocked",
+      "native",
+      "capacity",
+    ]),
+  ),
+  continuations: NonNegativeInt,
+  unchanged: NonNegativeInt,
+});
+export type WorkGoals = typeof WorkGoals.Type;
+export const WorkGoalAction = Schema.Struct({
+  revision: NonNegativeInt,
+  change: Schema.Union([
+    Schema.Struct({ type: Schema.Literal("add"), title: WorkGoalTitle }),
+    Schema.Struct({ type: Schema.Literal("rename"), id: WorkGoalId, title: WorkGoalTitle }),
+    Schema.Struct({ type: Schema.Literal("set"), id: WorkGoalId, state: WorkGoalState }),
+    Schema.Struct({ type: Schema.Literal("remove"), id: WorkGoalId }),
+    Schema.Struct({ type: Schema.Literals(["pause", "resume", "clearDone"]) }),
+  ]),
+});
+export type WorkGoalAction = typeof WorkGoalAction.Type;
+
 export const OrchestrationV2AppThread = Schema.Struct({
   ...OrchestrationV2CreationFields,
   id: ThreadId,
@@ -509,6 +560,7 @@ export const OrchestrationV2AppThread = Schema.Struct({
   snoozedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   lastSnoozeWakeAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   limitRecovery: Schema.optional(Schema.NullOr(OrchestrationV2LimitRecovery)),
+  workGoals: Schema.optional(WorkGoals),
   guestShare: Schema.optional(Schema.NullOr(ThreadGuestShare)),
   pinnedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   autoSettleDisabledAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
@@ -3262,6 +3314,7 @@ export const OrchestrationV2Command = Schema.Union([
     /** Reject unless no message or run has landed on this thread. */
     expectedEmpty: Schema.optional(Schema.Boolean),
     limitRecovery: Schema.optional(Schema.NullOr(OrchestrationV2LimitRecoveryUpdate)),
+    workGoalAction: Schema.optional(WorkGoalAction),
     /** Link (object) or unlink (null) a pull request; absent leaves it unchanged. */
     linkedPullRequest: Schema.optional(Schema.NullOr(ThreadLinkedPullRequest)),
   }),

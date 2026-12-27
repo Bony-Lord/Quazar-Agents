@@ -161,15 +161,22 @@ function makeAcpRegistryRuntime(
       const { processEnvironment, ...runtimeInput } = input;
       const api = options.settings.directChat;
       if (api !== undefined) {
-        const key = options.environment[api.service === "gigachat" ? "MT_GIGACHAT_KEY" : "MT_GATEWAY_API_KEY"];
-        const models=options.settings.customModels;
-        const context=yield* Layer.build(AcpSessionRuntime.layer({
-          ...runtimeInput,
-          spawn:{command:"mt-direct-chat",args:[]},
-          customModels:models,
-          inProcessClient:directChatClient({models,api,...(key?{key}:{})}),
-        }));
-        return yield* Effect.service(AcpSessionRuntime.AcpSessionRuntime).pipe(Effect.provide(context));
+        const key =
+          options.environment[
+            api.service === "gigachat" ? "MT_GIGACHAT_KEY" : "MT_GATEWAY_API_KEY"
+          ];
+        const models = options.settings.customModels;
+        const context = yield* Layer.build(
+          AcpSessionRuntime.layer({
+            ...runtimeInput,
+            spawn: { command: "mt-direct-chat", args: [] },
+            customModels: models,
+            inProcessClient: directChatClient({ models, api, ...(key ? { key } : {}) }),
+          }),
+        );
+        return yield* Effect.service(AcpSessionRuntime.AcpSessionRuntime).pipe(
+          Effect.provide(context),
+        );
       }
       const resolved = yield* catalog
         .resolve(options.settings, input.cwd, options.environment)
@@ -292,14 +299,22 @@ export const makeAcpRegistryAdapterV2 = Effect.fn("makeAcpRegistryAdapterV2")(fu
             }),
         } satisfies Pick<AcpAdapterV2Flavor, "sendAttachmentPathsInText" | "buildAttachmentPrompt">)
       : {}),
-    ...(options.settings.directChat ? {
-      sendAttachmentPathsInText:false as const,
-      buildAttachmentPrompt: ({attachments}) => attachments.length === 0
-        ? Effect.succeed([])
-        : Effect.fail(new EffectAcpErrors.AcpRequestError({
-            method:"session/prompt",code:-32602,errorMessage:"Прямой API принимает только текст. Уберите вложения или выберите веб-чат.",
-          })),
-    } satisfies Pick<AcpAdapterV2Flavor,"sendAttachmentPathsInText"|"buildAttachmentPrompt"> : {}),
+    ...(options.settings.directChat
+      ? ({
+          sendAttachmentPathsInText: false as const,
+          buildAttachmentPrompt: ({ attachments }) =>
+            attachments.length === 0
+              ? Effect.succeed([])
+              : Effect.fail(
+                  new EffectAcpErrors.AcpRequestError({
+                    method: "session/prompt",
+                    code: -32602,
+                    errorMessage:
+                      "Прямой API принимает только текст. Уберите вложения или выберите веб-чат.",
+                  }),
+                ),
+        } satisfies Pick<AcpAdapterV2Flavor, "sendAttachmentPathsInText" | "buildAttachmentPrompt">)
+      : {}),
     promptFailure: (cause) => {
       if (!options.settings.directChat || !isAcpRequestError(cause))
         return acpRegistryPromptFailure(registryAgentId, cause);
@@ -309,12 +324,20 @@ export const makeAcpRegistryAdapterV2 = Effect.fn("makeAcpRegistryAdapterV2")(fu
       const contentFilter = cause.code === DIRECT_CHAT_FAILURE.contentFilter;
       const data = cause.data;
       const resetAt =
-        typeof data === "object" && data !== null && "resetAt" in data &&
-        typeof data.resetAt === "string" ? data.resetAt : null;
+        typeof data === "object" &&
+        data !== null &&
+        "resetAt" in data &&
+        typeof data.resetAt === "string"
+          ? data.resetAt
+          : null;
       return makeProviderFailure({
         cause,
         message: cause.errorMessage,
-        code: accountQuota ? "account_quota" : contentFilter ? "content_filter" : String(cause.code),
+        code: accountQuota
+          ? "account_quota"
+          : contentFilter
+            ? "content_filter"
+            : String(cause.code),
         class: accountQuota || rateLimit ? "usage_limit" : "provider_error",
         retryable: false,
         resetAt,
@@ -469,7 +492,10 @@ export const AcpRegistryAdapterV2Driver: ProviderAdapterDriver<
       return yield* makeAcpRegistryAdapterV2({
         instanceId: input.instanceId,
         settings: { ...input.config, enabled: input.enabled },
-        environment: yield* mergeProviderInstanceEnvironment(input.environment, input.config.directChat ? {} : hostEnvironment),
+        environment: yield* mergeProviderInstanceEnvironment(
+          input.environment,
+          input.config.directChat ? {} : hostEnvironment,
+        ),
         selfInvocation,
         ...(resolveDesktopMcp === undefined ? {} : { resolveDesktopMcp }),
         continuationRequests: yield* ProviderContinuationRequests.ProviderContinuationRequests,

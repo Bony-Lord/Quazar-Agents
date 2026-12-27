@@ -1,4 +1,3 @@
-
 import { isWebChatInstance } from "@t3tools/contracts";
 import { useLegendListRef } from "~/hooks/useLegendListRef";
 import { modelFamily } from "@t3tools/shared/model";

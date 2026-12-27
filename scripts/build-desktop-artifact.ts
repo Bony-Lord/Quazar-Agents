@@ -1099,8 +1099,7 @@ export function resolveWindowsServerAsarIgnoreGlobs(arch: typeof BuildArch.Type)
   ];
 }
 
-// Above upstream's 80: MT Code packages fork-only resources, and the prepared server
-// bytecode cache (#28572) added 3 more files to the 0.1.47 build (87).
+// MT Code packages fork-only resources and a prepared server bytecode cache.
 export const WINDOWS_PACKAGED_PAYLOAD_FILE_LIMIT = 125;
 export const WINDOWS_SERVER_RESOURCE_SOURCE_DIR = "apps/desktop/prod-resources/windows-server";
 export const WINDOWS_SERVER_EXTRA_RESOURCES = [
@@ -1151,18 +1150,13 @@ export const DESKTOP_EXTRA_RESOURCES = [
     to: "resource-monitor",
   },
   {
-    // munim-computer-use (binary, Chrome extension, macOS agent-cursor app), staged by
-    // `stageDesktopMcp`. It must be listed here or it is fetched and then left out of the
-    // bundle: Computer Use and Computer History then report the binary missing on an installed
-    // app while working fine from a checkout. `resolveDesktopMcpBinaryPathSync` and the
-    // server's resolver look for exactly this layout.
+    // Include the staged munim-computer-use resources in the installed app.
+    // Both desktop resolvers expect this exact layout.
     from: `apps/desktop/prod-resources/${MUNIM_COMPUTER_USE_RESOURCE_DIR}`,
     to: MUNIM_COMPUTER_USE_RESOURCE_DIR,
   },
   {
-    // Alternate app icons the user can switch to at runtime. The bundle's own
-    // icon cannot change without breaking the signature, so the Dock icon is
-    // swapped from these instead. Staged by `stageAlternateAppIcons`, because
+    // Alternate icons are staged separately because the signed bundle icon cannot change.
     // electron-builder only sees the staged app tree — a repo-relative matcher
     // silently copies nothing.
     from: "apps/desktop/prod-resources/app-icons",
@@ -2106,10 +2100,7 @@ export const preflightMacDesktopBuild = Effect.fn("preflightMacDesktopBuild")(fu
   }
 });
 
-// MT fork: upstream (#8975) asks vswhere for `VC.Tools.<arch>.Spectre`, an id
-// that does not exist in the Visual Studio 2022 catalog (the installer reports
-// "Cannot find package ... in product graph"), so the probe could never pass.
-// The Spectre-mitigated libraries ship as `VC.Runtimes.<arch>.Spectre`.
+// The Visual Studio catalog exposes Spectre libraries as `VC.Runtimes.<arch>.Spectre`.
 export function windowsVswherePrerequisiteScript(arch: typeof BuildArch.Type): string {
   const toolComponents =
     arch === "arm64"
@@ -2376,12 +2367,8 @@ export const verifyPackagedBundleIsSelfContained = Effect.fn("verifyPackagedBund
     const selfCheckEnv = { ...process.env };
     delete selfCheckEnv.ELECTRON_RUN_AS_NODE;
 
-    // --version exercises the eagerly loaded module graph, which is where a
-    // missing dependency shows up, without starting a server or touching disk
-    // state. It does not cover lazily imported externals: node-pty is checked
-    // by the WSL preflight probe at runtime, while ffi-rs, @ff-labs/fff-node
-    // and the bun adapters are covered by the shared runtime-external closure
-    // and emitted-bundle checks.
+    // --version checks the eagerly loaded module graph without starting a server.
+    // Lazy externals are covered by the WSL preflight and emitted-bundle checks.
     yield* runCommand(
       ChildProcess.make(
         process.execPath,
@@ -2568,15 +2555,7 @@ export const stageResourceMonitor = Effect.fn("stageResourceMonitor")(function* 
   }
 });
 
-/**
- * Stage munim-computer-use, the desktop-control MCP server, into Resources.
- *
- * MT Code does not build it: the release pinned in `native/munim-computer-use.json`
- * is fetched (cached, sha256-verified) and its platform binary plus the Chrome
- * extension are copied in, with MT's agent-cursor app on macOS. An unfilled pin
- * fails the build; `MTCODE_COMPUTER_USE_BINARY` / `MTCODE_COMPUTER_USE_EXTENSION_DIR`
- * stage a local build instead (see scripts/lib/munim-computer-use.ts).
- */
+/** Stage the pinned munim-computer-use release and its platform resources. */
 const stageDesktopMcp = Effect.fn("stageDesktopMcp")(function* (input: {
   readonly repoRoot: string;
   readonly stageResourcesDir: string;
@@ -2906,12 +2885,7 @@ export const resolveGitHubPublishConfig = Effect.fn("resolveGitHubPublishConfig"
     githubRepository: Config.String("GITHUB_REPOSITORY").pipe(Config.option),
   });
 
-  // A generic feed in front of the releases, so updates can be counted.
-  // GitHub's download counter only moves for a full-file request, and the
-  // updater range-requests the archive whenever a .blockmap exists, so
-  // publishing straight to GitHub makes every auto-update invisible. The
-  // host serves the same yml and redirects to the same release assets;
-  // `github` stays the default so a plain build needs no extra service.
+  // Use the generic feed so range requests still contribute to update counts.
   const updateUrl = Option.getOrUndefined(env.updateUrl)?.trim();
   if (updateUrl) {
     return {
@@ -3003,10 +2977,10 @@ export function resolvePackageManagerUserAgent(packageManager: string): string {
   return `${trimmed.slice(0, versionSeparator)}/${trimmed.slice(versionSeparator + 1)}`;
 }
 
-export function resolveDesktopProductName(_version: string): string {
-  // Munim public distro uses its own product name; otherwise keep plain "T3 Code"
-  // (personal fleet still uses nightly icons/artwork via the version string).
-  const distro = resolveDesktopDistroIdentity();
+export function resolveDesktopProductName(
+  _version: string,
+  distro: DesktopDistroIdentity = resolveDesktopDistroIdentity(),
+): string {
   if (distro.id === "munim") {
     return distro.productName;
   }
@@ -3030,7 +3004,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
   distro: DesktopDistroIdentity = resolveDesktopDistroIdentity(),
   arch?: typeof BuildArch.Type,
 ) {
-  const productName = resolveDesktopProductName(version);
+  const productName = resolveDesktopProductName(version, distro);
   const buildConfig: Record<string, unknown> = {
     afterPack: (yield* Path.Path).join(yield* RepoRoot, "scripts/prepare-server-compile-cache.cjs"),
     appId: distro.appId,
@@ -3060,7 +3034,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
       ...(platform === "win" && wslRuntimeBundled ? WSL_RUNTIME_EXTRA_RESOURCES : []),
     ],
   };
-  const updateChannel = resolveDesktopUpdateChannel(version);
+  const updateChannel = resolveDesktopUpdateChannel(version, distro.id);
   // Missing publish config infers a GitHub feed from tokens; staging has no repository, so manifest generation would crash.
   buildConfig.publish = null;
   if (!isDesktopPreviewVersion(version)) {
@@ -3141,7 +3115,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
   if (platform === "mac" && target === "dmg") {
     buildConfig.dmg = {
       // Finder caches DMG backgrounds by volume name; give each installer its own.
-      title: `${resolveDesktopProductName(version)} ${version} Installer`,
+      title: `${productName} ${version} Installer`,
       background: `dmg/dmg-background-${updateChannel}.png`,
       window: {
         width: 640,
@@ -3316,11 +3290,7 @@ export const parseWslRuntimeArchiveMembers = (listing: string): ReadonlyArray<st
     .map((member) => member.replace(/^\.\//, "").replace(/\/$/, ""))
     .filter((member) => member.length > 0);
 
-// Stage and pack the Windows server sidecar: the bundled server plus a hoisted
-// install of only its runtime-external/native dependency closure for win32.
-// The Windows primary runs from the archive through the asar-aware
-// ELECTRON_RUN_AS_NODE runtime. Shipping one packed archive instead of
-// thousands of loose files is what makes the NSIS install/update fast.
+// Pack the Windows server sidecar and its runtime-external/native dependencies.
 function packedAsarPayloadBytes(directory: DirectoryRecord): number {
   let bytes = 0;
   for (const entry of Object.values(directory.files)) {
@@ -4179,7 +4149,10 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
     "web-assistant-studio.mjs",
     "economical-router.mjs",
   ]) {
-    yield* fs.copyFile(path.join(repoRoot, "scripts", "lib", name), path.join(webAssistantDir, name));
+    yield* fs.copyFile(
+      path.join(repoRoot, "scripts", "lib", name),
+      path.join(webAssistantDir, name),
+    );
   }
 
   // The assistant launches an installed browser through the CommonJS API. It does not
@@ -4206,9 +4179,9 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
   const playwrightNotices = yield* Effect.forEach(
     ["NOTICE", "ThirdPartyNotices.txt", "lib/utilsBundle.js.LICENSE", "lib/webp_codec.LICENSE"],
     (name) =>
-      fs.readFileString(path.join(playwrightSource, name)).pipe(
-        Effect.map((notice) => `--- ${name} ---\n${notice}`),
-      ),
+      fs
+        .readFileString(path.join(playwrightSource, name))
+        .pipe(Effect.map((notice) => `--- ${name} ---\n${notice}`)),
   );
   yield* fs.writeFileString(
     path.join(playwrightTarget, "ThirdPartyNotices.txt"),

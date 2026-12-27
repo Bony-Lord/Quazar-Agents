@@ -57,30 +57,50 @@ it("counts an in-flight probe across OpenCode models in its pool only", () => {
 
 it("keeps a recovered allowance unknown until a success, even after the probe timer", () => {
   const model = "opencode/example";
-  const history = [task(model,"failed",0),task(model,"completed",10),task(model,"failed",11)];
-  expect(estimateDelegatedQuota(history,provider,model,start+25*minute,false).remaining).toBeNull();
+  const history = [
+    task(model, "failed", 0),
+    task(model, "completed", 10),
+    task(model, "failed", 11),
+  ];
+  expect(
+    estimateDelegatedQuota(history, provider, model, start + 25 * minute, false).remaining,
+  ).toBeNull();
 });
 
 it("reserves active work and uses complete token samples when a large request consumes the cycle", () => {
   const samples = [
-    {at:start, outcome:"limited"},
-    {at:start+10*minute,outcome:"success",tokens:100},
-    {at:start+11*minute,outcome:"success",tokens:100},
-    {at:start+12*minute,outcome:"success",tokens:100},
-    {at:start+13*minute,outcome:"limited"},
-    {at:start+23*minute,outcome:"success",tokens:280},
+    { at: start, outcome: "limited" },
+    { at: start + 10 * minute, outcome: "success", tokens: 100 },
+    { at: start + 11 * minute, outcome: "success", tokens: 100 },
+    { at: start + 12 * minute, outcome: "success", tokens: 100 },
+    { at: start + 13 * minute, outcome: "limited" },
+    { at: start + 23 * minute, outcome: "success", tokens: 280 },
   ] as const;
-  const now=start+24*minute;
-  expect(estimateQuota(samples,now)).toMatchObject({remaining:0,cycles:1,requestsPerCycle:3, basis:"tokens"});
-  expect(estimateQuota([...samples.slice(0,-1),{at:now,outcome:"success"},{at:now,outcome:"active"}],now))
-    .toMatchObject({remaining:1,inFlight:1,basis:"requests"});
-  expect(estimateQuota(samples,now+8*86400000)).toMatchObject({remaining:null,cycles:0});
+  const now = start + 24 * minute;
+  expect(estimateQuota(samples, now)).toMatchObject({
+    remaining: 0,
+    cycles: 1,
+    requestsPerCycle: 3,
+    basis: "tokens",
+  });
+  expect(
+    estimateQuota(
+      [...samples.slice(0, -1), { at: now, outcome: "success" }, { at: now, outcome: "active" }],
+      now,
+    ),
+  ).toMatchObject({ remaining: 1, inFlight: 1, basis: "requests" });
+  expect(estimateQuota(samples, now + 8 * 86400000)).toMatchObject({ remaining: null, cycles: 0 });
 });
 
 it("treats a known reset as authoritative and ignores non-quota failures", () => {
-  const now=start+minute;
-  expect(estimateQuota([{at:start,outcome:"limited",resetAt:start+120*minute}],now).retryAt).toBe(start+120*minute);
+  const now = start + minute;
+  expect(
+    estimateQuota([{ at: start, outcome: "limited", resetAt: start + 120 * minute }], now).retryAt,
+  ).toBe(start + 120 * minute);
   for (const result of ["EOF", "403 Forbidden: subscription sharing", "model at capacity"]) {
-    expect(estimateDelegatedQuota([{...task("m","failed",0),result}],provider,"m",now,false).retryAt).toBeNull();
+    expect(
+      estimateDelegatedQuota([{ ...task("m", "failed", 0), result }], provider, "m", now, false)
+        .retryAt,
+    ).toBeNull();
   }
 });

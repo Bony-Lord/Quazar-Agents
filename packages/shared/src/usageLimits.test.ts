@@ -38,15 +38,25 @@ const now = Date.parse("2026-09-03T12:00:00.000Z");
 it("uses the tightest active matching quota, independent of order or expired windows", () => {
   const session = { kind: "session" as const, label: "5h", usedPercent: 10, id: "shared" };
   const windows = [
-    { ...session, id: "expired", usedPercent: 100, resetsAt: DateTime.formatIso(DateTime.makeUnsafe(now - 1)) },
+    {
+      ...session,
+      id: "expired",
+      usedPercent: 100,
+      resetsAt: DateTime.formatIso(DateTime.makeUnsafe(now - 1)),
+    },
     { ...session, id: "other", usedPercent: 99, modelFamilies: ["Claude"] },
     session,
     { ...session, id: "only", usedPercent: 86, modelIds: ["gpt-6-astra"] },
   ];
   for (const order of [windows, windows.toReversed()]) {
-    const p = provider({ usageLimits: { checkedAt: DateTime.formatIso(DateTime.makeUnsafe(now)), windows: order } });
+    const p = provider({
+      usageLimits: { checkedAt: DateTime.formatIso(DateTime.makeUnsafe(now)), windows: order },
+    });
     const policy = { sessionMaxUsedPercent: 80 };
-    expect(usageBudgetBlock(p, policy, now, "gpt-6-astra")).toMatchObject({reason:"reached",window:{id:"only"}});
+    expect(usageBudgetBlock(p, policy, now, "gpt-6-astra")).toMatchObject({
+      reason: "reached",
+      window: { id: "only" },
+    });
     expect(usageBudgetBlock(p, policy, now, "gpt-6-luna")).toBeUndefined();
   }
 });
@@ -1499,7 +1509,7 @@ describe("pooled account columns", () => {
       ...weekly,
       id: "observed:account",
       kind: "other",
-      observedUntil: new Date(now - 1).toISOString(),
+      observedUntil: DateTime.formatIso(DateTime.makeUnsafe(now - 1)),
       usedPercent: 100,
     } as const;
     const accounts = [
@@ -1507,7 +1517,10 @@ describe("pooled account columns", () => {
         ...account("a", [modelQuota, window, planQuota, expiredObservation]),
         driver: ProviderDriverKind.make("codex"),
       },
-      { ...account("b", [window, planQuota, modelQuota]), driver: ProviderDriverKind.make("codex") },
+      {
+        ...account("b", [window, planQuota, modelQuota]),
+        driver: ProviderDriverKind.make("codex"),
+      },
     ];
     const [pool] = collectLimitPools(accounts, now);
     expect(pool?.windows.map((row) => [row.id, row.remainingPercent, row.members.length])).toEqual([

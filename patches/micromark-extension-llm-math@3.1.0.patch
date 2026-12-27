@@ -320,7 +320,7 @@ diff --git a/dev/lib/math-text.js b/dev/lib/math-text.js
 @@ -10 +10 @@
 -import {markdownLineEnding} from 'micromark-util-character'
 +import {markdownLineEnding, markdownLineEndingOrSpace} from 'micromark-util-character'
-@@ -42,6 +42,13 @@
+@@ -42,6 +42,14 @@
      let size
      /** @type {Token} */
      let token
@@ -331,10 +331,11 @@ diff --git a/dev/lib/math-text.js b/dev/lib/math-text.js
 +    let slashes = 0
 +    let previousData
 +    let beforeData
++    let hasTexCommand = false
  
      return start
  
-@@ -89,6 +96,16 @@
+@@ -89,6 +97,16 @@
        }
  
        effects.exit('mathTextSequence')
@@ -351,7 +352,7 @@ diff --git a/dev/lib/math-text.js b/dev/lib/math-text.js
        return between(code)
      }
  
-@@ -103,13 +120,14 @@
+@@ -103,13 +121,14 @@
       * @type {State}
       */
      function between(code) {
@@ -367,7 +368,7 @@ diff --git a/dev/lib/math-text.js b/dev/lib/math-text.js
          return sequenceClose(code)
        }
  
-@@ -144,6 +162,16 @@
+@@ -144,6 +163,19 @@
       * @type {State}
       */
      function data(code) {
@@ -377,14 +378,17 @@ diff --git a/dev/lib/math-text.js b/dev/lib/math-text.js
 +        effects.consume(code)
 +        return data
 +      }
-+      if (code === codes.slash && previousData === codes.slash && beforeData === codes.colon) return nok(code)
++      // Preserve URLs in TeX arguments for the untrusted math renderer.
++      // In prose a URL still separates a shell variable or price from the next dollar.
++      if (previousData === codes.backslash && /[a-z]/i.test(String.fromCharCode(code))) hasTexCommand = true
++      if (!hasTexCommand && code === codes.slash && previousData === codes.slash && beforeData === codes.colon) return nok(code)
 +      beforeData = previousData
 +      previousData = code
 +      slashes = code === codes.backslash ? slashes + 1 : 0
        if (
          code === codes.eof ||
          code === codes.space ||
-@@ -179,9 +207,29 @@
+@@ -179,9 +211,29 @@
  
        // Done!
        if (size === sizeOpen) {

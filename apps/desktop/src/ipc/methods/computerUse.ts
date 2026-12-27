@@ -14,15 +14,20 @@ import * as DesktopEnvironment from "../../app/DesktopEnvironment.ts";
 import { installChromeExtensionNow } from "../../computerUse/chromeExtensionSetup.ts";
 import * as IpcChannels from "../channels.ts";
 import * as DesktopIpc from "../DesktopIpc.ts";
-import { isComputerUsePaused, resumeComputerUse } from "../../computerUse/activityBridge.ts";
+import {
+  isComputerUsePaused,
+  pauseComputerUse,
+  resumeComputerUse,
+} from "../../computerUse/activityBridge.ts";
 
 export const computerUsePause = DesktopIpc.makeIpcMethod({
   channel: IpcChannels.COMPUTER_USE_PAUSE_CHANNEL,
-  payload: Schema.Boolean,
+  payload: Schema.Union([Schema.Boolean, Schema.Literal("pause")]),
   result: Schema.Boolean,
   handler: Effect.fn("desktop.ipc.computerUse.pause")(function (resume) {
     return Effect.sync(() => {
-      if (resume) resumeComputerUse();
+      if (resume === "pause") pauseComputerUse();
+      else if (resume) resumeComputerUse();
       return isComputerUsePaused();
     });
   }),

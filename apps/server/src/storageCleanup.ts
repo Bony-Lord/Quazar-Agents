@@ -41,6 +41,7 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 import { parse as parseYaml } from "yaml";
 
 import * as ServerConfig from "./config.ts";
+import { cleanupAgentScratch } from "./agentScratch.ts";
 import * as GitManager from "./git/GitManager.ts";
 import * as GitWorkflowService from "./git/GitWorkflowService.ts";
 import * as ProjectStore from "./orchestration-v2/ProjectStore.ts";
@@ -1841,6 +1842,40 @@ const make = Effect.gen(function* () {
               files: removed.files > 0 ? removed.files : null,
             });
             yield* Effect.logWarning("storage file cleanup failed", { kind: category.kind, error });
+          }),
+        ),
+      );
+    }
+    const days = settings.agentScratchAfterDays;
+    if (days != null) {
+      yield* Effect.gen(function* () {
+        if (!(yield* fs.exists(path.join(config.stateDir, "agent-temporary")))) return;
+        const { threads } = yield* readThreads();
+        const owners = threads.map((thread) => ({
+          id: thread.id,
+          title: thread.title,
+          idle: threadIdle(thread, now, serverSettings),
+          lastActivity: storageCleanupActivityAt(thread),
+        }));
+        const report = yield* Effect.tryPromise({
+          try: () => cleanupAgentScratch(config.stateDir, now, days, owners),
+          catch: () => "ScratchUnavailable" as const,
+        });
+        entries.push(...report);
+      }).pipe(
+        Effect.catch(() =>
+          Effect.sync(() => {
+            entries.push({
+              kind: "agent-temporary",
+              outcome: "failed",
+              reason: "Не удалось проверить временные файлы агентов",
+              path: null,
+              threadId: null,
+              projectPath: null,
+              threadTitle: null,
+              files: null,
+              bytes: null,
+            });
           }),
         ),
       );

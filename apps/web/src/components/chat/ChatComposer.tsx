@@ -3782,9 +3782,16 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                 {composerAttachButton && !dictationTakesFooter ? (
                   <div className="me-2">{composerAttachButton}</div>
                 ) : null}
-                {isWebChatInstance(selectedInstanceId) && environmentId === primaryEnvironmentId &&
-                !dictationTakesFooter && !isLocalEnvironmentDisabled() ? (
-                  <WebChatControls profileId={selectedInstanceId} environmentId={environmentId} model={selectedModel} disabled={!canAddPromptContext} />
+                {isWebChatInstance(selectedInstanceId) &&
+                environmentId === primaryEnvironmentId &&
+                !dictationTakesFooter &&
+                !isLocalEnvironmentDisabled() ? (
+                  <WebChatControls
+                    profileId={selectedInstanceId}
+                    environmentId={environmentId}
+                    model={selectedModel}
+                    disabled={!canAddPromptContext}
+                  />
                 ) : null}
                 <div
                   data-chat-composer-actions="right"

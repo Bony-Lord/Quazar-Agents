@@ -288,6 +288,7 @@ export function layerWithRegistry<Error>(
     readonly routingProviders?: readonly ServerProvider[];
     readonly providerInstances?: ServerSettingsType["providerInstances"];
     readonly runContinuationWorker?: boolean;
+    readonly agentWorkModes?: ServerSettingsType["agentWorkModes"];
     readonly recoverOnStartup?: boolean;
     readonly continueThreadsAfterServerUpdate?: boolean;
     /** Lets a test hold a projection read open to order concurrent dispatches. */
@@ -328,6 +329,7 @@ export function layerWithRegistry<Error>(
       ServerSettings.layerTest(
         {
           responseStreamingMode: "turn",
+          ...(options.agentWorkModes ? { agentWorkModes: options.agentWorkModes } : {}),
           ...(options.providerInstances ? { providerInstances: options.providerInstances } : {}),
           ...(options.continueThreadsAfterServerUpdate === undefined
             ? {}

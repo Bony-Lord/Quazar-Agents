@@ -2664,7 +2664,13 @@ const make = Effect.gen(function* () {
                 model: model.slug,
                 now,
                 estimate: estimateDelegatedQuota(quotaHistory, provider, model.slug, now, false),
-                sharedEstimate: estimateDelegatedQuota(quotaHistory, provider, model.slug, now, true),
+                sharedEstimate: estimateDelegatedQuota(
+                  quotaHistory,
+                  provider,
+                  model.slug,
+                  now,
+                  true,
+                ),
               }),
           );
           if (provider.models.length > 0 && availableModels.length === 0) {
@@ -2788,16 +2794,16 @@ const make = Effect.gen(function* () {
               ),
             })).subagents;
         const blocked = delegatedQuotaCooldown(quotaHistory, providers, now);
-        const recentHelpers = recentlyUsedDelegatedSelections(quotaHistory, now);
         let delegatedTarget = input.target;
         if (
           !isRetryOfAcceptedDelegation &&
           delegatedTarget === undefined &&
           modes.some((mode) => mode === "fast" || mode === "economy" || mode === "conductor")
         ) {
+          const recentHelpers = recentlyUsedDelegatedSelections(quotaHistory, now);
           const instanceIds = yield* loadOrchestrationCapableInstanceIds();
           const routingInput = {
-            helper: {role:input.role,worktree:input.isolation==="worktree"},
+            helper: { role: input.role, worktree: input.isolation === "worktree" },
             requested: { ...parent.thread.modelSelection, model: "mt-auto/economy" },
             providers: providers
               .filter(
@@ -2824,7 +2830,7 @@ const make = Effect.gen(function* () {
           } as const;
           // Rotate away from the last helper only while an alternative remains eligible.
           const routed =
-            selectSmartModel({ ...routingInput, excludedSelections: recentHelpers.slice(0,1) }) ??
+            selectSmartModel({ ...routingInput, excludedSelections: recentHelpers.slice(0, 1) }) ??
             selectSmartModel(routingInput);
           if (!routed)
             return yield* failure(

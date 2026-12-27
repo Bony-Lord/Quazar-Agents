@@ -263,6 +263,7 @@ describe("EnvironmentProviderSettings routing", () => {
     await setProviders([provider()]);
     await using _screen = await render(panel());
 
+    await userEvent.click(select("Codex"));
     await userEvent.click(button("Add Chosen to favorites"));
     expect(state.toggleFavorite).toHaveBeenCalledExactlyOnceWith(codexId, "chosen");
 
@@ -561,8 +562,17 @@ describe("EnvironmentProviderSettings provider list", () => {
 
   it("selects a provider when its row is clicked near the edge", async () => {
     await setup();
-    await setProviders([provider()]);
+    await setProviders([
+      provider(),
+      {
+        ...provider(),
+        instanceId: ProviderInstanceId.make("claudeAgent"),
+        driver: ProviderDriverKind.make("claudeAgent"),
+        displayName: "Claude",
+      },
+    ]);
     await using _screen = await render(panel());
+    await userEvent.click(button("Claude"));
     const select = page.getByRole("button", { name: "Select Claude" });
     await expect.element(select).toHaveAttribute("aria-pressed", "false");
     const row = page.elementLocator(select.element().closest('[data-slot="settings-row"]')!);

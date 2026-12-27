@@ -397,6 +397,11 @@ export type DesktopTelemetryServerReady = typeof DesktopTelemetryServerReady.Typ
 
 export const DesktopTelemetryControlMessage = Schema.Union([
   DesktopTelemetryServerReady,
+  Schema.Struct({
+    version: Schema.Literal(1),
+    type: Schema.Literal("setKeepAwake"),
+    enabled: Schema.Boolean,
+  }),
   DesktopTelemetrySetDiagnosticsDemand,
   DesktopTelemetrySetHostPowerIntervals,
   DesktopTelemetryRequestDesktopUpdate,

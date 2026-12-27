@@ -30,7 +30,7 @@ function installFetch(handler: FetchHandler) {
 function jsonResponse(body: unknown, init: ResponseInit = { status: 200 }): Response {
   return new Response(JSON.stringify(body), {
     ...init,
-    headers: { "Content-Type": "application/json", ...(init.headers ?? {}) },
+    headers: { "Content-Type": "application/json", ...init.headers },
   });
 }
 
@@ -187,7 +187,10 @@ describe("extractAssistantContent", () => {
       ),
     ).toBe("Hello");
     expect(
-      extractAssistantContent({ choices: [{ message: { content: null, refusal: "No" } }] }, "openai"),
+      extractAssistantContent(
+        { choices: [{ message: { content: null, refusal: "No" } }] },
+        "openai",
+      ),
     ).toBe("No");
     expect(extractAssistantContent({ choices: [{ text: "Legacy" }] }, "openai")).toBe("Legacy");
     expect(extractAssistantContent({ choices: [] }, "openai")).toBeNull();
@@ -228,12 +231,7 @@ describe("sendChat", () => {
       jsonResponse({ message: { role: "assistant", content: "ok" } }),
     );
 
-    await sendChat(
-      "http://localhost:11434/",
-      "llama3.2",
-      messages,
-      new AbortController().signal,
-    );
+    await sendChat("http://localhost:11434/", "llama3.2", messages, new AbortController().signal);
 
     expect(fetchMock.mock.calls[0]?.[0]).toBe("http://localhost:11434/api/chat");
   });
@@ -249,7 +247,10 @@ describe("sendChat", () => {
       maxTokens: 64,
     });
 
-    const body = JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string) as Record<string, unknown>;
+    const body = JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string) as Record<
+      string,
+      unknown
+    >;
     expect(body.options).toEqual({ temperature: 0.4, num_predict: 64 });
   });
 
@@ -283,11 +284,17 @@ describe("sendChat", () => {
       jsonResponse({ choices: [{ message: { content: "ok" } }] }),
     );
 
-    await sendChat("http://localhost:1234/v1", "local-model", messages, new AbortController().signal, {
-      apiFormat: "openai",
-      temperature: null,
-      maxTokens: null,
-    });
+    await sendChat(
+      "http://localhost:1234/v1",
+      "local-model",
+      messages,
+      new AbortController().signal,
+      {
+        apiFormat: "openai",
+        temperature: null,
+        maxTokens: null,
+      },
+    );
 
     expect(JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string)).toEqual({
       model: "local-model",
@@ -298,7 +305,10 @@ describe("sendChat", () => {
 
   it("returns a formatted error for non-ok HTTP responses", async () => {
     installFetch(async () =>
-      jsonResponse({ error: { message: "model 'missing' not found" } }, { status: 404, statusText: "Not Found" }),
+      jsonResponse(
+        { error: { message: "model 'missing' not found" } },
+        { status: 404, statusText: "Not Found" },
+      ),
     );
 
     const result = await sendChat(
@@ -316,7 +326,9 @@ describe("sendChat", () => {
   });
 
   it("falls back to plain text and status when the error body is not JSON", async () => {
-    installFetch(async () => new Response("upstream exploded", { status: 502, statusText: "Bad Gateway" }));
+    installFetch(
+      async () => new Response("upstream exploded", { status: 502, statusText: "Bad Gateway" }),
+    );
 
     const result = await sendChat(
       "http://localhost:11434",
@@ -332,7 +344,9 @@ describe("sendChat", () => {
   });
 
   it("formats an empty error body without a detail suffix", async () => {
-    installFetch(async () => new Response("", { status: 500, statusText: "Internal Server Error" }));
+    installFetch(
+      async () => new Response("", { status: 500, statusText: "Internal Server Error" }),
+    );
 
     const result = await sendChat(
       "http://localhost:11434",
@@ -393,7 +407,12 @@ describe("sendChat", () => {
     const controller = new AbortController();
     controller.abort();
 
-    const result = await sendChat("http://localhost:11434", "llama3.2", messages, controller.signal);
+    const result = await sendChat(
+      "http://localhost:11434",
+      "llama3.2",
+      messages,
+      controller.signal,
+    );
 
     expect(result).toEqual({ kind: "error", error: "Cancelled." });
     expect(fetchMock).not.toHaveBeenCalled();

@@ -99,6 +99,33 @@ it.layer(NodeServices.layer)("CodexHomeLayout", (it) => {
   });
 
   describe("materializeCodexShadowHome", () => {
+    it.effect("keeps local Windows writers and shares the directory only after it empties", () =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const shared = yield* makeTempDir("mt-shared-");
+        const shadow = yield* makeTempDir("mt-shadow-");
+        const local = path.join(shadow, "thread-writer-locks");
+        const writer = path.join(local, "active.lock");
+        const unknown = path.join(local, "pending");
+        const layout = yield* resolveCodexHomeLayout(
+          decodeCodexSettings({ homePath: shared, shadowHomePath: shadow }),
+        );
+        yield* writeTextFile(writer, "live");
+        yield* materializeCodexShadowHome(layout);
+        expect(yield* fileSystem.readFileString(writer)).toBe("live");
+        yield* fileSystem.remove(writer);
+        yield* writeTextFile(unknown, "keep");
+        yield* materializeCodexShadowHome(layout);
+        expect(yield* fileSystem.readFileString(unknown)).toBe("keep");
+        yield* fileSystem.remove(unknown);
+        yield* materializeCodexShadowHome(layout);
+        yield* writeTextFile(writer, "shared");
+        expect(
+          yield* fileSystem.readFileString(path.join(shared, "thread-writer-locks", "active.lock")),
+        ).toBe("shared");
+      }).pipe(Effect.provideService(HostProcess.Platform, "win32")),
+    );
     it.effect("shares Windows settings and history without administrator symlink privileges", () =>
       Effect.gen(function* () {
         const fileSystem = yield* FileSystem.FileSystem;

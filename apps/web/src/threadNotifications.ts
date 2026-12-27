@@ -14,12 +14,20 @@ export const NOTIFICATION_MODE_LABELS = {
 } satisfies Record<NotificationMode, string>;
 
 export function allowThreadSound(
-  thread: Pick<EnvironmentThreadShell,"lineage"|"delegatedFrom"|"pendingSubagentRequest"> | null,
-  subagentSoundsEnabled:boolean,
-  request=false,
+  thread: Pick<
+    EnvironmentThreadShell,
+    "lineage" | "delegatedFrom" | "pendingSubagentRequest"
+  > | null,
+  subagentSoundsEnabled: boolean,
+  request = false,
 ) {
-  return subagentSoundsEnabled || !thread ||
-    (thread.lineage?.relationshipToParent!=="subagent" && !thread.delegatedFrom && !(request && thread.pendingSubagentRequest));
+  return (
+    subagentSoundsEnabled ||
+    !thread ||
+    (thread.lineage?.relationshipToParent !== "subagent" &&
+      !thread.delegatedFrom &&
+      !(request && thread.pendingSubagentRequest))
+  );
 }
 
 export function hasNotificationSound(mode: NotificationMode) {

@@ -110,7 +110,6 @@ import {
   WsRpcGroupFirst,
   WsRpcGroupSecond,
 } from "@t3tools/contracts";
-import { resolveSpawnCommand } from "@t3tools/shared/shell";
 import { SshPasswordPrompt } from "@t3tools/ssh/auth";
 import {
   FetchHttpClient,
@@ -186,7 +185,11 @@ import * as OrchestrationEventStore from "./persistence/OrchestrationEventStore.
 import { userFacingDispatchErrorMessage } from "./orchestration-v2/UserFacingErrors.ts";
 import { ProviderAccountLoginRunner } from "./provider/ProviderAccountLoginRunner.ts";
 import * as ProviderRegistry from "./provider/ProviderRegistry.ts";
-import { connectGatewayPreset, installFreeModels as installFreeChatModels, syncFreeModelCatalogs } from "./provider/FreeModelCatalog.ts";
+import {
+  connectGatewayPreset,
+  installFreeModels as installFreeChatModels,
+  syncFreeModelCatalogs,
+} from "./provider/FreeModelCatalog.ts";
 import { refreshModelBenchmarks } from "./provider/ModelBenchmarks.ts";
 import * as SecretCheck from "./secrets/SecretCheck.ts";
 import * as AcpRegistrySessions from "./provider/AcpRegistrySessions.ts";
@@ -1456,7 +1459,7 @@ export const layerWsRpc = (
     const providerSessionsV2 = yield* ProviderSessionManager.ProviderSessionManagerV2;
     const mcpAppRequests = yield* McpAppRequests.McpAppRequests;
     const analytics = yield* AnalyticsService.AnalyticsService;
-    // Client-origin attribution (#7774): every thread/turn the connecting
+    // Client origin: every thread/turn the connecting
     // client starts is credited to its surface + app version. Best-effort:
     // attribution must never fail the user's command.
     const originProps = clientAnalyticsProps;
@@ -2573,41 +2576,42 @@ export const layerWsRpc = (
       [WS_METHODS.serverLoginProviderAccount]: (input) => providerAccountLogin.login(input),
       [WS_METHODS.serverSubmitProviderLoginCode]: (input) => providerAccountLogin.submitCode(input),
       [WS_METHODS.serverLogoutProviderAccount]: (input) => providerAccountLogin.logout(input),
-      [WS_METHODS.serverListProviderWorkspaceCapabilities]: (input) =>
-        Effect.gen(function* () {
-          const project = yield* projectService.getById(input.projectId).pipe(
+      [WS_METHODS.serverListProviderWorkspaceCapabilities]: Effect.fn(
+        "ws.listProviderWorkspaceCapabilities",
+      )(function* (input) {
+        const project = yield* projectService.getById(input.projectId).pipe(
+          Effect.mapError(
+            (cause) =>
+              new OrchestrationV2GetShellSnapshotError({
+                message: "Failed to read the project for provider workspace capabilities",
+                cause,
+              }),
+          ),
+        );
+        const projectRoot = Option.isSome(project) ? project.value.workspaceRoot : null;
+
+        let cwd = projectRoot;
+        if (input.threadId !== undefined) {
+          const thread = yield* threadManagement.getThreadShell(input.threadId).pipe(
             Effect.mapError(
               (cause) =>
                 new OrchestrationV2GetShellSnapshotError({
-                  message: "Failed to read the project for provider workspace capabilities",
+                  message: "Failed to read the thread for provider workspace capabilities",
                   cause,
                 }),
             ),
           );
-          const projectRoot = Option.isSome(project) ? project.value.workspaceRoot : null;
+          cwd =
+            thread !== null && thread.projectId === input.projectId
+              ? (thread.worktreePath ?? projectRoot)
+              : projectRoot;
+        }
 
-          let cwd = projectRoot;
-          if (input.threadId !== undefined) {
-            const thread = yield* threadManagement.getThreadShell(input.threadId).pipe(
-              Effect.mapError(
-                (cause) =>
-                  new OrchestrationV2GetShellSnapshotError({
-                    message: "Failed to read the thread for provider workspace capabilities",
-                    cause,
-                  }),
-              ),
-            );
-            cwd =
-              thread !== null && thread.projectId === input.projectId
-                ? (thread.worktreePath ?? projectRoot)
-                : projectRoot;
-          }
-
-          return yield* providerRegistry.listWorkspaceCapabilities({
-            instanceId: input.instanceId,
-            cwd,
-          });
-        }),
+        return yield* providerRegistry.listWorkspaceCapabilities({
+          instanceId: input.instanceId,
+          cwd,
+        });
+      }),
       [WS_METHODS.mcpAppsCallTool]: (input) => mcpAppRequests.callTool(input),
       [WS_METHODS.mcpAppsToolInfo]: (input) => mcpAppRequests.toolInfo(input),
       [WS_METHODS.mcpAppsUpdateModelContext]: (input) => mcpAppRequests.updateModelContext(input),
@@ -2768,9 +2772,11 @@ export const layerWsRpc = (
                 detail: "Connect the gateway in a separate settings request.",
               });
             }
-            const connected = yield* (gatewayConnection === undefined
-              ? installFreeChatModels()
-              : connectGatewayPreset(gatewayConnection)).pipe(Effect.provide(FetchHttpClient.layer));
+            const connected = yield* (
+              gatewayConnection === undefined
+                ? installFreeChatModels()
+                : connectGatewayPreset(gatewayConnection)
+            ).pipe(Effect.provide(FetchHttpClient.layer));
             return ServerSettings.redactServerSettingsForClient(connected, settingsClient);
           }
           const deviceHosts = patch.deviceHosts
@@ -3768,13 +3774,8 @@ export const layerWsRpc = (
               })),
               Stream.debounce(Duration.millis(PROVIDER_STATUS_DEBOUNCE_MS)),
             );
-            // The only source of published themes: the stream emits the
-            // current set before any change, so the snapshot carrying it too
-            // would just send every client the same array twice per connect.
-            // Gated on the subscriber's capability flag because an
-            // already-shipped client decodes this stream against the old
-            // event union and its whole config subscription dies on an
-            // unknown member.
+            // The stream sends the initial list. Older clients cannot decode theme events,
+            // so only advertise changes after capability negotiation.
             const environmentThemeUpdates =
               input.environmentThemes === true
                 ? environmentTheme.streamChanges.pipe(

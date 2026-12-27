@@ -488,31 +488,48 @@ export async function runConfiguredWebAssistant(
   input,
   { signal, conversationUrl, attachments, model, root, open } = {},
 ) {
-  if (!Object.hasOwn(sites,site)) throw Error("Неизвестный веб-чат.");
-  const config=sites[site];
+  if (!Object.hasOwn(sites, site)) throw Error("Неизвестный веб-чат.");
+  const config = sites[site];
   try {
-    const layout=await readLayout(site,config.url,root);
+    const layout = await readLayout(site, config.url, root);
     if (layout) {
       const request = input.replace(/(^|\s)\$mt-code-output(?=\s|$)/giu, "$1").trim();
-      const text = request !== input.trim() ? [request,visualInstructions].join("\n\n") : input;
-      const result=await runMappedWebAssistant({
-        site,layout,input:text,attachments,signal,model,open,root,
-        url:webConversationUrl(site,conversationUrl) ?? config.url,
+      const text = request !== input.trim() ? [request, visualInstructions].join("\n\n") : input;
+      const result = await runMappedWebAssistant({
+        site,
+        layout,
+        input: text,
+        attachments,
+        signal,
+        model,
+        open,
+        root,
+        url: webConversationUrl(site, conversationUrl) ?? config.url,
       });
       return {
-        ...result,site,mapped:true,
-        ...(result.answer ? {answer:normalizeWebAssistantAnswer(result.answer)} : {}),
-        conversationUrl:webConversationUrl(site,result.conversationUrl),
+        ...result,
+        site,
+        mapped: true,
+        ...(result.answer ? { answer: normalizeWebAssistantAnswer(result.answer) } : {}),
+        conversationUrl: webConversationUrl(site, result.conversationUrl),
       };
     }
     if (model) throw Error("Модель больше не привязана к этому сайту. Обновите разметку.");
-    if(process.env.MT_WEB_AI_PROFILE && process.env.MT_WEB_AI_PROFILE!=="web-ai")
-      throw Error("Для отдельного аккаунта откройте @layout и сохраните разметку сайта перед отправкой.");
-  } catch(error) {
+    if (process.env.MT_WEB_AI_PROFILE && process.env.MT_WEB_AI_PROFILE !== "web-ai")
+      throw Error(
+        "Для отдельного аккаунта откройте @layout и сохраните разметку сайта перед отправкой.",
+      );
+  } catch (error) {
     signal?.throwIfAborted();
-    return {status:"needs_help",mapped:true,site,stage:"setup",
-      reason:error instanceof SyntaxError ? "Повреждена разметка веб-чата." : error.message,
-      submitMayHaveHappened:false,attachmentTransferMayHaveStarted:false};
+    return {
+      status: "needs_help",
+      mapped: true,
+      site,
+      stage: "setup",
+      reason: error instanceof SyntaxError ? "Повреждена разметка веб-чата." : error.message,
+      submitMayHaveHappened: false,
+      attachmentTransferMayHaveStarted: false,
+    };
   }
   const path = NodePath.join(
     NodeOS.homedir(),

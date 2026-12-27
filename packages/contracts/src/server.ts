@@ -28,7 +28,11 @@ import { ProviderAccountLoginMode } from "./providerAccountLogin.ts";
 import { ModelCapabilities, ProviderOptionDescriptor } from "./model.ts";
 import { RuntimeMode } from "./providerPolicy.ts";
 import { ProviderDriverKind, ProviderInstanceId } from "./providerInstance.ts";
-import { ServerProviderUsageLimits, UsageLimitSourceSnapshots } from "./providerUsageLimits.ts";
+import {
+  ServerProviderUsageLimits,
+  UsageLimitSourceSnapshots,
+  ProviderUsageHistory,
+} from "./providerUsageLimits.ts";
 import { ServerSettings } from "./settings.ts";
 import { DesktopUpdateChannelSchema } from "./ipc.ts";
 
@@ -361,6 +365,9 @@ export const ServerProvider = Schema.Struct({
   claudeStatus: Schema.optionalKey(ServerProviderClaudeStatus),
   workspaceSnapshots: Schema.optionalKey(Schema.Array(ServerProviderWorkspaceSnapshot)),
   usageLimits: Schema.optional(ServerProviderUsageLimits),
+  /** History before a confirmed login change belongs to another account. */
+  usageHistorySince: Schema.optional(IsoDateTime),
+  usageHistory: Schema.optional(ProviderUsageHistory),
   versionAdvisory: Schema.optionalKey(ServerProviderVersionAdvisory),
   compatibilityAdvisory: Schema.optionalKey(ServerProviderCompatibilityAdvisory),
   updateState: Schema.optionalKey(ServerProviderUpdateState),

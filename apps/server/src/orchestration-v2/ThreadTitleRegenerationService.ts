@@ -1,7 +1,9 @@
+import { isSmartModel } from "@t3tools/shared/smartModelRouting";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { isAttachmentOnlyBootstrapPrompt } from "@t3tools/shared/composerContextReferences";
 import {
   CommandId,
+  isWebChatInstance,
   type ChatAttachment,
   type MessageId,
   type OrchestrationV2AppThread,
@@ -164,6 +166,37 @@ const make = Effect.gen(function* () {
         return { status: "stale" as const };
       }
 
+      const settings = resolveProjectSettings(
+        yield* serverSettings.getSettings,
+        projection.thread.projectId,
+      ).settings;
+      if (input.kind.type === "initial") {
+        // Dispatch has already seeded the title. Do not copy a private prompt or
+        // its attachments to a second provider, or bill an extra turn in economy mode.
+        const { modelSelection, providerInstanceId } = projection.thread;
+        const keepSeed = (id: typeof providerInstanceId) => {
+          const instance = settings.providerInstances[id];
+          const config = instance?.config;
+          return (
+            isWebChatInstance(id) ||
+            instance?.accountTier === "free" ||
+            instance?.accountTier === "local" ||
+            (instance?.driver === "acpRegistry" &&
+              typeof config === "object" &&
+              config !== null &&
+              "directChat" in config)
+          );
+        };
+        if (
+          settings.agentWorkModes?.includes("economy") ||
+          isSmartModel(modelSelection.model) ||
+          keepSeed(providerInstanceId) ||
+          keepSeed(modelSelection.instanceId)
+        ) {
+          return { status: "unchanged" as const };
+        }
+      }
+
       const project = yield* projects.get(projection.thread.projectId);
       if (Option.isNone(project)) {
         return { status: "failed" as const, message: "This thread's project no longer exists." };
@@ -209,10 +242,6 @@ const make = Effect.gen(function* () {
           message: "This thread has no messages to title yet.",
         };
       }
-      const settings = resolveProjectSettings(
-        yield* serverSettings.getSettings,
-        projection.thread.projectId,
-      ).settings;
       // Storage cleanup removes worktrees but keeps the path; CLIs cannot spawn in a missing cwd.
       const worktreePath = projection.thread.worktreePath;
       const worktreeExists =

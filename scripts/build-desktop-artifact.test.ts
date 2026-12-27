@@ -593,6 +593,50 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
     }),
   );
 
+  it.effect("builds both MT Linux packages with their shared helper and fork update feed", () =>
+    Effect.gen(function* () {
+      const distro = resolveDesktopDistroIdentity("munim");
+      const config = yield* createBuildConfig(
+        "linux",
+        "AppImage",
+        "0.2.0",
+        false,
+        false,
+        undefined,
+        undefined,
+        false,
+        distro,
+        "x64",
+      );
+      assert.deepNestedPropertyVal(config, "linux.target", ["AppImage", "deb"]);
+      assert.nestedPropertyVal(config, "linux.executableName", "mtcode");
+      assert.equal(config.productName, "MT Code");
+      assert.equal(config.artifactName, "MT-Code-${version}-${arch}.${ext}");
+      assert.notNestedProperty(config, "appImage.artifactName");
+      assert.notNestedProperty(config, "deb.artifactName");
+      assert.deepInclude(config.extraResources as unknown[], {
+        from: "apps/desktop/prod-resources/browser-secret",
+        to: "browser-secret",
+      });
+      assert.nestedPropertyVal(config, "publish[0].owner", "Bony-Lord");
+      assert.nestedPropertyVal(config, "publish[0].repo", "mtcode");
+      const nightly = yield* createBuildConfig(
+        "linux",
+        "AppImage",
+        "0.2.0-nightly.20261226.1",
+        false,
+        false,
+        undefined,
+        undefined,
+        false,
+        distro,
+        "x64",
+      );
+      assert.nestedPropertyVal(nightly, "publish[0].releaseType", "release");
+      assert.notNestedProperty(nightly, "publish[0].channel");
+    }).pipe(Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: {} })))),
+  );
+
   it.effect("names updatable AppImages without a version and apart per channel", () =>
     Effect.gen(function* () {
       const appImageName = (version: string) =>
@@ -1905,9 +1949,10 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
 
   it.effect("points the personal desktop installer at the fork releases", () =>
     Effect.gen(function* () {
-      const config = yield* resolveGitHubPublishConfig("latest", resolveDesktopDistroIdentity("munim")).pipe(
-        Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: {} }))),
-      );
+      const config = yield* resolveGitHubPublishConfig(
+        "latest",
+        resolveDesktopDistroIdentity("munim"),
+      ).pipe(Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: {} }))));
       assert.deepStrictEqual(config, {
         provider: "github",
         owner: "Bony-Lord",
@@ -1937,11 +1982,8 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
         ),
       );
 
-      // The trailing slash has to go: electron-updater joins the channel file
-      // onto this string, and a doubled slash 404s against the Worker.
-      // useMultipleRangeRequest must stay false -- the bytes come from GitHub's
-      // release storage, which answers a multi-range request with 501, and the
-      // generic provider turns it on by default.
+      // Remove the trailing slash because electron-updater joins the channel file.
+      // Keep range requests disabled because the release storage rejects multi-range calls.
       assert.deepStrictEqual(config, {
         provider: "generic",
         url: "https://updates.mtcode.munimtech.com",

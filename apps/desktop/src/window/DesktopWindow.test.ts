@@ -677,6 +677,32 @@ describe("DesktopWindow", () => {
     }
   });
 
+  it("only opens a named blank panel from the trusted app document", () => {
+    const app = "t3code://app/";
+    const request = {
+      url: "about:blank",
+      frameName: "mt-work-panel",
+      features: "popup,width=376,height=486",
+      disposition: "new-window" as const,
+      referrer: { url: app, policy: "default" as const },
+    };
+    assert.isTrue(DesktopWindow.isWorkPanelWindow(app, app, request));
+    const packaged = { ...request, referrer: { ...request.referrer, url: "" } };
+    assert.isTrue(DesktopWindow.isWorkPanelWindow(app, app, packaged));
+    assert.isFalse(
+      DesktopWindow.isWorkPanelWindow("https://example.com", "https://example.com", packaged),
+    );
+    assert.isFalse(DesktopWindow.isWorkPanelWindow(app, "https://other.invalid", request));
+    for (const change of [
+      { url: "https://other.invalid" },
+      { frameName: "other" },
+      { features: "popup,width=376,height=486,nodeIntegration=true" },
+      { referrer: { ...request.referrer, url: "t3code://other/" } },
+    ]) {
+      assert.isFalse(DesktopWindow.isWorkPanelWindow(app, app, { ...request, ...change }));
+    }
+  });
+
   it("rejects renderer navigations whose origin only serializes as null", () => {
     for (const applicationUrl of ["t3code://app/", "t3code-dev://app/"]) {
       assert.isTrue(
@@ -877,6 +903,41 @@ describe("DesktopWindow", () => {
           ),
         );
       }),
+  );
+
+  it.effect("pins only the trusted work panel above other Windows apps when it is shown", () =>
+    Effect.gen(function* () {
+      const fakeWindow = makeFakeBrowserWindow();
+      const layer = layerTest({
+        platform: "win32",
+        window: fakeWindow.window,
+        createCount: yield* Ref.make(0),
+        mainWindow: yield* Ref.make<Option.Option<Electron.BrowserWindow>>(Option.none()),
+      });
+
+      yield* Effect.gen(function* () {
+        const desktopWindow = yield* DesktopWindow.DesktopWindow;
+        yield* desktopWindow.handleBackendReady(new URL("http://127.0.0.1:3773"));
+        const onCreate = fakeWindow.webContentsListeners.get("did-create-window");
+        const setAlwaysOnTop = vi.fn();
+        const on = vi.fn();
+        const child = {
+          setMenuBarVisibility: vi.fn(),
+          setAlwaysOnTop,
+          on,
+          isVisible: () => false,
+          webContents: { setWindowOpenHandler: vi.fn(), on: vi.fn() },
+        };
+        onCreate?.(child, { frameName: "unrelated" });
+        assert.isEmpty(on.mock.calls);
+        assert.isEmpty(setAlwaysOnTop.mock.calls);
+        onCreate?.(child, { frameName: "mt-work-panel" });
+        const show = on.mock.calls.find(([event]) => event === "show")?.[1];
+        assert.isFunction(show);
+        show();
+        assert.deepEqual(setAlwaysOnTop.mock.lastCall, [true, "pop-up-menu"]);
+      }).pipe(Effect.provide(layer));
+    }),
   );
 
   it.effect("leaves Cmd+W to the renderer and blocks repeated presses", () =>

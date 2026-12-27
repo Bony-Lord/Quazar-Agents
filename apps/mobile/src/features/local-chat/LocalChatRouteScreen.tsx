@@ -24,6 +24,7 @@ export function LocalChatRouteScreen() {
   const state = useLocalChat();
   const [mode, setMode] = useState<LocalChatMode>("chat");
 
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Hydrate the native conversation store when the local chat route opens.
   useEffect(() => {
     void localChatStore.hydrate();
   }, []);
@@ -51,8 +52,13 @@ export function LocalChatRouteScreen() {
     setMode("chat");
   };
 
-  const saveConfig = (config: LocalChatConfig) => {
+  /** Persist the config and report the storage error, if any, so failures stay on the form. */
+  const saveConfig = async (config: LocalChatConfig): Promise<string | null> => {
     localChatStore.setConfig(config);
+    await localChatStore.flush();
+    const storageError = localChatStore.getState().storageError;
+    if (storageError !== null) localChatStore.dismissStorageError();
+    return storageError;
   };
 
   const modelLabel =

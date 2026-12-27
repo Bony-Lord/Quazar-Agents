@@ -5,14 +5,7 @@ import {
 } from "./providerInstance.ts";
 import * as Schema from "effect/Schema";
 
-/**
- * Built-in connection presets for OpenAI-compatible model gateways.
- *
- * Local presets are loopback-only and bill nothing: the generated model
- * entries carry zero cost and the connection flow refuses non-local URLs.
- * Remote presets require HTTPS. Keys live in sensitive provider settings.
- * Credentials stay in the mechanism each gateway already uses.
- */
+// Local zero-cost presets require loopback. Remote presets require HTTPS and sensitive settings.
 
 export const OMNIROUTE_GATEWAY_ORIGIN = "http://127.0.0.1:20128";
 export const OMNIROUTE_GATEWAY_BASE_URL = `${OMNIROUTE_GATEWAY_ORIGIN}/v1`;
@@ -21,21 +14,32 @@ export const LOCAL_OPENAI_COMPATIBLE_BASE_URL = "http://127.0.0.1:1234/v1";
 export const REMOTE_GATEWAYS = {
   samp: { label: "SAMP · DotAi", url: "https://api.samp.team/v1" },
   "openrouter-free": { label: "OpenRouter · Free", url: "https://openrouter.ai/api/v1" },
-  "cloud-ru": { label: "Cloud.ru · GigaChat и другие", url: "https://foundation-models.api.cloud.ru/v1" },
-  groq: { label: "Groq", url:"https://api.groq.com/openai/v1" },
-  cerebras: { label: "Cerebras", url:"https://api.cerebras.ai/v1" },
-  gemini: { label: "Google Gemini", url:"https://generativelanguage.googleapis.com/v1beta/openai" },
-  nvidia: { label: "NVIDIA NIM", url:"https://integrate.api.nvidia.com/v1" },
-  huggingface: { label: "Hugging Face", url:"https://router.huggingface.co/v1" },
-  mistral: { label:"Mistral", url:"https://api.mistral.ai/v1" },
-  openai: { label:"OpenAI", url:"https://api.openai.com/v1" },
-  openrouter: { label:"OpenRouter · полный каталог", url:"https://openrouter.ai/api/v1" },
+  "cloud-ru": {
+    label: "Cloud.ru · GigaChat и другие",
+    url: "https://foundation-models.api.cloud.ru/v1",
+  },
+  groq: { label: "Groq", url: "https://api.groq.com/openai/v1" },
+  cerebras: { label: "Cerebras", url: "https://api.cerebras.ai/v1" },
+  gemini: {
+    label: "Google Gemini",
+    url: "https://generativelanguage.googleapis.com/v1beta/openai",
+  },
+  nvidia: { label: "NVIDIA NIM", url: "https://integrate.api.nvidia.com/v1" },
+  huggingface: { label: "Hugging Face", url: "https://router.huggingface.co/v1" },
+  mistral: { label: "Mistral", url: "https://api.mistral.ai/v1" },
+  openai: { label: "OpenAI", url: "https://api.openai.com/v1" },
+  openrouter: { label: "OpenRouter · полный каталог", url: "https://openrouter.ai/api/v1" },
   custom: { label: "Свой сервер", url: "" },
 } as const;
 export const SAMP_MODELS = ["qwen4-35b-a3b", "qwen3-max"] as const;
 export type GatewayServiceId = keyof typeof REMOTE_GATEWAYS;
 export const gatewayServices = Object.keys(REMOTE_GATEWAYS) as GatewayServiceId[];
-export const GIGACHAT_PERSONAL_MODELS = ["GigaChat", "GigaChat-Pro", "GigaChat-Max", "GigaChat-3-Ultra"] as const;
+export const GIGACHAT_PERSONAL_MODELS = [
+  "GigaChat",
+  "GigaChat-Pro",
+  "GigaChat-Max",
+  "GigaChat-3-Ultra",
+] as const;
 export const DIRECT_CHAT_ENDPOINTS = {
   kilo: "https://ai-gateway.kilo.ai/api/v1",
   zen: "https://opencode.ai/inference/openai/v1",
@@ -46,25 +50,57 @@ export const FREE_CHAT_SERVICES = {
   zen: { id: "mt-free-zen", label: "OpenCode Zen", probe: "big-pickle" },
 } as const;
 export type FreeChatService = keyof typeof FREE_CHAT_SERVICES;
+
+/** Match only fixed free-catalog endpoints, including profiles saved before baseUrl was explicit. */
+export function freeCatalogService(instance: ProviderInstanceConfig | undefined) {
+  const config = instance?.config;
+  if (
+    instance?.driver !== "acpRegistry" ||
+    !config ||
+    typeof config !== "object" ||
+    !("directChat" in config)
+  )
+    return undefined;
+  const api = config.directChat;
+  if (!api || typeof api !== "object" || !("service" in api)) return undefined;
+  const { service } = api;
+  if (service !== "kilo" && service !== "zen" && service !== "openrouter-free") return undefined;
+  const baseUrl = "baseUrl" in api ? api.baseUrl : undefined;
+  const endpoint =
+    service === "openrouter-free" ? REMOTE_GATEWAYS[service].url : DIRECT_CHAT_ENDPOINTS[service];
+  return baseUrl === undefined || baseUrl === "" || baseUrl === endpoint ? service : undefined;
+}
+
 export const DirectChatApi = Schema.Struct({
-  service: Schema.Literals(["kilo","zen","gigachat","loopback", ...gatewayServices]),
+  service: Schema.Literals(["kilo", "zen", "gigachat", "loopback", ...gatewayServices]),
   baseUrl: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(2048))),
 });
 export type DirectChatApi = typeof DirectChatApi.Type;
-export function isAnonymousFreeModel(service: FreeChatService, model:string) {
-  return service==="kilo"
-    ? model==="kilo-auto/free" || model==="openrouter/free" || model.endsWith(":free") || model.endsWith("-free")
-    : model==="big-pickle" || model.endsWith("-free");
+export function isAnonymousFreeModel(service: FreeChatService, model: string) {
+  return service === "kilo"
+    ? model === "kilo-auto/free" ||
+        model === "openrouter/free" ||
+        model.endsWith(":free") ||
+        model.endsWith("-free")
+    : model === "big-pickle" || model.endsWith("-free");
 }
 
-const presetIds = ["omniroute", "local-openai-compatible", "remote-openai-compatible", "gigachat", "gigacode"] as const;
-export type GatewayPresetId = typeof presetIds[number];
+const presetIds = [
+  "omniroute",
+  "local-openai-compatible",
+  "remote-openai-compatible",
+  "gigachat",
+  "gigacode",
+] as const;
+export type GatewayPresetId = (typeof presetIds)[number];
 
 export const GatewayConnectInput = Schema.Struct({
   presetId: Schema.Literals(presetIds),
   direct: Schema.optionalKey(Schema.Boolean),
   serviceId: Schema.optionalKey(Schema.Literals(gatewayServices)),
-  accountId: Schema.optionalKey(Schema.String.check(Schema.isPattern(/^[a-z0-9][a-z0-9-]{0,47}$/u))),
+  accountId: Schema.optionalKey(
+    Schema.String.check(Schema.isPattern(/^[a-z0-9][a-z0-9-]{0,47}$/u)),
+  ),
   displayName: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(100))),
   baseUrl: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(2048))),
   models: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(8192))),
@@ -127,12 +163,26 @@ export const GATEWAY_PRESETS = [
     noBilling: false,
   },
   {
-    id:"gigachat", label:"GigaChat", displayName:"GigaChat · Personal", description:"Personal GigaChat API with renewable access tokens.",
-    providerInstanceId:"gigachat", configProviderId:"gigachat", baseUrl:"https://api.giga.chat/v1", transport:"acp-agent", noBilling:false,
+    id: "gigachat",
+    label: "GigaChat",
+    displayName: "GigaChat · Personal",
+    description: "Personal GigaChat API with renewable access tokens.",
+    providerInstanceId: "gigachat",
+    configProviderId: "gigachat",
+    baseUrl: "https://api.giga.chat/v1",
+    transport: "acp-agent",
+    noBilling: false,
   },
   {
-    id:"gigacode", label:"GigaCode CLI", displayName:"GigaCode CLI", description:"Use your installed GigaCode CLI via ACP.",
-    providerInstanceId:"gigacode", configProviderId:"gigacode", baseUrl:"https://gitverse.ru/features/gigacode", transport:"acp-agent", noBilling:false,
+    id: "gigacode",
+    label: "GigaCode CLI",
+    displayName: "GigaCode CLI",
+    description: "Use your installed GigaCode CLI via ACP.",
+    providerInstanceId: "gigacode",
+    configProviderId: "gigacode",
+    baseUrl: "https://gitverse.ru/features/gigacode",
+    transport: "acp-agent",
+    noBilling: false,
   },
 ] as const satisfies readonly GatewayPreset[];
 
@@ -187,7 +237,10 @@ function endpointFromUrl(url: URL): GatewayEndpoint {
 }
 
 /** Accepts only an absolute http(s) URL without credentials or query. When `allowRemoteHost` is false, the host must be loopback. */
-export function normalizeGatewayBaseUrl(input: string, allowRemoteHost = false): GatewayEndpointResult {
+export function normalizeGatewayBaseUrl(
+  input: string,
+  allowRemoteHost = false,
+): GatewayEndpointResult {
   const trimmed = input.trim();
   if (!trimmed) return { ok: false, error: "Enter the gateway URL." };
   let url: URL;
@@ -199,7 +252,8 @@ export function normalizeGatewayBaseUrl(input: string, allowRemoteHost = false):
   if (url.protocol !== "http:" && url.protocol !== "https:") {
     return { ok: false, error: "The gateway URL must use http:// or https://." };
   }
-  if (allowRemoteHost && url.protocol !== "https:") return { ok:false, error:"Remote APIs require HTTPS." };
+  if (allowRemoteHost && url.protocol !== "https:")
+    return { ok: false, error: "Remote APIs require HTTPS." };
   if (url.username || url.password) {
     return { ok: false, error: "Do not put credentials in the gateway URL." };
   }
@@ -224,11 +278,15 @@ export function resolveGatewayPresetEndpoint(
   input?: string,
 ): GatewayEndpointResult {
   const preset = gatewayPreset(presetId);
-  const allowRemote = presetId === "remote-openai-compatible" || presetId === "gigachat" || presetId === "gigacode";
+  const allowRemote =
+    presetId === "remote-openai-compatible" || presetId === "gigachat" || presetId === "gigacode";
   const normalized = normalizeGatewayBaseUrl(input?.trim() || preset.baseUrl, allowRemote);
   if (!normalized.ok) return normalized;
-  if ((preset.id === "gigachat" || preset.id === "gigacode") && normalized.endpoint.baseUrl !== preset.baseUrl)
-    return {ok:false,error:"The service endpoint is fixed."};
+  if (
+    (preset.id === "gigachat" || preset.id === "gigacode") &&
+    normalized.endpoint.baseUrl !== preset.baseUrl
+  )
+    return { ok: false, error: "The service endpoint is fixed." };
   if (preset.id === "omniroute") {
     if (normalized.endpoint.origin !== OMNIROUTE_GATEWAY_ORIGIN) {
       return {
@@ -258,7 +316,14 @@ export function gatewayModelIds(input: string | readonly string[]): readonly str
   const models: string[] = [];
   for (const token of tokens) {
     const id = token.trim();
-    if (!/^[~\w][\w.:+@/-]{0,239}$/u.test(id) || id.includes("..") || Object.hasOwn(Object.prototype,id) || id==="prototype" || seen.has(id)) continue;
+    if (
+      !/^[~\w][\w.:+@/-]{0,239}$/u.test(id) ||
+      id.includes("..") ||
+      Object.hasOwn(Object.prototype, id) ||
+      id === "prototype" ||
+      seen.has(id)
+    )
+      continue;
     seen.add(id);
     models.push(id);
   }
@@ -293,7 +358,7 @@ export function buildCompatibleGatewayConfig(input: {
   readonly serviceId?: GatewayServiceId;
 }): CompatibleGatewayConfig {
   const preset = gatewayPreset(input.presetId);
-  const remote = input.presetId==="remote-openai-compatible";
+  const remote = input.presetId === "remote-openai-compatible";
   const free = !remote || input.serviceId === "openrouter-free";
   return {
     $schema: "https://opencode.ai/config.json",
@@ -308,7 +373,7 @@ export function buildCompatibleGatewayConfig(input: {
         models: Object.fromEntries(
           gatewayModelIds(input.models).map((id) => [
             id,
-            { name: id, ...(free ? {cost: { input: 0 as const, output: 0 as const }} : {}) },
+            { name: id, ...(free ? { cost: { input: 0 as const, output: 0 as const } } : {}) },
           ]),
         ),
       },
@@ -322,8 +387,8 @@ function isAbsolutePath(value: string): boolean {
 
 export interface GatewayConnectionInput {
   readonly presetId: GatewayPresetId;
-  readonly direct?:boolean;
-  readonly accountId?:string;
+  readonly direct?: boolean;
+  readonly accountId?: string;
   readonly serviceId?: GatewayServiceId;
   /** Defaults to the preset endpoint. */
   readonly baseUrl?: string;
@@ -357,13 +422,16 @@ export type GatewayConnectionResult =
   | { readonly ok: false; readonly error: string };
 
 export function gatewayAccountId(input: GatewayConnectionInput) {
-  const id = input.presetId === "remote-openai-compatible" && input.serviceId && input.serviceId !== "custom"
-    ? (input.serviceId === "openrouter-free" ? "openrouter-free" : "api-" + input.serviceId)
-    : gatewayPreset(input.presetId).providerInstanceId;
+  const id =
+    input.presetId === "remote-openai-compatible" && input.serviceId && input.serviceId !== "custom"
+      ? input.serviceId === "openrouter-free"
+        ? "openrouter-free"
+        : "api-" + input.serviceId
+      : gatewayPreset(input.presetId).providerInstanceId;
   return ProviderInstanceId.make(input.accountId ? id + "-" + input.accountId : id);
 }
 
-export function isFreeOpenRouterModel(id:string) {
+export function isFreeOpenRouterModel(id: string) {
   return id === "openrouter/free" || /^[~\w.-]+\/[\w.+-]+:free$/u.test(id);
 }
 
@@ -376,46 +444,101 @@ export function buildGatewayConnectionPlan(input: GatewayConnectionInput): Gatew
   const preset = gatewayPreset(input.presetId);
   const remote = preset.id === "remote-openai-compatible";
   const serviceId = input.serviceId ?? "custom";
-  if ((input.serviceId && !remote) || !Object.hasOwn(REMOTE_GATEWAYS,serviceId))
-    return {ok:false,error:"Unknown API service."};
-  if (input.accountId !== undefined && (!/^[a-z0-9][a-z0-9-]{0,47}$/u.test(input.accountId) || preset.id === "omniroute" || preset.id === "gigacode"))
-    return {ok:false,error:"Invalid account identifier."};
+  if ((input.serviceId && !remote) || !Object.hasOwn(REMOTE_GATEWAYS, serviceId))
+    return { ok: false, error: "Unknown API service." };
+  if (
+    input.accountId !== undefined &&
+    (!/^[a-z0-9][a-z0-9-]{0,47}$/u.test(input.accountId) ||
+      preset.id === "omniroute" ||
+      preset.id === "gigacode")
+  )
+    return { ok: false, error: "Invalid account identifier." };
   const fixedService = remote && serviceId !== "custom" ? REMOTE_GATEWAYS[serviceId] : null;
-  const endpoint = resolveGatewayPresetEndpoint(preset.id, input.baseUrl?.trim() || fixedService?.url);
+  const endpoint = resolveGatewayPresetEndpoint(
+    preset.id,
+    input.baseUrl?.trim() || fixedService?.url,
+  );
   if (!endpoint.ok) return endpoint;
   if (fixedService && endpoint.endpoint.baseUrl !== fixedService.url)
-    return {ok:false,error:"The selected service has a fixed API endpoint."};
+    return { ok: false, error: "The selected service has a fixed API endpoint." };
   const configPath = input.configPath?.trim() ?? "";
-  if (((!input.direct && preset.transport === "opencode") || preset.id==="omniroute") && !isAbsolutePath(configPath))
+  if (
+    ((!input.direct && preset.transport === "opencode") || preset.id === "omniroute") &&
+    !isAbsolutePath(configPath)
+  )
     return { ok: false, error: "Choose an absolute config file path for this gateway." };
   const key = input.apiKey?.trim();
-  if ((remote || preset.id==="gigachat") && (!key || /[\s\x00-\x1f{}"]/u.test(key)))
-    return {ok:false,error:"Enter the API key for this account."};
-  const models = gatewayModelIds(input.models ?? (preset.id === "gigachat" ? GIGACHAT_PERSONAL_MODELS : serviceId === "samp" ? SAMP_MODELS : []));
-  if ((remote || preset.id === "local-openai-compatible" || preset.id==="gigachat") && !models.length)
-    return {ok:false,error:"Enter a valid chat model identifier."};
+  if ((remote || preset.id === "gigachat") && (!key || /[\s\x00-\x1f{}"]/u.test(key)))
+    return { ok: false, error: "Enter the API key for this account." };
+  const models = gatewayModelIds(
+    input.models ??
+      (preset.id === "gigachat"
+        ? GIGACHAT_PERSONAL_MODELS
+        : serviceId === "samp"
+          ? SAMP_MODELS
+          : []),
+  );
+  if (
+    (remote || preset.id === "local-openai-compatible" || preset.id === "gigachat") &&
+    !models.length
+  )
+    return { ok: false, error: "Enter a valid chat model identifier." };
   const displayName = input.displayName?.trim() || fixedService?.label || preset.displayName;
   const instanceId = gatewayAccountId(input);
   const free = remote && serviceId === "openrouter-free";
-  if (free && !models.every(isFreeOpenRouterModel)) return {ok:false,error:"Choose only OpenRouter Free models."};
+  if (free && !models.every(isFreeOpenRouterModel))
+    return { ok: false, error: "Choose only OpenRouter Free models." };
 
   if (preset.id === "gigachat" || (input.direct && preset.transport === "opencode")) {
     const personal = preset.id === "gigachat";
-    const directChat: DirectChatApi = {service:personal ? "gigachat" : remote ? serviceId : "loopback", baseUrl:endpoint.endpoint.baseUrl};
-    return {ok:true,plan:{
-      presetId:preset.id, providerInstanceId:instanceId,displayName,endpoint:endpoint.endpoint,models,
-      noBilling:free || (!remote && !personal),configFile:null,
-      providerInstance:{
-        driver:ProviderDriverKind.make("acpRegistry"), enabled:true,
-        accountTier:free ? "free" : personal || serviceId==="samp" ? "unknown" : remote ? "paid-api" : "local",
-        displayName, routingRole: remote && !free || personal ? "excluded" : "assistant",
-        environment:key && (remote||personal) ? [{name:personal?"MT_GIGACHAT_KEY":"MT_GATEWAY_API_KEY", value:key,sensitive:true}]:[],
-        config:{source:"local",directChat,customModels:[...models]},
+    const directChat: DirectChatApi = {
+      service: personal ? "gigachat" : remote ? serviceId : "loopback",
+      baseUrl: endpoint.endpoint.baseUrl,
+    };
+    return {
+      ok: true,
+      plan: {
+        presetId: preset.id,
+        providerInstanceId: instanceId,
+        displayName,
+        endpoint: endpoint.endpoint,
+        models,
+        noBilling: free || (!remote && !personal),
+        configFile: null,
+        providerInstance: {
+          driver: ProviderDriverKind.make("acpRegistry"),
+          enabled: true,
+          accountTier: free
+            ? "free"
+            : personal || serviceId === "samp"
+              ? "unknown"
+              : remote
+                ? "paid-api"
+                : "local",
+          displayName,
+          routingRole: (remote && !free) || personal ? "excluded" : "assistant",
+          environment:
+            key && (remote || personal)
+              ? [
+                  {
+                    name: personal ? "MT_GIGACHAT_KEY" : "MT_GATEWAY_API_KEY",
+                    value: key,
+                    sensitive: true,
+                  },
+                ]
+              : [],
+          config: { source: "local", directChat, customModels: [...models] },
+        },
       },
-    }};
+    };
   }
   if (preset.transport === "opencode") {
-    const config = buildCompatibleGatewayConfig({presetId: preset.id, baseUrl: endpoint.endpoint.baseUrl, models, serviceId});
+    const config = buildCompatibleGatewayConfig({
+      presetId: preset.id,
+      baseUrl: endpoint.endpoint.baseUrl,
+      models,
+      serviceId,
+    });
     return {
       ok: true,
       plan: {
@@ -433,7 +556,7 @@ export function buildGatewayConnectionPlan(input: GatewayConnectionInput): Gatew
           displayName,
           environment: [
             { name: "OPENCODE_CONFIG", value: configPath, sensitive: false },
-            ...(remote && key ? [{name:"MT_GATEWAY_API_KEY", value:key, sensitive:true}] : []),
+            ...(remote && key ? [{ name: "MT_GATEWAY_API_KEY", value: key, sensitive: true }] : []),
           ],
           config: {
             configuredCatalogOnly: true,
@@ -449,7 +572,7 @@ export function buildGatewayConnectionPlan(input: GatewayConnectionInput): Gatew
   if (!isAbsolutePath(commandPath)) {
     return { ok: false, error: "Choose the local agent executable." };
   }
-  const cli = preset.id==="gigacode";
+  const cli = preset.id === "gigacode";
 
   return {
     ok: true,
@@ -466,15 +589,17 @@ export function buildGatewayConnectionPlan(input: GatewayConnectionInput): Gatew
         accountTier: cli ? "unknown" : "local",
         routingRole: cli ? "agent" : "assistant",
         displayName,
-        environment: cli ? [] : [
-          { name: "OPENCODE_CONFIG", value: configPath, sensitive: false },
-          { name: "MT_CHAT_PROVIDER", value: "omniroute", sensitive: false },
-        ],
+        environment: cli
+          ? []
+          : [
+              { name: "OPENCODE_CONFIG", value: configPath, sensitive: false },
+              { name: "MT_CHAT_PROVIDER", value: "omniroute", sensitive: false },
+            ],
         config: {
           source: "local",
           commandPath,
           commandArgs: [...(input.agent?.commandArgs ?? [])],
-          ...(cli ? {} : {customModels: models.map((id) => `${preset.configProviderId}/${id}`)}),
+          ...(cli ? {} : { customModels: models.map((id) => `${preset.configProviderId}/${id}`) }),
         },
       },
       // The OmniRoute catalog sync owns this file; never overwrite the gateway setup.

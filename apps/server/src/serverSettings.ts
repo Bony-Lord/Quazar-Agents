@@ -1,15 +1,4 @@
-/**
- * ServerSettings - Server-authoritative settings service.
- *
- * Owns persistence, validation, and change notification of settings that affect
- * server-side behavior (binary paths, streaming mode, env mode, custom models,
- * text generation model selection).
- *
- * Follows the same pattern as `keybindings.ts`: JSON file + Cache + PubSub +
- * Semaphore + FileSystem.watch for concurrency and external edit detection.
- *
- * @module ServerSettings
- */
+/** Validates server settings, serializes writes and publishes local and external changes. */
 import * as NodePath from "@effect/platform-node/NodePath";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 
@@ -162,13 +151,7 @@ export const isFilesystemRoot = (directory: string, path: Path.Path) => {
   return resolved === path.parse(resolved).root;
 };
 
-/**
- * Why a worktree directory can't be used, or null when it can. The review
- * guard authorizes everything under this directory, so the home directory and
- * anything containing it (including the filesystem root) are refused: they
- * would expose every repository on the machine to a review-scoped client.
- * Symlinks are not followed here.
- */
+// Review access covers all children. Reject home and its ancestors without following symlinks.
 const worktreesDirectoryIssue = (value: string, path: Path.Path, home: string): string | null => {
   // MT Code: upstream's worktreesDirectory already treats relative paths and
   // filesystem roots as unusable (and settings may sync from another OS), so
@@ -1416,42 +1399,51 @@ const make = Effect.gen(function* () {
           withoutRemovedSecretProviderReferences(current, vettedProviders.settings),
         );
         const next = yield* normalizeServerSettings(persisted.settings, pathService);
-        const forgetChatGpt =
-          removedInstanceId !== undefined &&
-          removedInstanceId !== "codex" &&
-          Object.hasOwn(current.providerInstances, removedInstanceId) &&
-          current.providerInstances[removedInstanceId]?.driver === "codex" &&
-          !Object.hasOwn(next.providerInstances, removedInstanceId);
-        const isolatedAuthPaths = forgetChatGpt
-          ? [removedInstanceId!, codexQuotaInstanceId(removedInstanceId!)].flatMap((id) => {
-              const entry = current.providerInstances[id];
-              if (entry?.driver !== "codex" || Object.hasOwn(next.providerInstances, id)) return [];
-              const config = entry.config as
-                | { readonly isolatedLogin?: boolean; readonly usageProfile?: boolean }
-                | undefined;
-              return config?.isolatedLogin || config?.usageProfile
-                ? [
-                    pathService.join(
-                      isolatedCodexLoginHome(pathService, stateDir, id, config.usageProfile),
-                      "auth.json",
-                    ),
-                  ]
-                : [];
-            })
-          : [];
-        const credentialKeys = forgetChatGpt
-          ? yield* Effect.forEach(["codex-chatgpt", "codex-chatgpt-registration"], (namespace) =>
-              keyForBinding(namespace, removedInstanceId),
-            ).pipe(Effect.provide(NodeCrypto.layer))
-          : [];
+        // Expiration can remove the account and its quota-only login in one mutation.
+        // Never retire credentials for a renewed or otherwise retained login.
+        const forgotten =
+          removedInstanceId && removedInstanceId !== "codex"
+            ? [removedInstanceId, codexQuotaInstanceId(removedInstanceId)].filter(
+                (id) =>
+                  Object.hasOwn(current.providerInstances, id) &&
+                  current.providerInstances[id]?.driver === "codex" &&
+                  !Object.hasOwn(next.providerInstances, id),
+              )
+            : [];
+        const isolatedAuthPaths = forgotten.flatMap((id) => {
+          const entry = current.providerInstances[id]!;
+          const config = entry.config as
+            | { readonly isolatedLogin?: boolean; readonly usageProfile?: boolean }
+            | undefined;
+          return config?.isolatedLogin || config?.usageProfile
+            ? [
+                pathService.join(
+                  isolatedCodexLoginHome(pathService, stateDir, id, config.usageProfile),
+                  "auth.json",
+                ),
+              ]
+            : [];
+        });
+        const credentials =
+          forgotten.length === 0
+            ? []
+            : yield* Effect.forEach(forgotten, (id) =>
+                Effect.gen(function* () {
+                  const session = yield* keyForBinding("codex-chatgpt", id);
+                  const registration = yield* keyForBinding("codex-chatgpt-registration", id);
+                  return { id, session, registration };
+                }),
+              ).pipe(Effect.provide(NodeCrypto.layer));
         const changes: SecretChange[] = [
           ...persisted.changes,
-          ...credentialKeys.map((secretName) => ({
-            kind: "remove" as const,
-            operation: "remove-stale-secret" as const,
-            secretName,
-            providerInstanceId: removedInstanceId!,
-          })),
+          ...credentials.flatMap(({ id, session, registration }) =>
+            [session, registration].map((secretName) => ({
+              kind: "remove" as const,
+              operation: "remove-stale-secret" as const,
+              secretName,
+              providerInstanceId: id,
+            })),
+          ),
         ];
         const save = Effect.uninterruptibleMask(() =>
           Effect.gen(function* () {
@@ -1509,25 +1501,23 @@ const make = Effect.gen(function* () {
           ),
           Effect.uninterruptible,
         );
-        const [sessionKey] = credentialKeys;
-        if (!sessionKey || !removedInstanceId) return yield* save;
-        return yield* withChatGptSessionLock(
-          secretStore.directory,
-          sessionKey,
-          removedInstanceId,
-          save,
-        ).pipe(
-          Effect.catchTag(
-            "ProviderSetupError",
-            (cause) =>
-              new ServerSettingsError({
-                settingsPath,
-                operation: "remove-stale-secret",
-                providerInstanceId: removedInstanceId,
-                cause,
-              }),
-          ),
-        );
+        let lockedSave = save;
+        for (const { id, session } of credentials.toSorted((a, b) =>
+          a.session.localeCompare(b.session),
+        )) {
+          lockedSave = withChatGptSessionLock(secretStore.directory, session, id, lockedSave).pipe(
+            Effect.catchTags({
+              ProviderSetupError: (cause) =>
+                new ServerSettingsError({
+                  settingsPath,
+                  operation: "remove-stale-secret",
+                  providerInstanceId: id,
+                  cause,
+                }),
+            }),
+          );
+        }
+        return yield* lockedSave;
       }),
     );
 

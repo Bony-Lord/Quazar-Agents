@@ -142,7 +142,7 @@ it.effect("persists inline transcript images as chat attachments", () =>
       );
       expect(Buffer.from(bytes).toString("base64")).toBe(png);
     }).pipe(Effect.provide(ServerConfig.layerTest(root, { prefix: "mt-import-images-" })));
-  }).pipe(Effect.provide(persistence), Effect.provide(NodeServices.layer)),
+  }).pipe(Effect.provide(persistence.pipe(Layer.provideMerge(NodeServices.layer)))),
 );
 
 // Pi threads are owned by their session file path, not the session UUID.

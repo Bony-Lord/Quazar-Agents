@@ -43,11 +43,14 @@ const english = {
   research: ["Research", "Check primary sources and conflicting evidence."],
   thinking: ["Deep thinking", "Check assumptions and edge cases."],
   web: ["Web search", "Find current sources and cite them."],
-  skills:["Find skills","Discover relevant skills and inspect their permissions."],
-  "deep-dive":["Deep dive","Compare hypotheses and verify with an experiment."],
-  project:["Project","Track milestones, dependencies and progress in a floating panel."],
-  context:["Compact context","Keep the latest checkpoint and limit tool output."],
-  persistent: ["Persistent", "Resume after quota exhaustion on an available account or after the reset."],
+  skills: ["Find skills", "Discover relevant skills and inspect their permissions."],
+  "deep-dive": ["Deep dive", "Compare hypotheses and verify with an experiment."],
+  project: ["Project", "Track milestones, dependencies and progress in a floating panel."],
+  context: ["Compact context", "Keep the latest checkpoint and limit tool output."],
+  persistent: [
+    "Persistent",
+    "Keep a goal registry. Continue until verified, paused or blocked. Recover from quota limits.",
+  ],
 } as const;
 
 export function AgentWorkProfilePicker({
@@ -69,56 +72,115 @@ export function AgentWorkProfilePicker({
   const keepAwake = pendingKeepAwake ?? settings.keepAwakeWhileAgentsWork;
   const saving = pending !== null || pendingKeepAwake !== null;
   const heading = russian ? "Режимы работы" : "Work modes";
-  const labels = AGENT_WORK_PROFILES.filter(mode=>selected.includes(mode.id))
-    .map(mode=>russian ? mode.label : english[mode.id][0]);
+  const labels = AGENT_WORK_PROFILES.filter((mode) => selected.includes(mode.id)).map((mode) =>
+    russian ? mode.label : english[mode.id][0],
+  );
   const saveModes = (next: typeof modes) => {
     setPending(next);
     updateSettings(
-      projectId ? {projectSettingsOverrides:{[projectId]:{agentWorkModes:next}}} : {agentWorkModes:next},
-      {onSaved:()=>setPending(null),onFailed:()=>setPending(null)},
+      projectId
+        ? { projectSettingsOverrides: { [projectId]: { agentWorkModes: next } } }
+        : { agentWorkModes: next },
+      { onSaved: () => setPending(null), onFailed: () => setPending(null) },
     );
   };
-  return <Popover>
-    <PopoverTrigger render={<Button type="button" size="sm" variant={selected.length ? "secondary" : "ghost"}
-      aria-label={heading} title={labels.join(", ") || heading} disabled={disabled}
-      className="shrink-0 rounded-full px-2"/>}>
-      <SlidersHorizontalIcon className="size-4"/>
-      <span className="hidden max-w-24 truncate @lg:inline">{labels[0] ?? (russian ? "Режимы" : "Modes")}</span>
-      {selected.length>1 ? <span className="text-xs tabular-nums">+{selected.length-1}</span> : null}
-    </PopoverTrigger>
-    <PopoverPopup side="top" align="end" width="lg" padding="compact" className="max-w-[calc(100vw-1.5rem)]">
-      <div className="flex items-center justify-between px-2 pb-2">
-        <PopoverTitle>{heading}</PopoverTitle>
-        <Button type="button" variant="ghost" size="xs" disabled={saving || !selected.length} onClick={()=>saveModes([])}>
-          {russian?"Снять все":"Clear all"}
-        </Button>
-      </div>
-      <div className="max-h-[min(56dvh,30rem)] overflow-y-auto overscroll-contain" role="group" aria-label={heading}>
-        {AGENT_WORK_PROFILES.map(({id,label,description})=>{
-          const Icon=icons[id];
-          const [name,detail]=russian ? [label,description] : english[id];
-          const checked=selected.includes(id);
-          return <button key={id} type="button" aria-pressed={checked} disabled={saving}
-            className="flex w-full items-start gap-3 rounded-lg px-2.5 py-2 text-left hover:bg-accent aria-pressed:bg-primary/8"
-            onClick={()=>saveModes(checked?selected.filter(mode=>mode!==id):[...selected,id])}>
-            <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground"/>
-            <span className="min-w-0 flex-1">
-              <span className="block text-sm font-medium">{name}</span>
-              <span className="block text-xs leading-relaxed text-muted-foreground">{detail}</span>
-            </span>
-            {checked ? <CheckIcon className="mt-0.5 size-4 text-primary"/>:null}
-          </button>;
-        })}
-      </div>
-      <button type="button" className="mt-2 flex w-full items-center gap-3 border-t border-border px-2.5 pt-3 pb-1 text-left text-sm"
-        aria-pressed={keepAwake} disabled={saving} onClick={()=>{
-          setPendingKeepAwake(!keepAwake);
-          updateSettings({keepAwakeWhileAgentsWork:!keepAwake},{onSaved:()=>setPendingKeepAwake(null),onFailed:()=>setPendingKeepAwake(null)});
-        }}>
-        <MoonIcon className="size-4 text-muted-foreground"/>
-        <span className="flex-1">{russian?"Не давать ПК уснуть во время работы":"Keep awake while agents work"}</span>
-        {keepAwake?<CheckIcon className="size-4 text-primary"/>:null}
-      </button>
-    </PopoverPopup>
-  </Popover>;
+  return (
+    <Popover>
+      <PopoverTrigger
+        render={
+          <Button
+            type="button"
+            size="sm"
+            variant={selected.length ? "secondary" : "ghost"}
+            aria-label={heading}
+            title={labels.join(", ") || heading}
+            disabled={disabled}
+            className="shrink-0"
+          />
+        }
+      >
+        <SlidersHorizontalIcon className="size-4" />
+        <span className="hidden max-w-24 truncate @lg:inline">
+          {labels[0] ?? (russian ? "Режимы" : "Modes")}
+        </span>
+        {selected.length > 1 ? (
+          <span className="text-xs tabular-nums">+{selected.length - 1}</span>
+        ) : null}
+      </PopoverTrigger>
+      <PopoverPopup
+        side="top"
+        align="end"
+        width="lg"
+        padding="compact"
+        className="max-w-[calc(100vw-1.5rem)]"
+      >
+        <div className="flex items-center justify-between px-2 pb-2">
+          <PopoverTitle>{heading}</PopoverTitle>
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            disabled={saving || !selected.length}
+            onClick={() => saveModes([])}
+          >
+            {russian ? "Снять все" : "Clear all"}
+          </Button>
+        </div>
+        <div
+          className="max-h-[min(56dvh,30rem)] overflow-y-auto overscroll-contain"
+          role="group"
+          aria-label={heading}
+        >
+          {AGENT_WORK_PROFILES.map(({ id, label, description }) => {
+            const Icon = icons[id];
+            const [name, detail] = russian ? [label, description] : english[id];
+            const checked = selected.includes(id);
+            return (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={checked}
+                disabled={saving}
+                className="flex w-full items-start gap-3 rounded-lg px-2.5 py-2 text-left hover:bg-accent aria-pressed:bg-primary/8"
+                onClick={() =>
+                  saveModes(checked ? selected.filter((mode) => mode !== id) : [...selected, id])
+                }
+              >
+                <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-medium">{name}</span>
+                  <span className="block text-xs leading-relaxed text-muted-foreground">
+                    {detail}
+                  </span>
+                </span>
+                {checked ? <CheckIcon className="mt-0.5 size-4 text-primary" /> : null}
+              </button>
+            );
+          })}
+        </div>
+        <button
+          type="button"
+          className="mt-2 flex w-full items-center gap-3 border-t border-border px-2.5 pt-3 pb-1 text-left text-sm"
+          aria-pressed={keepAwake}
+          disabled={saving}
+          onClick={() => {
+            setPendingKeepAwake(!keepAwake);
+            updateSettings(
+              { keepAwakeWhileAgentsWork: !keepAwake },
+              {
+                onSaved: () => setPendingKeepAwake(null),
+                onFailed: () => setPendingKeepAwake(null),
+              },
+            );
+          }}
+        >
+          <MoonIcon className="size-4 text-muted-foreground" />
+          <span className="flex-1">
+            {russian ? "Не давать ПК уснуть во время работы" : "Keep awake while agents work"}
+          </span>
+          {keepAwake ? <CheckIcon className="size-4 text-primary" /> : null}
+        </button>
+      </PopoverPopup>
+    </Popover>
+  );
 }

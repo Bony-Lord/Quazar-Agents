@@ -248,7 +248,8 @@ export function createLocalChatStore(deps: LocalChatStoreDeps = {}): LocalChatSt
     const nextTitle = deriveConversationTitle(title);
     let changed = false;
     const conversations = state.conversations.map((conversation) => {
-      if (conversation.id !== conversationId || conversation.title === nextTitle) return conversation;
+      if (conversation.id !== conversationId || conversation.title === nextTitle)
+        return conversation;
       changed = true;
       return { ...conversation, title: nextTitle };
     });
@@ -404,8 +405,7 @@ export function createLocalChatStore(deps: LocalChatStoreDeps = {}): LocalChatSt
     if (existing !== undefined) {
       conversation = {
         ...existing,
-        title:
-          existing.messages.length === 0 ? deriveConversationTitle(content) : existing.title,
+        title: existing.messages.length === 0 ? deriveConversationTitle(content) : existing.title,
         updatedAt: timestamp,
         messages: [
           ...existing.messages,
@@ -505,8 +505,4 @@ export function useLocalChat(): LocalChatState {
 
 export function useLocalChatConfig(): LocalChatConfig {
   return useLocalChat().config;
-}
-
-export function useSetLocalChatConfig(): (patch: Partial<LocalChatConfig>) => void {
-  return localChatStore.setConfig;
 }

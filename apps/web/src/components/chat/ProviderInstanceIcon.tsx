@@ -1,4 +1,3 @@
-
 import { isWebChatInstance } from "@t3tools/contracts";
 import { GlobeIcon, NetworkIcon } from "lucide-react";
 import qwenLogo from "../../assets/model-logos/qwen-color.svg";

@@ -1,6 +1,11 @@
 import { SettingsGroup } from "./SettingsGroup";
-import {accountLabels,groupAccounts,groupingChoices,type AccountGrouping} from "../usage/accountGrouping";
-import {providerUsageDisplaySource} from "@t3tools/shared/usageLimits";
+import {
+  accountLabels,
+  groupAccounts,
+  groupingChoices,
+  type AccountGrouping,
+} from "../usage/accountGrouping";
+import { providerUsageDisplaySource } from "@t3tools/shared/usageLimits";
 import { WebChatControls } from "../chat/WebChatControls";
 import { webSites } from "../chat/modelCatalogBrand";
 import { RefreshIcon } from "~/components/ui/refresh-icon";
@@ -63,7 +68,7 @@ import {
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { ensureLocalApi } from "../../localApi";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
-import { cn,randomUUID } from "../../lib/utils";
+import { cn, randomUUID } from "../../lib/utils";
 import { resolveAppModelSelectionState } from "../../modelSelection";
 import {
   useEnvironments,
@@ -643,14 +648,16 @@ export function EnvironmentProviderSettings({
   const canWriteSettings = useEnvironmentScope(environmentId, AuthSettingsWriteScope);
   const canRefreshProviders = useEnvironmentScope(environmentId, AuthOrchestrationReadScope);
   const updateSettings = useUpdateEnvironmentSettings(environmentId);
-  const supportsDirectApi=useAtomValue(serverEnvironment.configValueAtom(environmentId),
-    config=>config?.environment.capabilities.directChatApi===true);
+  const supportsDirectApi = useAtomValue(
+    serverEnvironment.configValueAtom(environmentId),
+    (config) => config?.environment.capabilities.directChatApi === true,
+  );
   const canWriteGatewayFiles = useEnvironmentScope(environmentId, AuthFilesystemWriteScope);
   const canManageProviders = useEnvironmentScope(environmentId, AuthProvidersManageScope);
   const [connectingWeb, setConnectingWeb] = useState(false);
 
-  const [accountGrouping,setAccountGrouping]=useState<AccountGrouping>("provider");
-  const [accountSearch,setAccountSearch]=useState("");
+  const [accountGrouping, setAccountGrouping] = useState<AccountGrouping>("provider");
+  const [accountSearch, setAccountSearch] = useState("");
   const updateModelPreferences = useUpdateEnvironmentModelPreferences(environmentId);
   const toggleModelFavorite = useToggleEnvironmentModelFavorite(environmentId);
   const persistProviderInstance = usePersistEnvironmentProviderInstanceMutation(environmentId);
@@ -922,17 +929,30 @@ export function EnvironmentProviderSettings({
     }
     return PROVIDER_DISPLAY_NAMES[row.driver] ?? providerInstanceName({ driver: row.driver });
   };
-  const groupedDisplay=accountGrouping!=="provider" || Boolean(accountSearch.trim());
-  const lookup = new Map(serverProviders.map(provider=>[provider.instanceId,provider]));
-  const displayedAccounts=groupedDisplay ? groupAccounts(rows,accountGrouping,(row)=>{
-    const profile=lookup.get(row.instanceId);
-    const source=providerUsageDisplaySource(profile,serverProviders);
-    return {
-      ...accountLabels(profile,row.explicitInstance,source),
-      provider:groupLabel(rowGroup(row),row),
-      search:[profile?.auth.email,profile?.displayName,row.explicitInstance?.displayName,row.driver,row.instanceId].join(" "),
-    };
-  },accountSearch) : [];
+  const groupedDisplay = accountGrouping !== "provider" || Boolean(accountSearch.trim());
+  const lookup = new Map(serverProviders.map((provider) => [provider.instanceId, provider]));
+  const displayedAccounts = groupedDisplay
+    ? groupAccounts(
+        rows,
+        accountGrouping,
+        (row) => {
+          const profile = lookup.get(row.instanceId);
+          const source = providerUsageDisplaySource(profile, serverProviders);
+          return {
+            ...accountLabels(profile, row.explicitInstance, source),
+            provider: groupLabel(rowGroup(row), row),
+            search: [
+              profile?.auth.email,
+              profile?.displayName,
+              row.explicitInstance?.displayName,
+              row.driver,
+              row.instanceId,
+            ].join(" "),
+          };
+        },
+        accountSearch,
+      )
+    : [];
   const hasPausedFreeAccounts =
     selectedRow !== null &&
     Object.values(settings.providerInstances).some(
@@ -1094,12 +1114,16 @@ export function EnvironmentProviderSettings({
     setAccountDriver(undefined);
     setIsAddInstanceDialogOpen(true);
   });
-  const webAccounts=rows.filter(row=>isWebChatInstance(row.instanceId) && row.driver==="acpRegistry");
-  const activeWebId=selectedRow && isWebChatInstance(selectedRow.instanceId)
-    ?selectedRow.instanceId:webAccounts[0]?.instanceId??ProviderInstanceId.make("web-ai");
-  const activeWebInstance=settings.providerInstances[activeWebId];
+  const webAccounts = rows.filter(
+    (row) => isWebChatInstance(row.instanceId) && row.driver === "acpRegistry",
+  );
+  const activeWebId =
+    selectedRow && isWebChatInstance(selectedRow.instanceId)
+      ? selectedRow.instanceId
+      : (webAccounts[0]?.instanceId ?? ProviderInstanceId.make("web-ai"));
+  const activeWebInstance = settings.providerInstances[activeWebId];
   const openAddAccount = (driver: ProviderDriverKind) => {
-    if(isWebChatInstance(selectedRow?.instanceId)){
+    if (isWebChatInstance(selectedRow?.instanceId)) {
       void connectWeb(true);
       return;
     }
@@ -1110,49 +1134,82 @@ export function EnvironmentProviderSettings({
     setAccountDriver(driver);
     setIsAddInstanceDialogOpen(true);
   };
-  const connectWeb = async (another=false) => {
-    const webId=another?ProviderInstanceId.make("web-ai-"+randomUUID()):activeWebId;
-    const webInstance=settings.providerInstances[webId];
+  const connectWeb = async (another = false) => {
+    const webId = another ? ProviderInstanceId.make("web-ai-" + randomUUID()) : activeWebId;
+    const webInstance = settings.providerInstances[webId];
     if (connectingWeb || !canManageProviders || readOnly || !window.desktopBridge?.webChat) return;
     setConnectingWeb(true);
     try {
-      const { script, runtime, error } = await window.desktopBridge.webChat({ site: "chatgpt", mode: "setup" });
+      const { script, runtime, error } = await window.desktopBridge.webChat({
+        site: "chatgpt",
+        mode: "setup",
+      });
       if (!script || !runtime) throw Error(error ?? "Компонент веб-чатов недоступен.");
       const prior = webInstance?.config;
-      if (webInstance && (webInstance.driver !== "acpRegistry" || !prior || typeof prior !== "object" ||
-          !("commandArgs" in prior) || !Array.isArray(prior.commandArgs) ||
-          !String(prior.commandArgs[0]).endsWith("web-assistant-acp.mjs"))) {
+      if (
+        webInstance &&
+        (webInstance.driver !== "acpRegistry" ||
+          !prior ||
+          typeof prior !== "object" ||
+          !("commandArgs" in prior) ||
+          !Array.isArray(prior.commandArgs) ||
+          !String(prior.commandArgs[0]).endsWith("web-assistant-acp.mjs"))
+      ) {
         throw Error("Имя web-ai уже занято другим подключением.");
       }
       const next = {
         driver: ProviderDriverKind.make("acpRegistry"),
-        displayName: another?"Веб-чаты · "+(webAccounts.length+1):"Веб-чаты",
-        providerGroup:"Веб-чаты",
+        displayName: another ? "Веб-чаты · " + (webAccounts.length + 1) : "Веб-чаты",
+        providerGroup: "Веб-чаты",
         routingRole: "assistant" as const,
         accountTier: "unknown" as const,
         ...webInstance,
         enabled: true,
         hidden: false,
         environment: [
-          ...(webInstance?.environment ?? []).filter(entry => !["ELECTRON_RUN_AS_NODE","MT_WEB_AI_PROFILE","MT_CHAT_PROVIDER"].includes(entry.name)),
-          {name:"ELECTRON_RUN_AS_NODE", value:"1", sensitive:false},
-          {name:"MT_WEB_AI_PROFILE",value:webId,sensitive:false},
+          ...(webInstance?.environment ?? []).filter(
+            (entry) =>
+              !["ELECTRON_RUN_AS_NODE", "MT_WEB_AI_PROFILE", "MT_CHAT_PROVIDER"].includes(
+                entry.name,
+              ),
+          ),
+          { name: "ELECTRON_RUN_AS_NODE", value: "1", sensitive: false },
+          { name: "MT_WEB_AI_PROFILE", value: webId, sensitive: false },
         ],
         config: {
           customModels: Object.keys(webSites),
           ...(prior && typeof prior === "object" ? prior : {}),
-          source: "local", commandPath: runtime, commandArgs: [script],
+          source: "local",
+          commandPath: runtime,
+          commandArgs: [script],
         },
       };
-      const saved = await persistProviderInstance({operation: webInstance ? "upsert" : "create", instanceId:webId, instance:next});
-      if (saved._tag==="Failure") throw squashAtomCommandFailure(saved);
+      const saved = await persistProviderInstance({
+        operation: webInstance ? "upsert" : "create",
+        instanceId: webId,
+        instance: next,
+      });
+      if (saved._tag === "Failure") throw squashAtomCommandFailure(saved);
       setSelectedInstanceId(webId);
-      const refreshed = await refreshServerProviders({environmentId,input:{instanceId:webId,refreshModels:true}});
-      if (refreshed._tag==="Failure") throw squashAtomCommandFailure(refreshed);
-      toastManager.add({type:"success",title:"Веб-чаты подключены",description:"Выберите сайт и откройте разметку."});
+      const refreshed = await refreshServerProviders({
+        environmentId,
+        input: { instanceId: webId, refreshModels: true },
+      });
+      if (refreshed._tag === "Failure") throw squashAtomCommandFailure(refreshed);
+      toastManager.add({
+        type: "success",
+        title: "Веб-чаты подключены",
+        description: "Выберите сайт и откройте разметку.",
+      });
     } catch (cause) {
-      toastManager.add({type:"error",title:"Не удалось подключить веб-чаты",description:cause instanceof Error?cause.message:"Проверьте доступ к провайдерам."});
-    } finally {setConnectingWeb(false);}
+      toastManager.add({
+        type: "error",
+        title: "Не удалось подключить веб-чаты",
+        description: cause instanceof Error ? cause.message : "Проверьте доступ к провайдерам.",
+      });
+    } finally {
+      setConnectingWeb(false);
+    }
   };
   const [removingProvider, setRemovingProvider] = useState(false);
   const removeProvider = async () => {
@@ -1210,7 +1267,8 @@ export function EnvironmentProviderSettings({
         : { x: event.clientX, y: event.clientY };
     const provider = serverProviders.find((candidate) => candidate.instanceId === row.instanceId);
     const instance = row.explicitInstance ?? { driver: row.driver };
-    const managedLogin = row.driver === "codex" && readCodexSetupMode(instance.config) === "managed";
+    const managedLogin =
+      row.driver === "codex" && readCodexSetupMode(instance.config) === "managed";
     const result = await settlePromise(() =>
       ensureLocalApi().contextMenu.show<"settings" | "visibility" | "limits" | "logout" | "delete">(
         [
@@ -1223,7 +1281,8 @@ export function EnvironmentProviderSettings({
           ...(provider?.auth.subscriptionSharing
             ? [{ id: "limits" as const, label: "Вход для лимитов Codex", disabled: readOnly }]
             : []),
-          ...(provider?.auth.status === "authenticated" && (managedLogin || provider.accountLogin?.supportsLogout)
+          ...(provider?.auth.status === "authenticated" &&
+          (managedLogin || provider.accountLogin?.supportsLogout)
             ? [{ id: "logout" as const, label: "Выйти из аккаунта", disabled: readOnly }]
             : []),
           ...(!row.isDefault && row.explicitInstance
@@ -1254,12 +1313,14 @@ export function EnvironmentProviderSettings({
         break;
       case "logout": {
         if (readOnly) return;
-        const confirmed = await settlePromise(() => ensureLocalApi().dialogs.confirm(
-          row.isDefault && !managedLogin
-            ? "Выйти из аккаунта? Если этот вход используется в Codex CLI, там тоже потребуется войти снова."
-            : "Выйти из этого аккаунта? Для новых запросов потребуется войти снова.",
-          { variant: "destructive" },
-        ));
+        const confirmed = await settlePromise(() =>
+          ensureLocalApi().dialogs.confirm(
+            row.isDefault && !managedLogin
+              ? "Выйти из аккаунта? Если этот вход используется в Codex CLI, там тоже потребуется войти снова."
+              : "Выйти из этого аккаунта? Для новых запросов потребуется войти снова.",
+            { variant: "destructive" },
+          ),
+        );
         if (confirmed._tag !== "Success" || !confirmed.value) return;
         const request = { environmentId, input: { instanceId: row.instanceId } };
         if (managedLogin) await logoutProviderAuth(request);
@@ -1492,48 +1553,73 @@ export function EnvironmentProviderSettings({
             >
               <div className="divide-y divide-border/50">
                 <div className="space-y-2 px-2.5 py-2">
-                  <Input type="search" aria-label="Найти аккаунт" placeholder="Поиск аккаунтов" value={accountSearch} onChange={event=>setAccountSearch(event.target.value)} />
-                  <select className="h-8 w-full rounded-md border bg-background px-2 text-xs" aria-label="Группировка аккаунтов" value={accountGrouping} onChange={event=>setAccountGrouping(event.target.value as AccountGrouping)}>
-                    {Object.entries(groupingChoices).map(([id,label])=><option key={id} value={id}>{label}</option>)}
+                  <Input
+                    type="search"
+                    aria-label="Найти аккаунт"
+                    placeholder="Поиск аккаунтов"
+                    value={accountSearch}
+                    onChange={(event) => setAccountSearch(event.target.value)}
+                  />
+                  <select
+                    className="h-8 w-full rounded-md border bg-background px-2 text-xs"
+                    aria-label="Группировка аккаунтов"
+                    value={accountGrouping}
+                    onChange={(event) => setAccountGrouping(event.target.value as AccountGrouping)}
+                  >
+                    {Object.entries(groupingChoices).map(([id, label]) => (
+                      <option key={id} value={id}>
+                        {label}
+                      </option>
+                    ))}
                   </select>
                 </div>
-                {groupedDisplay && !displayedAccounts.length ? <div className="px-3 py-2 text-xs text-muted-foreground">Нет подходящих аккаунтов</div>:null}
-                {groupedDisplay ? displayedAccounts.map(([label,accounts])=>(
-                  <details open key={accountGrouping+label}>
-                    <summary className="cursor-pointer bg-muted/20 px-3 py-2 text-xs font-medium">{label} · {accounts.length}</summary>
-                    <div className="ml-3 border-l border-border/60">{accounts.map(row=>renderProviderInstance(row,"list"))}</div>
-                  </details>
-                )) : [...providerGroups].map(([groupId, members]) => (
-                  <div key={groupId}>
-                    <button
-                      type="button"
-                      className="flex w-full cursor-pointer justify-between gap-2 bg-muted/20 px-3 py-2 text-left text-xs font-medium hover:bg-muted/40"
-                      aria-expanded={selectedGroupId === groupId}
-                      aria-current={
-                        selectedGroupId === groupId && showProviderSettings ? "true" : undefined
-                      }
-                      onClick={() => {
-                        setSelectedInstanceId(members[0]!.instanceId);
-                        setShowProviderSettings(true);
-                      }}
-                    >
-                      <span className="flex min-w-0 items-center gap-2">
-                        <ProviderInstanceIcon
-                          driverKind={members[0]!.driver}
-                          instanceId={members[0]!.instanceId}
-                          displayName={groupLabel(groupId, members[0]!)}
-                          size="compact"
-                        />
-                        <span className="truncate">{groupLabel(groupId, members[0]!)}</span>
-                      </span>
-                    </button>
-                    {selectedGroupId === groupId ? (
-                      <div className="ml-3 border-l border-border/60">
-                        {members.map((row) => renderProviderInstance(row, "list"))}
-                      </div>
-                    ) : null}
+                {groupedDisplay && !displayedAccounts.length ? (
+                  <div className="px-3 py-2 text-xs text-muted-foreground">
+                    Нет подходящих аккаунтов
                   </div>
-                ))}
+                ) : null}
+                {groupedDisplay
+                  ? displayedAccounts.map(([label, accounts]) => (
+                      <details open key={accountGrouping + label}>
+                        <summary className="cursor-pointer bg-muted/20 px-3 py-2 text-xs font-medium">
+                          {label} · {accounts.length}
+                        </summary>
+                        <div className="ml-3 border-l border-border/60">
+                          {accounts.map((row) => renderProviderInstance(row, "list"))}
+                        </div>
+                      </details>
+                    ))
+                  : [...providerGroups].map(([groupId, members]) => (
+                      <div key={groupId}>
+                        <button
+                          type="button"
+                          className="flex w-full cursor-pointer justify-between gap-2 bg-muted/20 px-3 py-2 text-left text-xs font-medium hover:bg-muted/40"
+                          aria-expanded={selectedGroupId === groupId}
+                          aria-current={
+                            selectedGroupId === groupId && showProviderSettings ? "true" : undefined
+                          }
+                          onClick={() => {
+                            setSelectedInstanceId(members[0]!.instanceId);
+                            setShowProviderSettings(true);
+                          }}
+                        >
+                          <span className="flex min-w-0 items-center gap-2">
+                            <ProviderInstanceIcon
+                              driverKind={members[0]!.driver}
+                              instanceId={members[0]!.instanceId}
+                              displayName={groupLabel(groupId, members[0]!)}
+                              size="compact"
+                            />
+                            <span className="truncate">{groupLabel(groupId, members[0]!)}</span>
+                          </span>
+                        </button>
+                        {selectedGroupId === groupId ? (
+                          <div className="ml-3 border-l border-border/60">
+                            {members.map((row) => renderProviderInstance(row, "list"))}
+                          </div>
+                        ) : null}
+                      </div>
+                    ))}
                 {canAddProvider ? (
                   <button
                     type="button"
@@ -1732,25 +1818,49 @@ export function EnvironmentProviderSettings({
       <SettingsSection title="Автовыбор модели">
         <SettingsRow
           title="Анализ задачи"
-          description="Офлайн MT учитывает задачу, историю запусков и квоты. В онлайн-режиме MT передаёт фрагмент задачи и краткий список моделей выбранному сервису. Kilo получает до 300 символов, OmniRoute — до 3500. Для конфиденциальных задач используйте офлайн."
+          description="История остаётся в MT. Kilo получает тип задачи и обезличенные оценки моделей. OmniRoute получает названия моделей и до 720 символов текущего сообщения."
           control={
             <select
               aria-label="Анализ задачи"
               className="h-8 rounded border border-border bg-background px-2 text-sm"
               disabled={readOnly || !canWriteSettings}
-              value={settings.autoRoutingAdvisor??"offline"}
-              onChange={(event)=>updateSettings({autoRoutingAdvisor:event.target.value==="online"?"online":event.target.value==="online-free"?"online-free":"offline"})}
+              value={settings.autoRoutingAdvisor ?? "offline"}
+              onChange={(event) =>
+                updateSettings({
+                  autoRoutingAdvisor:
+                    event.target.value === "online"
+                      ? "online"
+                      : event.target.value === "online-free"
+                        ? "online-free"
+                        : "offline",
+                })
+              }
             >
               <option value="offline">Офлайн</option>
-              <option value="online-free" disabled={!settings.providerInstances[ProviderInstanceId.make("mt-free-kilo")]?.enabled}>Онлайн · Kilo Free</option>
+              <option
+                value="online-free"
+                disabled={
+                  !settings.providerInstances[ProviderInstanceId.make("mt-free-kilo")]?.enabled
+                }
+              >
+                Онлайн · Kilo Free
+              </option>
               <option value="online">Онлайн · OmniRoute</option>
             </select>
           }
         />
       </SettingsSection>
-      {supportsDirectApi && <GatewaySettings key={environmentId} environmentId={environmentId}
-        accounts={settings.providerInstances} local={isLocalGatewayEnvironment}
-        canConnect={canAddProvider && canWriteSettings && canWriteGatewayFiles && canManageProviders}/>}
+      {supportsDirectApi && (
+        <GatewaySettings
+          key={environmentId}
+          environmentId={environmentId}
+          accounts={settings.providerInstances}
+          local={isLocalGatewayEnvironment}
+          canConnect={
+            canAddProvider && canWriteSettings && canWriteGatewayFiles && canManageProviders
+          }
+        />
+      )}
       {isLocalGatewayEnvironment &&
       settings.providerInstances[ProviderInstanceId.make("omniroute-free")] ? (
         <SettingsSection title="OmniRoute">
@@ -1796,18 +1906,65 @@ export function EnvironmentProviderSettings({
           <SettingsRow
             title="Веб-чаты в MT"
             description="Подключите встроенный адаптер. Он использует отдельный профиль браузера для каждого сайта. Войдите в него один раз, разметьте элементы и закройте окно для фоновых ответов."
-            control={<Button size="sm" variant="outline" disabled={connectingWeb || !canManageProviders || readOnly || !canAddProvider}
-              onClick={()=>void connectWeb()}>{connectingWeb?"Подключение…":activeWebInstance?"Обновить подключение":"Подключить"}</Button>}
+            control={
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={connectingWeb || !canManageProviders || readOnly || !canAddProvider}
+                onClick={() => void connectWeb()}
+              >
+                {connectingWeb
+                  ? "Подключение…"
+                  : activeWebInstance
+                    ? "Обновить подключение"
+                    : "Подключить"}
+              </Button>
+            }
           />
-            {webAccounts.length>0?<SettingsRow title="Аккаунт веб-чата" description="У каждого профиля свои входы, диалоги и разметка сайтов."
-              control={<div className="flex flex-wrap gap-2">
-                <select aria-label="Аккаунт веб-чата" className="h-8 max-w-48 rounded border border-border bg-background px-2 text-sm" disabled={connectingWeb} value={activeWebId} onChange={event=>setSelectedInstanceId(ProviderInstanceId.make(event.target.value))}>
-                  {webAccounts.map(row=><option key={row.instanceId} value={row.instanceId}>{row.explicitInstance?.displayName??row.instanceId}</option>)}
-                </select>
-                <Button size="sm" variant="outline" disabled={connectingWeb || !canManageProviders || !canAddProvider || readOnly} onClick={()=>void connectWeb(true)}>Добавить аккаунт</Button>
-              </div>}/>:null}
-            <SettingsRow title="Окно сайта" description="В чате доступны команды @web, @layout и @models."
-            control={<WebChatControls key={activeWebId} profileId={activeWebId} environmentId={environmentId} disabled={readOnly || !canManageProviders || connectingWeb}/>}
+          {webAccounts.length > 0 ? (
+            <SettingsRow
+              title="Аккаунт веб-чата"
+              description="У каждого профиля свои входы, диалоги и разметка сайтов."
+              control={
+                <div className="flex flex-wrap gap-2">
+                  <select
+                    aria-label="Аккаунт веб-чата"
+                    className="h-8 max-w-48 rounded border border-border bg-background px-2 text-sm"
+                    disabled={connectingWeb}
+                    value={activeWebId}
+                    onChange={(event) =>
+                      setSelectedInstanceId(ProviderInstanceId.make(event.target.value))
+                    }
+                  >
+                    {webAccounts.map((row) => (
+                      <option key={row.instanceId} value={row.instanceId}>
+                        {row.explicitInstance?.displayName ?? row.instanceId}
+                      </option>
+                    ))}
+                  </select>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={connectingWeb || !canManageProviders || !canAddProvider || readOnly}
+                    onClick={() => void connectWeb(true)}
+                  >
+                    Добавить аккаунт
+                  </Button>
+                </div>
+              }
+            />
+          ) : null}
+          <SettingsRow
+            title="Окно сайта"
+            description="В чате доступны команды @web, @layout и @models."
+            control={
+              <WebChatControls
+                key={activeWebId}
+                profileId={activeWebId}
+                environmentId={environmentId}
+                disabled={readOnly || !canManageProviders || connectingWeb}
+              />
+            }
           />
           <SettingsRow
             title="Помощник веб-чатов"
@@ -1926,13 +2083,14 @@ export function EnvironmentProviderSettings({
               <ProviderHealthIntervalField
                 valueSeconds={providerHealthRefreshIntervalSeconds}
                 label="Provider health check interval"
-                onCommit={(interval) =>
+                onCommit={(interval, options) =>
                   updateSettings(
                     backgroundActivityOverrideSettings(
                       settings.backgroundActivity,
                       resolvedBackgroundActivity,
                       { providerHealthRefreshInterval: interval },
                     ),
+                    options,
                   )
                 }
               />

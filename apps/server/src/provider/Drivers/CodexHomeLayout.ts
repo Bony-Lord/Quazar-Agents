@@ -44,6 +44,24 @@ const SHADOW_LOCAL_ENTRY_NAMES = new Set([
   ".mt-shared-links.json",
 ]);
 
+// Never recursively remove a writer directory. A writer can arrive after readdir.
+// rmdir checks emptiness atomically and leaves any newly created lock intact.
+async function retireWriterDirectory(directory: string): Promise<boolean> {
+  const names = await NodeFSP.readdir(directory);
+  if (names.some((name) => name !== ".DS_Store" && name !== ".coordination.lock")) return false;
+  for (const name of names) {
+    await NodeFSP.rm(NodePath.join(directory, name), { force: true });
+  }
+  try {
+    await NodeFSP.rmdir(directory);
+    return true;
+  } catch (cause) {
+    const code = (cause as NodeJS.ErrnoException).code;
+    if (code === "ENOTEMPTY" || code === "EEXIST" || code === "EBUSY") return false;
+    throw cause;
+  }
+}
+
 async function materializeWindowsEntries(
   shared: string,
   shadow: string,
@@ -72,6 +90,8 @@ async function materializeWindowsEntries(
       const destination = (await NodeFSP.realpath(link)).toLowerCase();
       if (destination === (await NodeFSP.realpath(target)).toLowerCase()) continue;
       await NodeFSP.unlink(link);
+    } else if (previous?.isDirectory() && name === "thread-writer-locks") {
+      if (!(await retireWriterDirectory(link))) continue;
     } else if (previous) {
       if (previous.dev === source.dev && previous.ino === source.ino) {
         owned[name] = String(previous.ino);
@@ -357,27 +377,25 @@ const ensureSymlink = Effect.fn("CodexHomeLayout.ensureSymlink")(function* (inpu
     }
 
     if (input.entryName === "thread-writer-locks") {
-      const lockNames = yield* input.fileSystem.readDirectory(link).pipe(
-        Effect.catchTags({
-          PlatformError: (cause) =>
-            new CodexShadowHomeFileSystemError({
-              sharedHomePath: input.sharedHomePath,
-              effectiveHomePath: input.effectiveHomePath,
-              operation: "readDirectory",
-              path: link,
-              entryName: input.entryName,
-              cause,
-            }),
-        }),
-      );
-      // Codex deletes a thread lock on release, so one that is left may still guard a live
-      // writer. Keep the local directory until a later setup finds none.
-      if (lockNames.some((name) => name.endsWith(".lock") && name !== ".coordination.lock")) {
+      const retired = yield* Effect.tryPromise({
+        try: () => retireWriterDirectory(link),
+        catch: (cause) =>
+          new CodexShadowHomeFileSystemError({
+            sharedHomePath: input.sharedHomePath,
+            effectiveHomePath: input.effectiveHomePath,
+            operation: "remove",
+            path: link,
+            entryName: input.entryName,
+            cause,
+          }),
+      });
+      if (!retired) {
         return yield* Effect.logWarning(
-          "Codex shadow home still has thread writer locks; it will share them on a later setup.",
+          "Codex shadow home still has local writer files; it will share them on a later setup.",
           { path: link },
         );
       }
+      return yield* createLink;
     }
 
     yield* input.fileSystem.remove(link, { recursive: true }).pipe(

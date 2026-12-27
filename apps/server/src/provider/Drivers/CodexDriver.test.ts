@@ -7,7 +7,13 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodePath from "node:path";
 import { expect, it } from "@effect/vitest";
-import { EnvironmentId, ProviderInstanceId, ProviderSessionId, ThreadId } from "@t3tools/contracts";
+import {
+  EnvironmentId,
+  ProviderDriverKind,
+  ProviderInstanceId,
+  ProviderSessionId,
+  ThreadId,
+} from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -61,6 +67,14 @@ const layerDeps = ServerConfig.layerTest(process.cwd(), {
   Layer.provideMerge(
     Layer.mock(CodexInstallation.CodexInstallation)({
       managedDirectory: "unused-managed-installation",
+      // These cases exercise the configured CLI when there is no shared installation.
+      acquire: () =>
+        Effect.fail(
+          new CodexInstallation.CodexInstallationError({
+            operation: "acquire",
+            detail: "No shared Codex installation in this fixture",
+          }),
+        ),
     }),
   ),
   Layer.provideMerge(Layer.mock(ServerSecretStore.ServerSecretStore)({})),
@@ -343,6 +357,17 @@ it.layer(layerTest)("CodexDriver", (it) => {
         expect(signedOutScan.skills).toEqual([]);
       }).pipe(
         Effect.provideService(ServerSecretStore.ServerSecretStore, secrets),
+        Effect.provide(
+          ServerSettings.layerTest({
+            providerInstances: {
+              [instanceId]: {
+                driver: ProviderDriverKind.make("codex"),
+                enabled: true,
+                config: { setupMode: "managed" },
+              },
+            },
+          }),
+        ),
         Effect.provideService(
           HttpClient.HttpClient,
           HttpClient.make((request) =>
@@ -351,6 +376,7 @@ it.layer(layerTest)("CodexDriver", (it) => {
                 "https://auth.openai.com/.well-known/openid-configuration",
                 "https://auth.openai.com/revoke",
                 "https://api.openai.com/v1/models",
+                "https://chatgpt.com/backend-api/wham/usage",
               ]).toContain(request.url);
               if (request.url.endsWith("/wham/usage")) {
                 expect(request.headers.authorization).toBe("Bearer dummy-owned-access");
@@ -971,7 +997,12 @@ it.layer(layerTest)("CodexDriver", (it) => {
         displayName: "Codex auth watch",
         enabled: true,
         environment: [],
-        config: { ...CodexDriver.defaultConfig(), homePath: codexHome },
+        // A PATH-resolved npm shim on Windows wraps app-server in cmd.exe arguments.
+        config: {
+          ...CodexDriver.defaultConfig(),
+          homePath: codexHome,
+          binaryPath: NodePath.join(codexHome, "codex.exe"),
+        },
       }).pipe(
         // OS watchers can miss events written right after they start, so the test supplies them.
         Effect.provideService(FileSystem.FileSystem, {

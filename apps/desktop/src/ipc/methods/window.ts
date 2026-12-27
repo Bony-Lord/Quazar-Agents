@@ -381,9 +381,9 @@ export const openExternal = DesktopIpc.makeIpcMethod({
 export const webChat = DesktopIpc.makeIpcMethod({
   channel: IpcChannels.WEB_CHAT_CHANNEL,
   payload: Schema.Struct({
-    site: Schema.Literals(["chatgpt","gemini","qwen","deepseek","glm","grok"]),
-    mode: Schema.Literals(["open","layout","setup"]),
-    profileId:Schema.optionalKey(Schema.String.check(Schema.makeFilter(isWebChatInstance))),
+    site: Schema.Literals(["chatgpt", "gemini", "qwen", "deepseek", "glm", "grok"]),
+    mode: Schema.Literals(["open", "layout", "setup"]),
+    profileId: Schema.optionalKey(Schema.String.check(Schema.makeFilter(isWebChatInstance))),
   }),
   result: Schema.Struct({
     changed: Schema.Boolean,
@@ -394,18 +394,20 @@ export const webChat = DesktopIpc.makeIpcMethod({
   handler: Effect.fn("desktop.ipc.window.webChat")(function* (input) {
     const app = yield* DesktopAppSettings.DesktopAppSettings;
     if (!(yield* app.get).localEnvironmentEnabled)
-      return { changed:false,error:"Локальное окружение отключено." };
+      return { changed: false, error: "Локальное окружение отключено." };
     const env = yield* DesktopEnvironment.DesktopEnvironment;
-    const dir=env.isPackaged
-      ? env.path.join(env.resourcesPath,"mt-web-assistant")
-      : env.path.join(env.rootDir,"scripts","lib");
-    const fs=yield* FileSystem.FileSystem;
-    const script=env.path.join(dir,"web-assistant-acp.mjs");
-    if (!(yield* fs.exists(script).pipe(Effect.orElseSucceed(()=>false))))
-      return { changed:false,error:"Компонент веб-чатов не найден. Обновите MT Code." };
-    if (input.mode==="setup") return {changed:false,script,runtime:process.execPath};
-    const {site,mode}=input;
-    return yield* Effect.promise(()=>launchWebChat(env.path.join(dir,"web-assistant-studio.mjs"),site,mode,input.profileId));
+    const dir = env.isPackaged
+      ? env.path.join(env.resourcesPath, "mt-web-assistant")
+      : env.path.join(env.rootDir, "scripts", "lib");
+    const fs = yield* FileSystem.FileSystem;
+    const script = env.path.join(dir, "web-assistant-acp.mjs");
+    if (!(yield* fs.exists(script).pipe(Effect.orElseSucceed(() => false))))
+      return { changed: false, error: "Компонент веб-чатов не найден. Обновите MT Code." };
+    if (input.mode === "setup") return { changed: false, script, runtime: process.execPath };
+    const { site, mode } = input;
+    return yield* Effect.promise(() =>
+      launchWebChat(env.path.join(dir, "web-assistant-studio.mjs"), site, mode, input.profileId),
+    );
   }),
 });
 
@@ -431,7 +433,7 @@ export const listExternalBrowsers = DesktopIpc.makeIpcMethod({
   payload: Schema.Void,
   result: Schema.Array(ExternalBrowserOption),
   handler: Effect.fn("desktop.ipc.window.listExternalBrowsers")(function* () {
-    return listInstalledExternalBrowsers();
+    return yield* Effect.sync(() => listInstalledExternalBrowsers());
   }),
 });
 

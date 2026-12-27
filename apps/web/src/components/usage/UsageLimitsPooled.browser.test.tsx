@@ -136,5 +136,76 @@ describe("UsageLimitsPooled ChatGPT usage card", () => {
     await screen.getByRole("button", { name: "Показать лимиты всех провайдеров" }).click();
     await expect.element(screen.getByText("OpenCode Custom")).toBeVisible();
     await expect.element(screen.getByText("Провайдер выключен")).toBeVisible();
+    await screen.getByRole("searchbox", { name: "Поиск аккаунтов" }).fill("OpenCode");
+    await expect.element(screen.getByText("OpenCode Custom")).toBeVisible();
+    await screen.getByRole("combobox", { name: "Состояние аккаунтов" }).selectOptions("ready");
+    await expect.element(screen.getByText("Нет подходящих аккаунтов")).toBeVisible();
+    await screen.getByRole("button", { name: "Сбросить фильтры" }).click();
+    await expect.element(screen.getByText("OpenCode Custom")).toBeVisible();
+  });
+
+  it("reports one free budget per service and marks missing forecasts without inventing a balance", async () => {
+    const driver = ProviderDriverKind.make("acpRegistry");
+    const profile = (id: string, slug: string, remaining?: number): ServerProvider => ({
+      ...managedChatGpt(id, id),
+      driver,
+      usageLimits: undefined,
+      auth: { status: "authenticated", type: "direct" },
+      models: [{ slug, name: slug, isCustom: true, capabilities: null }],
+      usageHistory: {
+        performance: [],
+        forecasts:
+          remaining === undefined
+            ? []
+            : [
+                {
+                  scope: "account",
+                  lastAt: Date.parse(checkedAt),
+                  cycles: 3,
+                  successes: 10,
+                  tokens: 100,
+                  tokenSamples: 4,
+                  basis: "requests",
+                  inFlight: 0,
+                  requestsPerCycle: 12,
+                  retryAt: null,
+                  recoveryMs: null,
+                  remaining,
+                },
+              ],
+      },
+    });
+    const providers = [
+      profile("first", "kilo-auto/free", 8),
+      profile("alias", "kilo-auto/free", 5),
+      profile("zen", "big-pickle"),
+    ];
+    const providerInstances = Object.fromEntries(
+      providers.map((p) => [
+        p.instanceId,
+        {
+          driver,
+          accountTier: "free" as const,
+          config: { directChat: { service: p.instanceId === "zen" ? "zen" : "kilo" } },
+        },
+      ]),
+    );
+    const entry = { target: { label: "Desk" } };
+    const presentations = new Map([
+      [
+        EnvironmentId.make("desk"),
+        {
+          entry,
+          serverConfig: { providers, settings: { providerInstances } },
+        },
+      ],
+    ]);
+    await using screen = await render(
+      <UsageLimitsPooled presentations={presentations} now={Date.parse(checkedAt)} />,
+    );
+    const summary = screen.getByRole("region", { name: "Бесплатные каталоги" });
+    await expect.element(summary.getByText("Моделей в каталогах 2", { exact: true })).toBeVisible();
+    await expect.element(summary.getByText("≈ 5 запусков", { exact: true })).toBeVisible();
+    await expect.element(summary.getByText("Без прогноза 1 из 2", { exact: true })).toBeVisible();
   });
 });

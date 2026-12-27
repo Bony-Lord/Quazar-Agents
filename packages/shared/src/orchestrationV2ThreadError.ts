@@ -74,6 +74,35 @@ export function autoRouteFailureReason(
   return "provider_error";
 }
 
+/** A provider failure is not implicit consent to resend an ambiguous request. */
+export function canRecoverProviderFailure(failure: OrchestrationV2ProviderFailure | null) {
+  if (!failure) return false;
+  const code = failure.code?.toLowerCase() ?? "";
+  if (
+    failure.class === "validation_error" ||
+    failure.class === "permission_error" ||
+    /content[-_ ]?filter|safety|policy|account_deactivated|invalid_request|unauthorized|authentication|^40[01]$/u.test(
+      code,
+    ) ||
+    /may (?:already )?have been (?:sent|submitted)|не удалось подтвердить отправку|запрос мог быть отправлен|blocked by (?:safety|policy|content)/iu.test(
+      failure.message,
+    )
+  )
+    return false;
+  const reason = autoRouteFailureReason(failure);
+  if (reason === "usage_limit" || reason === "free_limit" || reason === "sharing_forbidden")
+    return true;
+  if (failure.retryable === false) return false;
+  return (
+    reason === "model_capacity" ||
+    reason === "transient_eof" ||
+    (failure.retryable === true &&
+      /^(?:50[234]|server_error|service_unavailable|connection_refused|econnrefused|enotfound)$/u.test(
+        code,
+      ))
+  );
+}
+
 export function latestRootProviderFailure(
   run: OrchestrationV2Run | null,
   turnItems: ReadonlyArray<FailureScanTurnItem>,

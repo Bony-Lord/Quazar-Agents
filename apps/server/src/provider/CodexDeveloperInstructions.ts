@@ -1,5 +1,8 @@
 import type { V2TurnStartParams__AdditionalContextEntry } from "effect-codex-app-server/schema";
-import { buildRuntimeInstructions } from "@t3tools/provider-core/server/runtimeInstructions";
+import {
+  buildRuntimeInstructions,
+  PULL_REQUEST_LINKING_INSTRUCTIONS,
+} from "@t3tools/provider-core/server/runtimeInstructions";
 
 import { DESKTOP_MCP_SERVER_NAME } from "@t3tools/contracts";
 import {
@@ -10,6 +13,30 @@ import {
 
 /** Codex silently truncates additionalContext values over 1,000 tokens, counted as UTF-8 bytes / 4. */
 export const CODEX_ADDITIONAL_CONTEXT_VALUE_MAX_BYTES = 4_000;
+
+// Keep a logical block together whenever possible. Legacy clients also look up
+// the first block by its original key. Never cut a multi-byte code point.
+function contextEntries(
+  key: string,
+  value: string,
+): Record<string, V2TurnStartParams__AdditionalContextEntry> {
+  const entries: Record<string, V2TurnStartParams__AdditionalContextEntry> = {};
+  const max = CODEX_ADDITIONAL_CONTEXT_VALUE_MAX_BYTES;
+  const data = Buffer.from(value, "utf8");
+  let start = 0;
+  for (let block = 0; start < data.length; block++) {
+    let end = Math.min(start + max, data.length);
+    if (end < data.length) {
+      const newline = data.subarray(start, end).lastIndexOf(10);
+      if (newline > max / 2) end = start + newline + 1;
+      else while ((data[end]! & 0xc0) === 0x80) end--;
+    }
+    const name = block === 0 ? key : key + "_" + String(block + 1).padStart(4, "0");
+    entries[name] = { kind: "application", value: data.toString("utf8", start, end) };
+    start = end;
+  }
+  return entries;
+}
 
 export interface T3CodeToolAvailability {
   readonly browser: boolean;
@@ -105,18 +132,17 @@ export function buildCodexAdditionalContext(
         { kind: "application" as const, value: section },
       ]),
     ),
-    t3_code_runtime: {
+    ...contextEntries(
+      "t3_code_runtime",
+      buildRuntimeInstructions({ harness: "Codex", ...runtime, pullRequestLinking: false }),
+    ),
+    t3_code_runtime_workflow: {
       kind: "application",
-      value: buildRuntimeInstructions({ harness: "Codex", ...runtime }),
+      value: "\n\n" + PULL_REQUEST_LINKING_INSTRUCTIONS,
     },
     t3_code_chat_history: { kind: "application", value: T3_CODE_CHAT_HISTORY_INSTRUCTIONS },
     ...(options?.computerHistoryContext
-      ? {
-          mt_code_computer_history: {
-            kind: "application" as const,
-            value: options.computerHistoryContext,
-          },
-        }
+      ? contextEntries("mt_code_computer_history", options.computerHistoryContext)
       : {}),
     ...(tools ? { t3_code_tools: { kind: "application", value: tools } } : {}),
     ...(desktopTools

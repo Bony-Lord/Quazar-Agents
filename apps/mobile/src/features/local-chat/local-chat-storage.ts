@@ -43,7 +43,9 @@ export type MemoryLocalChatStorage = LocalChatStorage & {
 };
 
 /** In-memory storage for tests and for a session where device storage is unavailable. */
-export function createMemoryLocalChatStorage(initial: string | null = null): MemoryLocalChatStorage {
+export function createMemoryLocalChatStorage(
+  initial: string | null = null,
+): MemoryLocalChatStorage {
   let value = initial;
   let writes = 0;
   return {

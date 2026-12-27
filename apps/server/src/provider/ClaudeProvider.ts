@@ -167,13 +167,7 @@ function normalizeClaudeAuthMethod(authMethod: string | undefined): string | und
   return undefined;
 }
 
-/**
- * Claude Code keeps the account's rate limit tier next to its OAuth account
- * in `~/.claude.json` (`organizationRateLimitTier` / `userRateLimitTier`,
- * e.g. `default_claude_max_20x`). The SDK's account info only says "max", so
- * this is where the 5x / 20x multiplier comes from. Best effort: a missing or
- * unreadable file simply yields no tier.
- */
+// The SDK reports Max without its multiplier. Only the local OAuth tier distinguishes 5x from 20x.
 const ClaudeAccountFile = Schema.Struct({
   oauthAccount: Schema.optional(
     Schema.Struct({
@@ -293,7 +287,6 @@ function claudeAuthStatus(
 
 // Bedrock initialization includes backend startup and awsAuthRefresh, taking longer than first-party auth.
 const CAPABILITIES_PROBE_TIMEOUT_MS = 25_000;
-const CLAUDE_USAGE_LOOKUP_TIMEOUT_MS = 5_000;
 // Native CLI startup on Windows can exceed the shared probe deadline.
 const CLAUDE_VERSION_CHECK_TIMEOUT_MS = 20_000;
 
@@ -404,7 +397,6 @@ type ClaudeRateLimitPromoNotice = {
 
 function parseClaudeRateLimitPromo(configContents: string): string | undefined {
   try {
-    // @effect-diagnostics-next-line preferSchemaOverJson:off - optional local Claude cache.
     const config = JSON.parse(configContents) as {
       readonly cachedGrowthBookFeatures?: Record<string, unknown>;
     };

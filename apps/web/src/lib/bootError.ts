@@ -2,10 +2,12 @@ import type { DesktopBridge, DesktopUpdateState } from "@t3tools/contracts";
 import { APP_BASE_NAME, APP_GITHUB_REPOSITORY, DESKTOP_DOWNLOAD_URL } from "../branding";
 
 const FALLBACK_TRIAGE_COMMAND = "npx t3 triage";
-const DOWNLOAD_URL = APP_BASE_NAME === "MT Code" ? DESKTOP_DOWNLOAD_URL : "https://t3.codes/download";
-const ISSUE_URL = APP_BASE_NAME === "MT Code"
-  ? `https://github.com/${APP_GITHUB_REPOSITORY}/issues/new`
-  : "https://github.com/pingdotgg/t3code/issues/new";
+const DOWNLOAD_URL =
+  APP_BASE_NAME === "MT Code" ? DESKTOP_DOWNLOAD_URL : "https://t3.codes/download";
+const ISSUE_URL =
+  APP_BASE_NAME === "MT Code"
+    ? `https://github.com/${APP_GITHUB_REPOSITORY}/issues/new`
+    : "https://github.com/pingdotgg/t3code/issues/new";
 const LAST_FAILURE_KEY = "t3code:boot-failed-at";
 const REPEAT_FAILURE_MS = 5 * 60_000;
 const MAX_CAUSES = 3;
@@ -373,8 +375,7 @@ export function showBootError(error: unknown) {
       : []),
     element("div", {}, [
       element("p", {
-        textContent:
-          `Run this on the computer that runs ${APP_BASE_NAME}. Your agent can check the local logs and help you file a bug report.`,
+        textContent: `Run this on the computer that runs ${APP_BASE_NAME}. Your agent can check the local logs and help you file a bug report.`,
       }),
       element("div", { id: "boot-error-command" }, [command, copyCommand]),
     ]),

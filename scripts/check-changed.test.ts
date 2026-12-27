@@ -144,19 +144,25 @@ describe("check:changed", () => {
     }),
   );
 
-  it("runs the .github/scripts node:test files with node --test, not vitest", () => {
+  it("runs Node suites separately and selects an adjacent Windows test only once", () => {
     assert.deepStrictEqual(
       splitTests([
         "apps/server/src/ws.test.ts",
         ".github/scripts/ci-changes.test.cjs",
         ".github\\scripts\\thread-transfer-report.test.cjs",
         "scripts/check-changed.test.ts",
+        "scripts\\check-changed.test.ts",
+        "scripts/lib/web-assistant-layout.browser.test.mjs",
+        "scripts\\lib\\web-assistant-layout.browser.test.mjs",
+        "scripts/lib/web-assistant-runner.test.mjs",
       ]),
       {
         vitestTests: ["apps/server/src/ws.test.ts", "scripts/check-changed.test.ts"],
         nodeTests: [
           ".github/scripts/ci-changes.test.cjs",
-          ".github\\scripts\\thread-transfer-report.test.cjs",
+          ".github/scripts/thread-transfer-report.test.cjs",
+          "scripts/lib/web-assistant-layout.browser.test.mjs",
+          "scripts/lib/web-assistant-runner.test.mjs",
         ],
       },
     );

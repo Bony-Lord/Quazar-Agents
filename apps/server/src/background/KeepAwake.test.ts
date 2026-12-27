@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
@@ -32,5 +33,49 @@ describe("KeepAwake.holdWhileWanted", () => {
       expect(yield* Queue.take(transitions)).toBe("released");
       expect(yield* Queue.size(transitions)).toBe(0);
     }),
+  );
+});
+
+describe("KeepAwake.holdInDesktopOrProcess", () => {
+  it.effect(
+    "holds through the Windows desktop until interrupted, without starting PowerShell",
+    () =>
+      Effect.gen(function* () {
+        const transitions = yield* Queue.unbounded<boolean>();
+        const hold = KeepAwake.holdInDesktopOrProcess(
+          "win32",
+          (enabled) => Queue.offer(transitions, enabled).pipe(Effect.asVoid),
+          Effect.die("unexpected child process"),
+        );
+        const fiber = yield* Effect.forkScoped(hold);
+        expect(yield* Queue.take(transitions)).toBe(true);
+        expect(yield* Queue.size(transitions)).toBe(0);
+        yield* Fiber.interrupt(fiber);
+        expect(yield* Queue.take(transitions)).toBe(false);
+        expect(yield* Queue.size(transitions)).toBe(0);
+      }),
+  );
+
+  it.effect(
+    "keeps the existing command if desktop control is missing or fails, and off Windows",
+    () =>
+      Effect.gen(function* () {
+        let commands = 0;
+        const fallback = Effect.sync(() => {
+          commands++;
+        });
+        yield* KeepAwake.holdInDesktopOrProcess("win32", undefined, fallback);
+        yield* KeepAwake.holdInDesktopOrProcess(
+          "win32",
+          () => Effect.fail("closed control pipe"),
+          fallback,
+        );
+        yield* KeepAwake.holdInDesktopOrProcess(
+          "linux",
+          () => Effect.die("not a Windows desktop"),
+          fallback,
+        );
+        expect(commands).toBe(3);
+      }),
   );
 });

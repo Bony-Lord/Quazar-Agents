@@ -19,6 +19,35 @@ async function loadConfig(variant: string | undefined) {
   return (await import("./app.config.ts")).default;
 }
 
+it.each([
+  ["production", "dev.toicy.mtcode", "mtcode"],
+  ["development", "dev.toicy.mtcode.dev", "mtcode-dev"],
+  ["preview", "dev.toicy.mtcode.preview", "mtcode-preview"],
+])(
+  "separates MT Code %s builds from upstream app data and update channels",
+  async (variant, id, scheme) => {
+    vi.stubEnv("MT_CODE_MOBILE", "1");
+    const config = await loadConfig(variant);
+    expect(config.name).toMatch(/^MT Code/);
+    expect(config.scheme).toEqual(scheme);
+    expect(config.android?.package).toEqual(id);
+    expect(config.android?.versionCode).toBeGreaterThan(1);
+    expect(config.ios?.bundleIdentifier).toEqual(id);
+    expect(config.android?.intentFilters).toEqual([]);
+    expect(config.android?.adaptiveIcon?.foregroundImage).toContain("munim");
+    expect(config.extra?.branding).toMatchObject({
+      distroId: "munim",
+      productName: "MT Code",
+      connectProductName: "MT Connect",
+      scheme: "mtcode",
+    });
+    expect(config.updates?.enabled).toBe(false);
+    expect(config.updates?.url).toBeUndefined();
+    expect(config.extra?.eas?.projectId).toBeUndefined();
+    expect(config.owner).toBeUndefined();
+  },
+);
+
 it.each(["prod", ""])("rejects APP_VARIANT=%j before selecting production IDs", async (value) => {
   await expect(loadConfig(value)).rejects.toThrow(
     "APP_VARIANT must be development, preview, or production.",

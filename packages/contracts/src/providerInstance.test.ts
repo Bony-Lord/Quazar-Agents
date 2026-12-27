@@ -41,12 +41,19 @@ it("inherits changing common settings and keeps account credentials private", ()
     shadowHomePath: "account-home",
   });
   expect(resolved.environment).toEqual([]);
-  expect(resolveProviderInstanceProfiles(source)[ProviderInstanceId.make("direct")]!.config).toEqual({
+  expect(
+    resolveProviderInstanceProfiles(source)[ProviderInstanceId.make("direct")]!.config,
+  ).toEqual({
     binaryPath: "shared.exe",
     isolatedLogin: true,
   });
-  const changed = { ...source, codex: { ...source[ProviderInstanceId.make("codex")]!, config: { binaryPath: "updated.exe" } } };
-  expect(resolveProviderInstanceProfiles(changed)[ProviderInstanceId.make("account")]!.config).toMatchObject({
+  const changed = {
+    ...source,
+    codex: { ...source[ProviderInstanceId.make("codex")]!, config: { binaryPath: "updated.exe" } },
+  };
+  expect(
+    resolveProviderInstanceProfiles(changed)[ProviderInstanceId.make("account")]!.config,
+  ).toMatchObject({
     binaryPath: "updated.exe",
   });
 });

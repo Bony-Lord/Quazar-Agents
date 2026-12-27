@@ -4,7 +4,7 @@ import { Button } from "../ui/button";
 export function interactiveHtmlDocument(code: string) {
   const policy =
     "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-src 'none'; object-src 'none'";
-  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:16px;font:14px system-ui;color:#ddd;background:#171717}button,input,select{font:inherit}canvas,svg,img{max-width:100%}</style></head><body>${code}</body></html>`;
+  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}"><meta name="viewport" content="width=device-width,initial-scale=1"><style>:root{color-scheme:light dark}body{margin:16px;font:14px system-ui;color:light-dark(#1d2b42,#e8ecf5);background:light-dark(#fff,#222326)}button,input,select{font:inherit}canvas,svg,img{max-width:100%}</style></head><body>${code}</body></html>`;
 }
 
 export function interactiveHtmlDownloadDocument(code: string) {

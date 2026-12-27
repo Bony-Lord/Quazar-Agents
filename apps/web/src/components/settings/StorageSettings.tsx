@@ -293,9 +293,11 @@ function CleanupResults({
             ? ((entry.threadId === null
                 ? entry.path
                 : entry.path?.split(/[\\/]/).findLast(Boolean)) ?? "Worktrees")
-            : entry.kind === "logs"
-              ? "Rotated logs"
-              : "Browser artifacts";
+            : entry.kind === "agent-temporary"
+              ? "Временные файлы агента"
+              : entry.kind === "logs"
+                ? "Rotated logs"
+                : "Browser artifacts";
         return (
           <SettingsRow
             key={`${entry.path ?? entry.kind}:${entry.threadId ?? index}`}
@@ -404,6 +406,7 @@ function CleanupSection() {
     return (
       settings.storageCleanup.browserArtifactsAfterDays !== null ||
       settings.storageCleanup.logsAfterDays !== null ||
+      settings.storageCleanup.agentScratchAfterDays != null ||
       enabled(resolveWorktreeCleanup(settings, null)) ||
       Object.values(settings.projectSettingsOverrides).some(
         (override) =>
@@ -864,6 +867,32 @@ export function StorageCleanupSections() {
                 value={settings.browserArtifactsAfterDays}
                 onChange={(browserArtifactsAfterDays, onFailed) =>
                   update({ browserArtifactsAfterDays }, { onFailed })
+                }
+              />
+            }
+          />
+        </AnimatedHeight>
+        <AnimatedHeight>
+          <SettingsRow
+            title="Временные файлы агента"
+            status={
+              targets.some(
+                (t) =>
+                  (t.settings.storageCleanup.agentScratchAfterDays ?? null) !==
+                  (settings.agentScratchAfterDays ?? null),
+              )
+                ? "Различается на выбранных компьютерах"
+                : undefined
+            }
+            managedPaths={["storageCleanup.agentScratchAfterDays"]}
+            description="У каждого чата своя временная папка. После указанного срока без активности MT очищает её. Храните нужные результаты отдельно. При отключении файлы остаются на месте."
+            serverScoped
+            control={
+              <RetentionControl
+                label="Временные файлы агента"
+                value={settings.agentScratchAfterDays ?? null}
+                onChange={(agentScratchAfterDays, onFailed) =>
+                  update({ agentScratchAfterDays }, { onFailed })
                 }
               />
             }

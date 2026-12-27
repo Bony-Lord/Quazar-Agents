@@ -36,6 +36,9 @@ vi.mock("@clerk/electron", () => ({
 vi.mock("@clerk/electron/storage", () => ({
   storage: storageMock,
 }));
+vi.mock("electron", () => ({ protocol: { registerSchemesAsPrivileged: vi.fn() } }));
+
+import * as Electron from "electron";
 
 import * as Deferred from "effect/Deferred";
 import * as Exit from "effect/Exit";
@@ -72,10 +75,12 @@ const layerDesktopClerk = (
     copyText: () => Effect.void,
   },
   listeners = new Map<string, (...args: unknown[]) => void>(),
+  isolatedLaunch = false,
 ) => {
   const environment = DesktopEnvironment.DesktopEnvironment.of({
     stateDir: clerkStateDir,
     isDevelopment,
+    isolatedLaunch,
     appDataDirectory: "/tmp/app-data",
     platform,
   } as unknown as DesktopEnvironment.DesktopEnvironment["Service"]);
@@ -184,7 +189,32 @@ describe("DesktopClerk", () => {
         [{ path: NodePath.join(NodePath.resolve(clerkStateDir), "clerk") }],
       ]);
       assert.notStrictEqual(createClerkBridgeMock.mock.calls[0]?.[0]?.storage, storageAdapter);
+      assert.ok(createClerkBridgeMock.mock.calls[0]?.[0]?.renderer);
     },
+  );
+
+  it.effect("serves the isolated app without registering an OAuth handler on the host", () =>
+    Effect.gen(function* () {
+      storageMock.mockReturnValue(storageAdapter);
+      createClerkBridgeMock.mockReturnValue({ cleanup: vi.fn(), isPrimaryInstance: true });
+      yield* Layer.build(
+        layerDesktopClerk(
+          false,
+          [],
+          "win32",
+          DesktopPreReadyFileSystem.layer,
+          undefined,
+          undefined,
+          true,
+        ),
+      );
+      assert.equal(createClerkBridgeMock.mock.calls.length, 1);
+      assert.isUndefined(createClerkBridgeMock.mock.calls[0]?.[0]?.renderer);
+      assert.equal(
+        vi.mocked(Electron.protocol.registerSchemesAsPrivileged).mock.calls[0]?.[0][0]?.scheme,
+        "t3code",
+      );
+    }).pipe(Effect.scoped),
   );
 
   it.effect.each(["before configure", "after configure"] as const)(

@@ -109,7 +109,10 @@ describe("handoff budget", () => {
     assert.include(transcript, "test failed");
     assert.isTrue(transcript.isWellFormed());
     assert.isAtMost(historyCost(result.messages, result.context), 4000);
-    assert.deepEqual(result.messages.slice(-3).map((entry) => entry.itemId), ["correction", "latest", "exit"]);
+    assert.deepEqual(
+      result.messages.slice(-3).map((entry) => entry.itemId),
+      ["correction", "latest", "exit"],
+    );
   });
   it("keeps old preview handoffs readable and delivery history off the wire", () => {
     const projected = projectContextHandoffForWire({

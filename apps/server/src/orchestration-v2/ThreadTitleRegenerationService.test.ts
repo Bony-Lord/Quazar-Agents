@@ -11,6 +11,7 @@ import {
   ProviderInstanceId,
   ProviderThreadId,
   RunId,
+  type ServerProvider,
   TextGenerationError,
   ThreadId,
 } from "@t3tools/contracts";
@@ -54,16 +55,25 @@ const adapter = {
 function makeHarness(
   options: {
     readonly generateTitle?: TextGeneration.TextGeneration["Service"]["generateThreadTitle"];
+    readonly settings?: Parameters<typeof ServerSettings.layerTest>[0];
+    readonly extraAdapter?: typeof adapter;
+    readonly routingProviders?: readonly ServerProvider[];
   } = {},
 ) {
   const layerDatabase = SqlitePersistence.layerMemory;
-  const layerRegistry = ProviderAdapterRegistry.layerFromAdapters([adapter]);
+  const layerRegistry = ProviderAdapterRegistry.layerFromAdapters(
+    options.extraAdapter ? [adapter, options.extraAdapter] : [adapter],
+  );
   const layerOrchestrator = ProviderReplayHarness.layerWithRegistry(
     { name: "thread-title-regeneration" },
     layerRegistry,
-    { databaseLayer: layerDatabase, runEffectWorker: false },
+    {
+      databaseLayer: layerDatabase,
+      runEffectWorker: false,
+      ...(options.routingProviders ? { routingProviders: options.routingProviders } : {}),
+    },
   );
-  const layerServerSettings = ServerSettings.layerTest({});
+  const layerServerSettings = ServerSettings.layerTest(options.settings ?? {});
   const layerThreadManagement = ThreadManagement.layer.pipe(
     Layer.provide(layerOrchestrator),
     Layer.provide(layerServerSettings),
@@ -388,6 +398,109 @@ describe("ThreadTitleRegenerationService", () => {
         }
       }).pipe(Effect.provide(harness.layer));
     }),
+  );
+
+  it.effect.each(["loopback", "remote", "free", "local", "economy", "web", "auto"] as const)(
+    "keeps the local seed for %s without sending the first request to the title model",
+    (mode) =>
+      Effect.gen(function* () {
+        const instanceId =
+          mode === "auto"
+            ? adapter.instanceId
+            : ProviderInstanceId.make(mode === "web" ? "web-ai" : "gateway-test");
+        const driver = mode === "auto" ? adapter.driver : ProviderDriverKind.make("acpRegistry");
+        const selection = { instanceId, model: mode === "auto" ? "mt-auto" : "test-model" };
+        const harness = makeHarness({
+          ...(mode === "auto"
+            ? {
+                routingProviders: [
+                  {
+                    instanceId,
+                    driver,
+                    models: [
+                      { slug: "gpt-6-luna", name: "Luna", isCustom: false, capabilities: null },
+                    ],
+                    enabled: true,
+                    installed: true,
+                    status: "ready",
+                    auth: { status: "authenticated", type: "chatgpt" },
+                    version: null,
+                    checkedAt: "2026-11-17T00:00:00Z",
+                    skills: [],
+                    slashCommands: [],
+                  },
+                ],
+              }
+            : { extraAdapter: { ...adapter, instanceId, driver } }),
+          settings: {
+            providerInstances: {
+              [instanceId]: {
+                driver,
+                enabled: true,
+                ...(mode === "free" || mode === "local" ? { accountTier: mode } : {}),
+                ...(mode === "loopback" || mode === "remote"
+                  ? {
+                      config: {
+                        directChat: { service: mode === "loopback" ? "loopback" : "gigachat" },
+                      },
+                    }
+                  : {}),
+              },
+            },
+            ...(mode === "economy" ? { agentWorkModes: ["economy" as const] } : {}),
+          },
+        });
+        yield* Effect.gen(function* () {
+          const threads = yield* ThreadManagement.ThreadManagementService;
+          const service = yield* ThreadTitleRegeneration.ThreadTitleRegenerationService;
+          const threadId = ThreadId.make("thread:private");
+          const messageId = MessageId.make("private:message");
+          const requestId = CommandId.make("private:send");
+          yield* threads.dispatch({
+            type: "thread.create",
+            commandId: CommandId.make("private:create"),
+            threadId,
+            projectId,
+            title: placeholderThreadTitle("Parent", 0),
+            modelSelection: selection,
+            runtimeMode: "full-access",
+            interactionMode: "default",
+            branch: null,
+            worktreePath: null,
+            createdBy: "user",
+            creationSource: "web",
+          });
+          yield* threads.dispatch({
+            type: "message.dispatch",
+            commandId: requestId,
+            threadId,
+            messageId,
+            text: "Review the local report and summarize private notes",
+            titleSeed: "Review the local report",
+            attachments: [],
+            modelSelection: selection,
+            dispatchMode: { type: "defer_start" },
+            createdBy: "user",
+            creationSource: "web",
+          });
+          assert.equal(
+            (yield* threads.getThreadProjection(threadId)).thread.titleRegeneration?.requestId,
+            requestId,
+          );
+          yield* service.execute({ threadId, requestId, kind: { type: "initial", messageId } });
+          const local = (yield* threads.getThreadProjection(threadId)).thread;
+          assert.equal(harness.generateThreadTitle.mock.calls.length, 0);
+          assert.equal(local.title, "Review the local report");
+          assert.isNull(local.titleRegeneration);
+          const manual = yield* armRegeneration({ command: "private:regenerate", threadId });
+          yield* service.execute({ threadId, requestId: manual, kind: { type: "regenerate" } });
+          assert.equal(harness.generateThreadTitle.mock.calls.length, 1);
+          assert.equal(
+            (yield* threads.getThreadProjection(threadId)).thread.title,
+            "Generated title",
+          );
+        }).pipe(Effect.provide(harness.layer));
+      }),
   );
 
   it.effect(

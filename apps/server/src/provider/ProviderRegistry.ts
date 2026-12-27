@@ -6,6 +6,7 @@ import {
   type ProviderInstanceId,
   type SecretReference,
   type ServerProvider,
+  type ProviderUsageHistory,
   type ServerProviderUpdateState,
   type ServerProviderWorkspaceCapabilities,
 } from "@t3tools/contracts";
@@ -57,6 +58,9 @@ export class ProviderRegistry extends Context.Service<
   ProviderRegistry,
   {
     readonly getProviders: Effect.Effect<ReadonlyArray<ServerProvider>>;
+    readonly setUsageHistory?: (
+      history: ReadonlyMap<string, ProviderUsageHistory>,
+    ) => Effect.Effect<void>;
 
     readonly refresh: (
       provider?: ProviderDriverKind,
@@ -320,6 +324,33 @@ const carrySavedAntigravityAccount = (
   return { auth: previousProvider.auth, status };
 };
 
+function usageHistoryBoundary(previous: ServerProvider, next: ServerProvider) {
+  const differs = (oldValue?: string, newValue?: string) =>
+    !!oldValue && !!newValue && oldValue !== newValue;
+  const before = previous.auth,
+    after = next.auth;
+  const newSession =
+    (before.status === "authenticated" && after.status === "unauthenticated") ||
+    (before.status === "unauthenticated" && after.status === "authenticated");
+  const changed =
+    newSession ||
+    previous.driver !== next.driver ||
+    differs(before.email?.trim().toLowerCase(), after.email?.trim().toLowerCase()) ||
+    differs(before.workspaceId, after.workspaceId) ||
+    differs(before.profileId, after.profileId) ||
+    differs(before.endpoint, after.endpoint) ||
+    (!before.email &&
+      !after.email &&
+      !before.profileId &&
+      !after.profileId &&
+      differs(
+        previous.usageLimits?.credentialFingerprint,
+        next.usageLimits?.credentialFingerprint,
+      ));
+  const since = changed ? next.checkedAt : previous.usageHistorySince;
+  return since ? { usageHistorySince: since } : {};
+}
+
 export const mergeProviderSnapshot = (
   previousProvider: ServerProvider | undefined,
   nextProvider: ServerProvider,
@@ -340,6 +371,10 @@ export const mergeProviderSnapshot = (
   return {
     ...(savedAccount?.status === "ready" ? nextWithoutMessage : nextProvider),
     ...savedAccount,
+    ...usageHistoryBoundary(
+      previousProvider,
+      savedAccount ? { ...nextProvider, ...savedAccount } : nextProvider,
+    ),
     models,
     ...(nextProvider.workspaceSnapshots !== undefined
       ? { workspaceSnapshots: nextProvider.workspaceSnapshots }
@@ -696,7 +731,10 @@ export const layer = Layer.effect(
       );
     });
 
-    type RefreshAllCompletion = Deferred.Deferred<ReadonlyArray<ServerProvider>>;
+    interface RefreshAllCompletion {
+      readonly catalogOnly: boolean;
+      readonly result: Deferred.Deferred<ReadonlyArray<ServerProvider>>;
+    }
     const refreshAllInFlightRef = yield* Ref.make<Option.Option<RefreshAllCompletion>>(
       Option.none(),
     );
@@ -704,7 +742,9 @@ export const layer = Layer.effect(
     // What the last full pass could see; a later manifest fetch does not reach providers by itself.
     const probedManifestUpdatedAt = yield* Ref.make(initialManifest.updatedAt);
 
-    const refreshAll = Effect.fn("refreshAll")(function* () {
+    const refreshAll = Effect.fn("refreshAll")(function* (
+      catalogOnly = false,
+    ): Effect.fn.Return<ReadonlyArray<ServerProvider>> {
       const claimed = yield* Ref.modify(
         refreshAllInFlightRef,
         (
@@ -716,7 +756,10 @@ export const layer = Layer.effect(
           if (Option.isSome(inFlight)) {
             return [{ owner: false, completion: inFlight.value }, inFlight];
           }
-          const completion = Deferred.makeUnsafe<ReadonlyArray<ServerProvider>>();
+          const completion = {
+            catalogOnly,
+            result: Deferred.makeUnsafe<ReadonlyArray<ServerProvider>>(),
+          };
           return [{ owner: true, completion }, Option.some(completion)];
         },
       );
@@ -728,10 +771,23 @@ export const layer = Layer.effect(
             syncLiveSourcesAndContinue.pipe(
               Effect.andThen(Ref.get(liveSubsRef)),
               Effect.flatMap((instances) =>
-                Effect.forEach(instances.values(), (instance) => refreshOneSource(instance), {
-                  concurrency: "unbounded",
-                  discard: true,
-                }),
+                // An account probe may start a CLI. Keep a large profile list from
+                // launching all of them at once when the model picker opens.
+                Effect.forEach(
+                  instances.values(),
+                  (instance) =>
+                    Effect.gen(function* () {
+                      if (catalogOnly) {
+                        const snapshot = yield* instance.snapshot.getSnapshot;
+                        if (!snapshot.enabled || snapshot.auth.status === "unauthenticated") return;
+                      }
+                      yield* refreshOneSource(instance);
+                    }),
+                  {
+                    concurrency: catalogOnly ? 2 : 4,
+                    discard: true,
+                  },
+                ),
               ),
               Effect.andThen(Ref.get(providersRef)),
               Effect.tap(() => Ref.set(probedManifestUpdatedAt, updatedAt)),
@@ -739,13 +795,16 @@ export const layer = Layer.effect(
           ),
           Effect.onExit((exit) =>
             Ref.set(refreshAllInFlightRef, Option.none()).pipe(
-              Effect.andThen(Deferred.done(claimed.completion, exit)),
+              Effect.andThen(Deferred.done(claimed.completion.result, exit)),
             ),
           ),
           Effect.forkDetach,
         );
       }
-      return yield* Deferred.await(claimed.completion);
+      const providers = yield* Deferred.await(claimed.completion.result);
+      // A manual refresh must still discover sign-ins missed by the lighter catalog pass.
+      if (!catalogOnly && claimed.completion.catalogOnly) return yield* refreshAll();
+      return providers;
     });
 
     const refresh = Effect.fn("refresh")(function* (provider?: ProviderDriverKind) {
@@ -906,26 +965,8 @@ export const layer = Layer.effect(
       };
     });
 
-    /**
-     * Diff the aggregator's live-source set against the current
-     * `ProviderInstanceRegistry` and:
-     *   - subscribe to each newly-added or rebuilt instance's
-     *     `streamChanges` (so periodic + enrichment refreshes land in
-     *     `providersRef`);
-     *   - read each newly-added/rebuilt instance's current snapshot after
-     *     subscribing, closing the race with its independently-running
-     *     background startup probe;
-     *   - prune `providersRef` of instances that no longer exist.
-     *
-     * Provider refreshes are owned by each managed provider and never run
-     * on this layer's construction path. Consumers see cached or pending
-     * snapshots immediately, then receive live probe results through the
-     * already-attached change stream.
-     *
-     * Per-instance subscription fibers are not tracked explicitly. When
-     * a rebuilt instance's old child scope closes, its PubSub shuts
-     * down and our `Stream.runForEach` fiber exits naturally.
-     */
+    // Subscribe before reading the initial snapshot so a concurrent probe cannot be lost.
+    // Rebuilt instances close their old scope, ending its stream automatically.
     const syncLiveSources = syncSemaphore.withPermits(1)(
       Effect.gen(function* () {
         const instances = yield* instanceRegistry.listInstances;
@@ -1166,9 +1207,16 @@ export const layer = Layer.effect(
                     ? upsertProviderWorkspaceSnapshot(candidate, input.cwd, {
                         ...scopedSnapshot,
                         checkedAt: scannedAt,
-                        // Without driver command discovery, retain previous commands after failed health checks and retry.
+                        // A signed-out Codex still returns its built-ins and a valid skills/list.
+                        // Retrying that successful scan would start an app-server on every retry.
                         slashCommandsPending:
-                          scopedSnapshot.slashCommandsPending ?? scopedSnapshot.status === "error",
+                          scopedSnapshot.slashCommandsPending ??
+                          (scopedSnapshot.status === "error" &&
+                            !(
+                              scopedSnapshot.driver === "codex" &&
+                              scopedSnapshot.auth.status === "unauthenticated" &&
+                              scopedSnapshot.slashCommands.length > 0
+                            )),
                       })
                     : candidate,
                 );
@@ -1250,23 +1298,75 @@ export const layer = Layer.effect(
         if ((yield* Ref.get(probedManifestUpdatedAt)) === updatedAt) return;
         // A new model usually ships with the CLI release that supports it.
         yield* latestVersions.invalidateAll;
-        yield* refreshAll();
+        yield* refreshAll(true);
       }
     });
 
+    // Usage is ephemeral and scoped to this server. Keep it out of persisted probe caches.
+    let history: ReadonlyMap<string, ProviderUsageHistory> = new Map();
+    let historySince = new Map<string, string | undefined>();
+    let cached:
+      | { base: readonly ServerProvider[]; enriched: readonly ServerProvider[] }
+      | undefined;
+    const withHistory = (providers: readonly ServerProvider[]) => {
+      if (!history.size) return providers;
+      if (cached?.base === providers) return cached.enriched;
+      const enriched = providers.map((provider) => {
+        const usageHistory =
+          historySince.get(provider.instanceId) === provider.usageHistorySince
+            ? history.get(provider.instanceId)
+            : undefined;
+        return usageHistory ? { ...provider, usageHistory } : provider;
+      });
+      cached = { base: providers, enriched };
+      return enriched;
+    };
     return {
-      getProviders: Ref.get(providersRef),
+      getProviders: Ref.get(providersRef).pipe(Effect.map(withHistory)),
+      setUsageHistory: Effect.fn("ProviderRegistry.setUsageHistory")(function* (
+        next: ReadonlyMap<string, ProviderUsageHistory>,
+      ) {
+        const providers = yield* Ref.get(providersRef);
+        const boundaries = new Map<string, string | undefined>(
+          providers.map((p) => [p.instanceId, p.usageHistorySince]),
+        );
+        if (
+          next.size === history.size &&
+          [...next].every(
+            ([id, value]) =>
+              boundaries.get(id) === historySince.get(id) && Equal.equals(value, history.get(id)),
+          )
+        )
+          return;
+        historySince = boundaries;
+        history = next;
+        cached = undefined;
+        yield* PubSub.publish(changesPubSub, yield* Ref.get(providersRef));
+      }),
       refresh: (provider?: ProviderDriverKind) =>
-        refresh(provider).pipe(Effect.catchCause(recoverRefreshFailure)),
+        refresh(provider).pipe(Effect.catchCause(recoverRefreshFailure), Effect.map(withHistory)),
       refreshInstance: (instanceId: ProviderInstanceId) =>
-        refreshInstance(instanceId).pipe(Effect.catchCause(recoverRefreshFailure)),
+        refreshInstance(instanceId).pipe(
+          Effect.catchCause(recoverRefreshFailure),
+          Effect.map(withHistory),
+        ),
       reloadSecretsAndRefresh: (instanceId?: ProviderInstanceId) =>
-        reloadSecretsAndRefresh(instanceId).pipe(Effect.catchCause(recoverRefreshFailure)),
+        reloadSecretsAndRefresh(instanceId).pipe(
+          Effect.catchCause(recoverRefreshFailure),
+          Effect.map(withHistory),
+        ),
       applySecretAndRefresh: (reference: SecretReference, value: string) =>
-        applySecretAndRefresh(reference, value).pipe(Effect.catchCause(recoverRefreshFailure)),
+        applySecretAndRefresh(reference, value).pipe(
+          Effect.catchCause(recoverRefreshFailure),
+          Effect.map(withHistory),
+        ),
       refreshWorkspaceSnapshot: (input) =>
-        refreshWorkspaceSnapshot(input).pipe(Effect.catchCause(recoverRefreshFailure)),
-      refreshAfterUpdate,
+        refreshWorkspaceSnapshot(input).pipe(
+          Effect.catchCause(recoverRefreshFailure),
+          Effect.map(withHistory),
+        ),
+      refreshAfterUpdate: (driver, instanceId) =>
+        refreshAfterUpdate(driver, instanceId).pipe(Effect.map(withHistory)),
       invalidateModelCaches,
       refreshModelCatalog: refreshModelCatalog().pipe(
         Effect.catchCause(recoverRefreshFailure),
@@ -1276,7 +1376,7 @@ export const layer = Layer.effect(
       listWorkspaceCapabilities,
       setProviderMaintenanceActionState,
       get streamChanges() {
-        return Stream.fromPubSub(changesPubSub);
+        return Stream.fromPubSub(changesPubSub).pipe(Stream.map(withHistory));
       },
     } satisfies ProviderRegistry["Service"];
   }),

@@ -28,14 +28,18 @@ const definitions = plainGateway
   : sites;
 async function catalog() {
   return plainGateway
-    ? Object.entries(definitions).map(([modelId, site]) => ({modelId, name:site.name, site:modelId}))
+    ? Object.entries(definitions).map(([modelId, site]) => ({
+        modelId,
+        name: site.name,
+        site: modelId,
+      }))
     : webModels(sites);
 }
 async function sessionModels(session) {
   const entries = await catalog();
   return {
     currentModelId: session.modelId ?? session.site,
-    availableModels: entries.map(({modelId,name})=>({modelId,name})),
+    availableModels: entries.map(({ modelId, name }) => ({ modelId, name })),
   };
 }
 const sessions = new Map();
@@ -118,13 +122,22 @@ async function dispatch({ method, params = {} }) {
   }
   if (method === "session/new") {
     const sessionId = NodeCrypto.randomUUID();
-    const models=await catalog();
-    const selected = models.find(entry=>entry.modelId === (process.env.MT_WEB_AI_DEFAULT ?? "chatgpt")) ?? models[0];
+    const models = await catalog();
+    const selected =
+      models.find((entry) => entry.modelId === (process.env.MT_WEB_AI_DEFAULT ?? "chatgpt")) ??
+      models[0];
     if (!selected) throw Error("Нет доступных моделей.");
-    const session={site:selected.site, modelId:selected.modelId,model:selected.model,previous:"",cwd:params.cwd,active:null};
+    const session = {
+      site: selected.site,
+      modelId: selected.modelId,
+      model: selected.model,
+      previous: "",
+      cwd: params.cwd,
+      active: null,
+    };
     sessions.set(sessionId, session);
     await saveSession(sessionId, session);
-    return {sessionId, models:await sessionModels(session)};
+    return { sessionId, models: await sessionModels(session) };
   }
   const { sessionId } = params;
   if (method === "session/load") {
@@ -139,16 +152,15 @@ async function dispatch({ method, params = {} }) {
   const session = sessions.get(sessionId);
   if (!session) throw Error("Веб-сессия недоступна. Открой новый веб-чат.");
   if (method === "session/set_model") {
-    const selected=(await catalog()).find(entry=>entry.modelId===params.modelId);
-    if (session.active || !selected)
-      throw Error("Веб-модель недоступна.");
+    const selected = (await catalog()).find((entry) => entry.modelId === params.modelId);
+    if (session.active || !selected) throw Error("Веб-модель недоступна.");
     if (session.site !== selected.site) {
       session.previous = "";
       session.conversationUrl = undefined;
     }
     session.site = selected.site;
-    session.modelId=selected.modelId;
-    session.model=selected.model;
+    session.modelId = selected.modelId;
+    session.model = selected.model;
     await saveSession(sessionId, session);
     return {};
   }
@@ -158,7 +170,10 @@ async function dispatch({ method, params = {} }) {
   }
   if (method !== "session/prompt") throw Error(`Метод ACP недоступен: ${method}`);
   if (session.active) throw Error("Предыдущий веб-запрос ещё выполняется.");
-  const text=(params.prompt??[]).filter(block=>block.type==="text").map(userMessage).join("\n");
+  const text = (params.prompt ?? [])
+    .filter((block) => block.type === "text")
+    .map(userMessage)
+    .join("\n");
   const files = (params.prompt ?? []).filter((block) => block.type === "resource_link");
   if (
     (params.prompt ?? []).some((block) => block.type !== "text" && block.type !== "resource_link")
@@ -172,14 +187,28 @@ async function dispatch({ method, params = {} }) {
   session.active = controller;
   try {
     if (!plainGateway && files.length === 0 && /^@(web|layout|models)$/iu.test(text.trim())) {
-      const command=text.trim().toLowerCase();
-      if(command!=="@models") {
-        notify(sessionId,"Открываю окно сайта. После входа или разметки закройте его, чтобы продолжить в MT.\n\n");
-        await openWebStudio(session.site,{expanded:command==="@layout",conversationUrl:session.conversationUrl,signal:controller.signal});
+      const command = text.trim().toLowerCase();
+      if (command !== "@models") {
+        notify(
+          sessionId,
+          "Открываю окно сайта. После входа или разметки закройте его, чтобы продолжить в MT.\n\n",
+        );
+        await openWebStudio(session.site, {
+          expanded: command === "@layout",
+          conversationUrl: session.conversationUrl,
+          signal: controller.signal,
+        });
       }
-      const models=(await catalog()).filter(entry=>entry.site===session.site && entry.model);
-      notify(sessionId,models.length ? "Модели сайта\n"+models.map(entry=>"• "+entry.model).join("\n") : "Список моделей пока не размечен. Используйте @layout для настройки.");
-      return {stopReason:"end_turn"};
+      const models = (await catalog()).filter(
+        (entry) => entry.site === session.site && entry.model,
+      );
+      notify(
+        sessionId,
+        models.length
+          ? "Модели сайта\n" + models.map((entry) => "• " + entry.model).join("\n")
+          : "Список моделей пока не размечен. Используйте @layout для настройки.",
+      );
+      return { stopReason: "end_turn" };
     }
     const pendingIssue = plainGateway ? null : await readWebIssue(issuesRoot, session.site);
     if (pendingIssue?.status === "open") {
@@ -264,8 +293,11 @@ async function dispatch({ method, params = {} }) {
     } else if (!plainGateway && !controller.signal.aborted) {
       await recordWebIssue(issuesRoot, session.site, result);
       if (result.mapped) {
-        notify(sessionId, "\n\nОткройте @web для проверки входа или @layout для исправления разметки.");
-        return {stopReason:"end_turn"};
+        notify(
+          sessionId,
+          "\n\nОткройте @web для проверки входа или @layout для исправления разметки.",
+        );
+        return { stopReason: "end_turn" };
       }
       if (
         result.submitMayHaveHappened ||

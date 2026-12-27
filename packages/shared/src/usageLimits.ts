@@ -29,25 +29,52 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
-export function activeUsageWindow(window: ServerProviderUsageWindow, now: number): boolean {
+type UsageScope = Pick<ServerProviderUsageWindow, "modelIds" | "modelFamilies" | "providerIds">;
+
+/** A meter for the entire account cannot confirm a model reset, or vice versa. */
+export function coversUsageScope(measurement: UsageScope, observed: UsageScope) {
+  const covers = (
+    measured: readonly string[] | undefined,
+    target: readonly string[] | undefined,
+  ) => (target?.length ? target.every((key) => measured?.includes(key)) : !measured?.length);
   return (
-    (!window.observedUntil || Date.parse(window.observedUntil) > now) &&
-    (!window.resetsAt || !Number.isFinite(Date.parse(window.resetsAt)) || Date.parse(window.resetsAt) > now)
+    covers(measurement.modelIds, observed.modelIds) &&
+    covers(measurement.modelFamilies, observed.modelFamilies) &&
+    covers(measurement.providerIds, observed.providerIds)
   );
 }
 
-export function modelUsageWindows(provider: ServerProvider | undefined, model: string, now: number) {
-  return provider?.usageLimits?.windows.filter(
-    (window) => activeUsageWindow(window, now) && usageWindowApplies(window, model),
-  ) ?? [];
+export function activeUsageWindow(window: ServerProviderUsageWindow, now: number): boolean {
+  return (
+    (!window.observedUntil || Date.parse(window.observedUntil) > now) &&
+    (!window.resetsAt ||
+      !Number.isFinite(Date.parse(window.resetsAt)) ||
+      Date.parse(window.resetsAt) > now)
+  );
 }
 
-export function freshUsageWindows(provider: ServerProvider | undefined, model: string, now: number) {
-  const limits=provider?.usageLimits;
+export function modelUsageWindows(
+  provider: ServerProvider | undefined,
+  model: string,
+  now: number,
+) {
+  return (
+    provider?.usageLimits?.windows.filter(
+      (window) => activeUsageWindow(window, now) && usageWindowApplies(window, model),
+    ) ?? []
+  );
+}
+
+export function freshUsageWindows(
+  provider: ServerProvider | undefined,
+  model: string,
+  now: number,
+) {
+  const limits = provider?.usageLimits;
   if (!limits || limits.unavailable) return [];
-  const age=now-Date.parse(limits.checkedAt);
-  return age>=0 && age<10*MINUTE
-    ? modelUsageWindows(provider, model, now).filter(window=>window.observedUntil===undefined)
+  const age = now - Date.parse(limits.checkedAt);
+  return age >= 0 && age < 10 * MINUTE
+    ? modelUsageWindows(provider, model, now).filter((window) => window.observedUntil === undefined)
     : [];
 }
 
@@ -64,16 +91,24 @@ export function usageBudgetBlock(
     if (maximum === undefined) continue;
     const limits = provider?.usageLimits;
     const window = limits?.windows
-      .filter((entry) => entry.kind === kind && activeUsageWindow(entry, now) &&
-        (model ? usageWindowApplies(entry, model) : !entry.modelIds && !entry.modelFamilies && !entry.providerIds))
+      .filter(
+        (entry) =>
+          entry.kind === kind &&
+          activeUsageWindow(entry, now) &&
+          (model
+            ? usageWindowApplies(entry, model)
+            : !entry.modelIds && !entry.modelFamilies && !entry.providerIds),
+      )
       .reduce<ServerProviderUsageWindow | undefined>(
-        (tightest, entry) => !tightest || entry.usedPercent > tightest.usedPercent ? entry : tightest,
+        (tightest, entry) =>
+          !tightest || entry.usedPercent > tightest.usedPercent ? entry : tightest,
         undefined,
       );
     const fresh =
       limits &&
       Number.isFinite(Date.parse(limits.checkedAt)) &&
-      now >= Date.parse(limits.checkedAt) && now - Date.parse(limits.checkedAt) < 10 * MINUTE;
+      now >= Date.parse(limits.checkedAt) &&
+      now - Date.parse(limits.checkedAt) < 10 * MINUTE;
     if (
       !window ||
       limits?.unavailable ||
@@ -106,8 +141,8 @@ export function accountUsageBudgetBlock(
   model?: string,
 ) {
   if (!provider) return undefined;
-  const ids = usageAccountIds(providers,provider);
-  const accounts = providers.filter((candidate)=>ids.has(candidate.instanceId));
+  const ids = usageAccountIds(providers, provider);
+  const accounts = providers.filter((candidate) => ids.has(candidate.instanceId));
   const policies = accounts.flatMap(
     (candidate) => settings.providerInstances[candidate.instanceId]?.usagePolicy ?? [],
   );
@@ -216,7 +251,9 @@ export function usageLimitHasRecovered(input: {
     Date.parse(limits.checkedAt) <= Date.parse(input.stoppedAt)
   )
     return false;
-  const applicable = limits.windows.some((window) => activeUsageWindow(window, input.now) && usageWindowApplies(window, input.model));
+  const applicable = limits.windows.some(
+    (window) => activeUsageWindow(window, input.now) && usageWindowApplies(window, input.model),
+  );
   return (
     applicable &&
     exhaustedUsageWindow(input.provider ?? undefined, input.now, input.model) === undefined
@@ -417,10 +454,30 @@ function accountKeyResolver(reports: Iterable<AccountReport>) {
   };
 }
 
-export function usageAccountIds(providers:readonly ServerProvider[], provider:ServerProvider) {
+/** Resolve identity once for a whole list. Missing or ambiguous identities stay independent. */
+export function usageAccountIndex(providers: readonly ServerProvider[]) {
   const resolveKey = accountKeyResolver(providers.map(nativeReport));
-  const key=resolveKey(nativeReport(provider));
-  return new Set<string>(providers.filter((other)=>other.instanceId===provider.instanceId || (key!==null && resolveKey(nativeReport(other))===key)).map((other)=>other.instanceId));
+  const groups = new Map<string, Set<string>>();
+  const keys = new Map<ServerProvider, string | null>();
+  for (const profile of providers) {
+    const key = resolveKey(nativeReport(profile));
+    keys.set(profile, key);
+    if (key === null) continue;
+    const ids = groups.get(key);
+    if (ids) ids.add(profile.instanceId);
+    else groups.set(key, new Set([profile.instanceId]));
+  }
+  return {
+    key: (profile: ServerProvider) => keys.get(profile) ?? null,
+    ids: (profile: ServerProvider): ReadonlySet<string> => {
+      const key = keys.get(profile);
+      return (key ? groups.get(key) : undefined) ?? new Set<string>([profile.instanceId]);
+    },
+  };
+}
+
+export function usageAccountIds(providers: readonly ServerProvider[], provider: ServerProvider) {
+  return usageAccountIndex(providers).ids(provider);
 }
 
 /** A managed connection can display native Codex quota for the same signed-in account. */

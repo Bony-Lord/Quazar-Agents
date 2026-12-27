@@ -1486,7 +1486,7 @@ const AgentSkillPreferences = Schema.Struct({
 const AgentPersonalization = Schema.Struct({
   name: Schema.String.check(Schema.isMaxLength(80)),
   language: Schema.String.check(Schema.isMaxLength(60)),
-  detail: Schema.Literals(["auto","brief","detailed"]),
+  detail: Schema.Literals(["auto", "brief", "detailed"]),
   instructions: Schema.String.check(Schema.isMaxLength(1500)),
 });
 export const ProjectSettingsOverrides = Schema.Struct({
@@ -1596,7 +1596,7 @@ export function databaseReclaimMinutes(status: DatabaseStorageStatus): number {
 }
 
 export const StorageCleanupReportEntry = Schema.Struct({
-  kind: Schema.Literals(["worktree", "browser-artifacts", "logs"]),
+  kind: Schema.Literals(["worktree", "browser-artifacts", "logs", "agent-temporary"]),
   outcome: Schema.Literals(["removed", "kept", "failed"]),
   reason: Schema.String,
   path: Schema.NullOr(Schema.String),
@@ -1632,6 +1632,7 @@ export const StorageCleanupSettings = Schema.Struct({
   browserArtifactsAfterDays: StorageRetentionDays.pipe(
     Schema.withDecodingDefault(Effect.succeed(null)),
   ),
+  agentScratchAfterDays: Schema.optionalKey(StorageRetentionDays),
   logsAfterDays: StorageRetentionDays.pipe(Schema.withDecodingDefault(Effect.succeed(null))),
 });
 export type StorageCleanupSettings = typeof StorageCleanupSettings.Type;
@@ -1769,7 +1770,7 @@ export const ServerSettings = Schema.Struct({
   agentWorkModes: Schema.optionalKey(AgentModes),
   agentSkillPreferences: Schema.optionalKey(AgentSkillPreferences),
   agentPersonalization: Schema.optionalKey(AgentPersonalization),
-  autoRoutingAdvisor: Schema.optionalKey(Schema.Literals(["offline","online","online-free"])),
+  autoRoutingAdvisor: Schema.optionalKey(Schema.Literals(["offline", "online", "online-free"])),
   sidebarAutoSettleScope: Schema.Literals(["all", "without-pr"]).pipe(
     Schema.withDecodingDefault(Effect.succeed("all")),
   ),
@@ -2206,6 +2207,7 @@ export const ServerSettingsPatch = Schema.Struct({
       worktreeOnDelete: Schema.optionalKey(Schema.Boolean),
       worktreeUnchanged: Schema.optionalKey(Schema.Boolean),
       browserArtifactsAfterDays: Schema.optionalKey(StorageRetentionDays),
+      agentScratchAfterDays: Schema.optionalKey(StorageRetentionDays),
       logsAfterDays: Schema.optionalKey(StorageRetentionDays),
     }),
   ),
@@ -2287,7 +2289,7 @@ export const ServerSettingsPatch = Schema.Struct({
   agentWorkModes: Schema.optionalKey(AgentModes),
   agentSkillPreferences: Schema.optionalKey(AgentSkillPreferences),
   agentPersonalization: Schema.optionalKey(AgentPersonalization),
-  autoRoutingAdvisor: Schema.optionalKey(Schema.Literals(["offline","online","online-free"])),
+  autoRoutingAdvisor: Schema.optionalKey(Schema.Literals(["offline", "online", "online-free"])),
   snoozeLimitedThreads: Schema.optionalKey(Schema.Boolean),
   snoozePresets: Schema.optionalKey(SnoozePresetSettings),
   hiddenThreadTags: Schema.optionalKey(Schema.Array(Schema.String)),

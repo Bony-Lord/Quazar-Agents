@@ -85,6 +85,9 @@ export const hydrateCachedProvider = (input: {
     status: input.cachedProvider.status,
     auth: input.cachedProvider.auth,
     checkedAt: input.cachedProvider.checkedAt,
+    ...(input.cachedProvider.usageHistorySince
+      ? { usageHistorySince: input.cachedProvider.usageHistorySince }
+      : {}),
     slashCommands: input.cachedProvider.slashCommands,
     skills: input.cachedProvider.skills,
   };
@@ -136,7 +139,11 @@ export const writeProviderStatusCache = (input: {
   readonly filePath: string;
   readonly provider: ServerProvider;
 }) => {
-  const { updateState: _updateState, ...cacheableProvider } = input.provider;
+  const {
+    updateState: _updateState,
+    usageHistory: _usageHistory,
+    ...cacheableProvider
+  } = input.provider;
   return writeFileStringAtomically({
     filePath: input.filePath,
     contents: `${JSON.stringify(cacheableProvider, null, 2)}\n`,

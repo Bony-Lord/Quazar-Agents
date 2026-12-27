@@ -58,14 +58,23 @@ describe("buildThreadActionMenuItems", () => {
       projects,
     );
     expect(folders.map((folder) => folder.id)).toEqual(["move-folder:origin"]);
-    const chat = {environmentId, projectId, folderProjectId};
-    const moved = {environmentId, projectId};
-    expect(planThreadFolderMove([chat, moved], [projects[0]!])).toEqual([{thread:chat, before:folderProjectId, after:null}]);
-    expect(planThreadFolderMove([moved], [projects[1]!])).toEqual([{thread:moved, before:null, after:folderProjectId}]);
+    const chat = { environmentId, projectId, folderProjectId };
+    const moved = { environmentId, projectId };
+    expect(planThreadFolderMove([chat, moved], [projects[0]!])).toEqual([
+      { thread: chat, before: folderProjectId, after: null },
+    ]);
+    expect(planThreadFolderMove([moved], [projects[1]!])).toEqual([
+      { thread: moved, before: null, after: folderProjectId },
+    ]);
     expect(planThreadFolderMove([chat], [projects[2]!])).toBeNull();
     expect(planThreadFolderMove([chat], [projects[3]!])).toBeNull();
     expect(planThreadFolderMove([chat], projects)).toBeNull();
-    expect(planThreadFolderMove([chat, {...chat, environmentId: EnvironmentId.make("remote")}], [projects[0]!])).toBeNull();
+    expect(
+      planThreadFolderMove(
+        [chat, { ...chat, environmentId: EnvironmentId.make("remote") }],
+        [projects[0]!],
+      ),
+    ).toBeNull();
     expect(
       buildThreadActionMenuItems({
         ...baseState,

@@ -7,18 +7,10 @@ import { resolveDesktopMcpBinaryPathSync } from "../computerHistory/resolveBinar
 
 let registration: Promise<boolean> | undefined;
 
-/**
- * Register MT Code's Chrome native-messaging host (`com.munim.mtcode.desktop`)
- * so the extension reaches the desktop-control server MT Code runs.
- *
- * munim-computer-use does the work (`install-native-host`): under the MT
- * profile it writes a wrapper that relays into MT Code's own bridge socket, and
- * the host manifest for every Chrome/Chromium profile directory (the registry
- * on Windows). The binary rewrites nothing that is already current, so this is
- * cheap to repeat; it runs at most once per app launch and resolves to whether
- * a browser was registered.
- */
+// install-native-host writes a relay and registers com.munim.mtcode.desktop
+// for all Chrome profiles, including through the user-wide registry on Windows.
 export function ensureChromeNativeHostRegistered(): Promise<boolean> {
+  if (process.env.T3CODE_DESKTOP_ISOLATED_LAUNCH === "true") return Promise.resolve(false);
   registration ??= new Promise((resolve) => {
     const binary = resolveDesktopMcpBinaryPathSync();
     if (!binary) {

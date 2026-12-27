@@ -212,13 +212,14 @@ function BackgroundActivityAdvancedDialog({
                 <ProviderHealthIntervalField
                   valueSeconds={providerHealthRefreshIntervalSeconds}
                   label="Provider health interval"
-                  onCommit={(interval) =>
+                  onCommit={(interval, options) =>
                     updateSettings(
                       backgroundActivityOverrideSettings(
                         settings.backgroundActivity,
                         resolvedBackgroundActivity,
                         { providerHealthRefreshInterval: interval },
                       ),
+                      options,
                     )
                   }
                 />

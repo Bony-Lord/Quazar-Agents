@@ -21,7 +21,9 @@ export const AcpRegistrySettings = makeProviderSettingsSchema(
         },
       }),
     ),
-    directChat: Schema.optionalKey(DirectChatApi).pipe(Schema.annotateKey({providerSettingsForm:{hidden:true}})),
+    directChat: Schema.optionalKey(DirectChatApi).pipe(
+      Schema.annotateKey({ providerSettingsForm: { hidden: true } }),
+    ),
     enabled: Schema.Boolean.pipe(
       Schema.withDecodingDefault(Effect.succeed(true)),
       Schema.annotateKey({ providerSettingsForm: { hidden: true } }),

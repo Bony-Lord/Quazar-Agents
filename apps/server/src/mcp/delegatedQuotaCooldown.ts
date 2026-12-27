@@ -11,7 +11,13 @@ import {
   QUOTA_FAILURE,
   type DelegatedQuotaEstimate,
 } from "@t3tools/shared/delegatedQuota";
-import { providerUsageDisplaySource, freshUsageWindows, exhaustedAccountUsageWindow, usageAccountIds, modelUsageWindows } from "@t3tools/shared/usageLimits";
+import {
+  providerUsageDisplaySource,
+  freshUsageWindows,
+  exhaustedAccountUsageWindow,
+  usageAccountIds,
+  modelUsageWindows,
+} from "@t3tools/shared/usageLimits";
 import * as DateTime from "effect/DateTime";
 
 /** Recent explicit quota failures prevent repeated auto-selection, including known account aliases. */
@@ -32,12 +38,20 @@ export function delegatedQuotaCooldown(
     )
       continue;
     const model = task.modelSelection?.model ?? task.model;
-    if (model && modelUsageWindows(providerUsageDisplaySource(source,providers),model,now)
-      .some(window=>window.usedPercent>=100 && (window.modelIds || window.modelFamilies || window.providerIds))) continue;
+    if (
+      model &&
+      modelUsageWindows(providerUsageDisplaySource(source, providers), model, now).some(
+        (window) =>
+          window.usedPercent >= 100 &&
+          (window.modelIds || window.modelFamilies || window.providerIds),
+      )
+    )
+      continue;
     blocked.add(task.providerInstanceId);
-    if(source){
-      const ids=usageAccountIds(providers,source);
-      for (const provider of providers) if(ids.has(provider.instanceId))blocked.add(provider.instanceId);
+    if (source) {
+      const ids = usageAccountIds(providers, source);
+      for (const provider of providers)
+        if (ids.has(provider.instanceId)) blocked.add(provider.instanceId);
     }
   }
   return blocked;
@@ -81,9 +95,9 @@ export function delegatedQuotaAllows(input: {
   readonly now: number;
 }): boolean {
   const { estimate, sharedEstimate, provider, providers, model, now } = input;
-  if(exhaustedAccountUsageWindow(provider,providers,now,model))return false;
-  const windows=freshUsageWindows(providerUsageDisplaySource(provider,providers),model,now);
-  if(windows.length && windows.every(window=>window.usedPercent<90))return true;
+  if (exhaustedAccountUsageWindow(provider, providers, now, model)) return false;
+  const windows = freshUsageWindows(providerUsageDisplaySource(provider, providers), model, now);
+  if (windows.length && windows.every((window) => window.usedPercent < 90)) return true;
   if ((estimate.retryAt ?? 0) > now || (sharedEstimate.retryAt ?? 0) > now) return false;
   return (
     sharedEstimate.inFlight === 0 ||

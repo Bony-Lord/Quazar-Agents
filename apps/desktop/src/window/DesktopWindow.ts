@@ -293,6 +293,28 @@ export function isSameOriginRendererNavigation(input: {
   }
 }
 
+// Only the app's own renderer can create the blank host for a live panel.
+export function isWorkPanelWindow(
+  applicationUrl: string,
+  opener: string,
+  details: Pick<
+    Electron.HandlerDetails,
+    "url" | "frameName" | "referrer" | "postBody" | "features" | "disposition"
+  >,
+) {
+  return (
+    details.url === "about:blank" &&
+    details.frameName === "mt-work-panel" &&
+    details.postBody == null &&
+    details.disposition === "new-window" &&
+    /^popup,width=[1-9]\d{0,3},height=[1-9]\d{0,3}$/.test(details.features) &&
+    isSameOriginRendererNavigation({ applicationUrl, navigationUrl: opener }) &&
+    // Chromium omits the referrer for the packaged app scheme. Always verify the actual opener above.
+    ((details.referrer.url === "" && /^(?:t3code|t3code-dev):\/\/app\//.test(opener)) ||
+      isSameOriginRendererNavigation({ applicationUrl, navigationUrl: details.referrer.url }))
+  );
+}
+
 function isSameOriginRendererRequest(input: {
   readonly applicationUrl: string;
   readonly requestingUrl: string;
@@ -858,7 +880,38 @@ export const make = Effect.gen(function* () {
       );
     });
 
-    window.webContents.setWindowOpenHandler(({ url }) => {
+    window.webContents.on("did-create-window", (child, details) => {
+      if (details.frameName !== "mt-work-panel") return;
+      // Chromium can clear the initial topmost flag when the Windows widget is shown.
+      if (environment.platform === "win32") {
+        const pinPanel = () => child.setAlwaysOnTop(true, "pop-up-menu");
+        child.on("show", pinPanel);
+        if (child.isVisible()) pinPanel();
+      }
+      child.setMenuBarVisibility(false);
+      child.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+      child.webContents.on("will-navigate", (event) => event.preventDefault());
+      child.webContents.on("will-redirect", (event) => event.preventDefault());
+    });
+    window.webContents.setWindowOpenHandler((details) => {
+      if (isWorkPanelWindow(applicationUrl, window.webContents.getURL(), details)) {
+        return {
+          action: "allow",
+          overrideBrowserWindowOptions: {
+            alwaysOnTop: true,
+            autoHideMenuBar: true,
+            minWidth: 310,
+            minHeight: 240,
+            webPreferences: {
+              sandbox: true,
+              contextIsolation: true,
+              nodeIntegration: false,
+              webviewTag: false,
+            },
+          },
+        };
+      }
+      const { url } = details;
       if (Option.isSome(ElectronShell.parseSafeExternalUrl(url))) {
         void runPromise(openExternalLink(url));
       }

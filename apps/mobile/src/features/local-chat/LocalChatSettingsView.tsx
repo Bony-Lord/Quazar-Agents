@@ -22,10 +22,7 @@ import {
   LOCAL_CHAT_TEMPERATURE_MAX,
   LOCAL_CHAT_TEMPERATURE_MIN,
   MAX_LOCAL_CHAT_SYSTEM_PROMPT_LENGTH,
-  parseHistoryLimitInput,
-  parseMaxTokensInput,
-  parseTemperatureInput,
-  validateLocalChatConfig,
+  buildLocalChatConfigForm,
   type LocalChatConfig,
   type LocalChatPreset,
 } from "./local-chat-model";
@@ -57,7 +54,8 @@ function Field(props: {
 
 export function LocalChatSettingsView(props: {
   readonly config: LocalChatConfig;
-  readonly onSave: (config: LocalChatConfig) => void;
+  /** Persists the config and resolves with an error reason, or `null` on success. */
+  readonly onSave: (config: LocalChatConfig) => Promise<string | null>;
   readonly onOpenChat: () => void;
 }) {
   const [baseUrl, setBaseUrl] = useState(() => props.config.baseUrl);
@@ -70,15 +68,15 @@ export function LocalChatSettingsView(props: {
   const [maxTokensText, setMaxTokensText] = useState(() =>
     props.config.maxTokens === null ? "" : String(props.config.maxTokens),
   );
-  const [historyLimitText, setHistoryLimitText] = useState(() =>
-    String(props.config.historyLimit),
-  );
+  const [historyLimitText, setHistoryLimitText] = useState(() => String(props.config.historyLimit));
   const [models, setModels] = useState<ReadonlyArray<string>>([]);
   const [loadingModels, setLoadingModels] = useState(false);
   const [modelsError, setModelsError] = useState<string | null>(null);
   const [notice, setNotice] = useState<FormNotice | null>(null);
+  const [submitting, setSubmitting] = useState(false);
   const modelsAbortRef = useRef<AbortController | null>(null);
 
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Cancel the in-flight model discovery request when the settings view closes.
   useEffect(() => {
     return () => {
       const controller = modelsAbortRef.current;
@@ -131,45 +129,54 @@ export function LocalChatSettingsView(props: {
     if (model.trim().length === 0) setModel(result.models[0] ?? "");
   };
 
-  const save = () => {
-    const temperature = parseTemperatureInput(temperatureText);
-    if (!temperature.ok) {
-      setNotice({ tone: "danger", message: temperature.reason });
-      return;
-    }
-    const maxTokens = parseMaxTokensInput(maxTokensText);
-    if (!maxTokens.ok) {
-      setNotice({ tone: "danger", message: maxTokens.reason });
-      return;
-    }
-    const historyLimit = parseHistoryLimitInput(historyLimitText);
-    if (!historyLimit.ok) {
-      setNotice({ tone: "danger", message: historyLimit.reason });
-      return;
-    }
-    const next: LocalChatConfig = {
-      baseUrl: baseUrl.trim(),
+  /**
+   * Validate the form, persist it, then run `onSaved`. Any failure keeps the user on
+   * this form with the reason shown, so "Go to chat" cannot discard edited settings.
+   */
+  const submit = async (onSaved: () => void) => {
+    if (submitting) return;
+    const built = buildLocalChatConfigForm({
+      baseUrl,
       apiFormat,
-      model: model.trim(),
-      systemPrompt: systemPrompt.trim(),
-      temperature: temperature.value,
-      maxTokens: maxTokens.value,
-      historyLimit: historyLimit.value ?? props.config.historyLimit,
-    };
-    const check = validateLocalChatConfig(next);
-    if (!check.ok) {
-      setNotice({ tone: "danger", message: check.reason });
+      model,
+      systemPrompt,
+      temperatureText,
+      maxTokensText,
+      historyLimitText,
+    });
+    if (!built.ok) {
+      setNotice({ tone: "danger", message: built.reason });
       return;
     }
-    props.onSave(next);
-    setNotice({ tone: "success", message: "Settings saved on this device." });
+    setSubmitting(true);
+    setNotice(null);
+    try {
+      const failure = await props.onSave(built.config);
+      if (failure !== null) {
+        setNotice({ tone: "danger", message: failure });
+      } else {
+        onSaved();
+      }
+    } catch (error) {
+      setNotice({
+        tone: "danger",
+        message: error instanceof Error ? error.message : "Could not save settings on this device.",
+      });
+    }
+    setSubmitting(false);
+  };
+
+  const save = () => {
+    void submit(() => setNotice({ tone: "success", message: "Settings saved on this device." }));
+  };
+
+  const goToChat = () => {
+    void submit(props.onOpenChat);
   };
 
   const trimmedBaseUrl = baseUrl.trim();
   const endpointValid = trimmedBaseUrl.length > 0 && validateEndpoint(trimmedBaseUrl).ok;
-  const chatEndpointPreview = endpointValid
-    ? resolveChatEndpoint(trimmedBaseUrl, apiFormat)
-    : null;
+  const chatEndpointPreview = endpointValid ? resolveChatEndpoint(trimmedBaseUrl, apiFormat) : null;
   const selectedPreset = LOCAL_CHAT_PRESETS.find(
     (preset) => preset.apiFormat === apiFormat && preset.baseUrl === trimmedBaseUrl,
   );
@@ -186,8 +193,8 @@ export function LocalChatSettingsView(props: {
             Connect a server
           </Text>
           <Text textRole="footnote" className="text-foreground-muted">
-            Point the app at an OpenAI-compatible or Ollama server running on this device or your
-            local network.
+            This app includes no model. Run an OpenAI-compatible or Ollama server on your computer,
+            then connect to it below.
           </Text>
         </View>
 
@@ -207,8 +214,7 @@ export function LocalChatSettingsView(props: {
             ))}
           </View>
           <Text textRole="caption" className="text-foreground-muted">
-            {selectedPreset?.hint ??
-              "Presets only fill in the address and format. Nothing is contacted until you send a message or load models."}
+            {`${selectedPreset?.hint ?? "Presets only fill in the address and format."} Preset addresses assume a server on the same machine (127.0.0.1); on a phone, replace them with your computer's LAN address. Nothing is contacted until you send a message or load models.`}
           </Text>
         </View>
 
@@ -228,7 +234,7 @@ export function LocalChatSettingsView(props: {
 
         <Field
           label="Server URL"
-          hint="For example http://127.0.0.1:11434 or http://192.168.1.20:1234/v1. HTTP and HTTPS are supported."
+          hint="On a phone, use your computer's LAN address (http://192.168.1.20:11434). 127.0.0.1 reaches only the phone itself; the Android emulator needs 10.0.2.2, while iOS Simulator can use 127.0.0.1."
         >
           <TextInput
             accessibilityLabel="Server URL"
@@ -308,7 +314,10 @@ export function LocalChatSettingsView(props: {
           />
         ) : null}
 
-        <Field label="System prompt (optional)" hint="Sent at the start of every request from this app.">
+        <Field
+          label="System prompt (optional)"
+          hint="Sent at the start of every request from this app."
+        >
           <TextInput
             accessibilityLabel="System prompt"
             value={systemPrompt}
@@ -386,13 +395,17 @@ export function LocalChatSettingsView(props: {
             tone="primary"
             icon="checkmark"
             onPress={save}
+            loading={submitting}
+            disabled={submitting}
             fullWidth
           />
           <Button
             label="Go to chat"
             tone="secondary"
             icon="bubble.left.and.bubble.right"
-            onPress={props.onOpenChat}
+            onPress={goToChat}
+            loading={submitting}
+            disabled={submitting}
             fullWidth
           />
         </View>

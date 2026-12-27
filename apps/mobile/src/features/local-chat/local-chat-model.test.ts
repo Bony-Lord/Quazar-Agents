@@ -24,6 +24,7 @@ import {
   LOCAL_CHAT_SUGGESTIONS,
   LOCAL_CHAT_TEMPERATURE_MAX,
   MAX_LOCAL_CHAT_SYSTEM_PROMPT_LENGTH,
+  buildLocalChatConfigForm,
   parseHistoryLimitInput,
   parseMaxTokensInput,
   parseTemperatureInput,
@@ -271,9 +272,7 @@ describe("persisted state encoding and decoding", () => {
     expect(second?.title).toBe(DEFAULT_CONVERSATION_TITLE);
     expect(second?.createdAt).toBe(0);
     expect(second?.updatedAt).toBe(500);
-    expect(second?.messages).toEqual([
-      { id: "ok", role: "user", content: "Hi", createdAt: 500 },
-    ]);
+    expect(second?.messages).toEqual([{ id: "ok", role: "user", content: "Hi", createdAt: 500 }]);
     expect(decoded?.activeConversationId).toBe("b");
   });
 
@@ -448,6 +447,66 @@ describe("settings input parsing", () => {
     expect(clampLocalChatHistoryLimit(1)).toBe(LOCAL_CHAT_HISTORY_LIMIT_MIN);
     expect(clampLocalChatHistoryLimit(500)).toBe(LOCAL_CHAT_HISTORY_LIMIT_MAX);
     expect(clampLocalChatHistoryLimit(12.6)).toBe(13);
+  });
+});
+
+describe("buildLocalChatConfigForm", () => {
+  const validFields = {
+    baseUrl: "  http://192.168.1.20:11434  ",
+    apiFormat: "ollama" as const,
+    model: " llama3.2 ",
+    systemPrompt: "  Be brief.  ",
+    temperatureText: "0,7",
+    maxTokensText: "",
+    historyLimitText: "30",
+  };
+
+  it("builds a trimmed, validated config from raw form fields", () => {
+    const result = buildLocalChatConfigForm(validFields);
+    expect(result).toEqual({
+      ok: true,
+      config: {
+        baseUrl: "http://192.168.1.20:11434",
+        apiFormat: "ollama",
+        model: "llama3.2",
+        systemPrompt: "Be brief.",
+        temperature: 0.7,
+        maxTokens: null,
+        historyLimit: 30,
+      },
+    });
+  });
+
+  it("returns the first field problem instead of a config", () => {
+    expect(buildLocalChatConfigForm({ ...validFields, temperatureText: "9" })).toEqual({
+      ok: false,
+      reason: "Temperature must be between 0 and 2.",
+    });
+    expect(
+      buildLocalChatConfigForm({ ...validFields, maxTokensText: "abc", temperatureText: "1" }),
+    ).toEqual({ ok: false, reason: "Max tokens must be a whole number." });
+    expect(
+      buildLocalChatConfigForm({
+        ...validFields,
+        historyLimitText: "",
+        temperatureText: "1",
+        maxTokensText: "",
+      }),
+    ).toEqual({
+      ok: false,
+      reason: `History length must be a whole number between ${LOCAL_CHAT_HISTORY_LIMIT_MIN} and ${LOCAL_CHAT_HISTORY_LIMIT_MAX}.`,
+    });
+  });
+
+  it("rejects a missing model or endpoint like the chat itself would", () => {
+    expect(buildLocalChatConfigForm({ ...validFields, model: "   " })).toEqual({
+      ok: false,
+      reason: "Model is required.",
+    });
+    expect(buildLocalChatConfigForm({ ...validFields, baseUrl: "not a url" })).toEqual({
+      ok: false,
+      reason: "Endpoint URL is not a valid URL.",
+    });
   });
 });
 

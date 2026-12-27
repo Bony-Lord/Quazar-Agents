@@ -97,7 +97,13 @@ export const desktopClerkFrontendApiHostname = resolveDesktopClerkFrontendApiHos
     : __T3CODE_BUILD_CLERK_PUBLISHABLE_KEY__,
 );
 
-function createDesktopClerkBridge(stateDir: string, isDevelopment: boolean, userDataPath: string) {
+function createDesktopClerkBridge(
+  environment: DesktopEnvironment.DesktopEnvironment["Service"],
+  userDataPath: string,
+) {
+  const { stateDir, isDevelopment, isolatedLaunch } = environment;
+  const scheme = ElectronProtocol.getDesktopScheme(isDevelopment);
+  if (isolatedLaunch) ElectronProtocol.registerIsolatedRendererScheme(scheme);
   return createClerkBridge({
     storage: openClerkTokenStorage(
       stateDir,
@@ -106,10 +112,7 @@ function createDesktopClerkBridge(stateDir: string, isDevelopment: boolean, user
     ),
     manageSingleInstanceLock: false,
     passkeys: true,
-    renderer: {
-      scheme: ElectronProtocol.getDesktopScheme(isDevelopment),
-      host: ElectronProtocol.DESKTOP_HOST,
-    },
+    ...(isolatedLaunch ? {} : { renderer: { scheme, host: ElectronProtocol.DESKTOP_HOST } }),
   });
 }
 
@@ -156,8 +159,7 @@ export const make = Effect.gen(function* () {
 
   yield* Effect.acquireRelease(
     Effect.try({
-      try: () =>
-        createDesktopClerkBridge(environment.stateDir, environment.isDevelopment, userDataPath),
+      try: () => createDesktopClerkBridge(environment, userDataPath),
       catch: (cause) =>
         new DesktopClerkBridgeInitializationError({
           stateDir: environment.stateDir,

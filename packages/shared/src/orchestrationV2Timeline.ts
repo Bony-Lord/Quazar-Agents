@@ -14,7 +14,7 @@ type TimelineTurnItem = Pick<OrchestrationV2TurnItem, "type" | "runId" | "nodeId
   readonly messageId?: MessageId;
 };
 
-const INTERRUPTED_RUN_CONTINUATION_MESSAGE_PREFIX = "message:interrupted-continuation:";
+export const INTERRUPTED_RUN_CONTINUATION_MESSAGE_PREFIX = "message:interrupted-continuation:";
 
 /**
  * The message the composer's one-tap Continue sends after Stop. It carries the

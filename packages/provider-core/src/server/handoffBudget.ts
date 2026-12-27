@@ -241,7 +241,9 @@ function fitHistoryAnchor(message: OrchestrationV2HistoricalMessage, budget: num
   while (low <= high) {
     const length = Math.floor((low + high) / 2);
     const head = Math.floor(length / 3);
-    const text = message.text.slice(0, head).replace(/[\uD800-\uDBFF]$/, "") + marker +
+    const text =
+      message.text.slice(0, head).replace(/[\uD800-\uDBFF]$/, "") +
+      marker +
       message.text.slice(head - length).replace(/^[\uDC00-\uDFFF]/, "");
     const candidate = { ...message, text, excerpt: true as const };
     if (messageCost(candidate) <= budget) {
@@ -261,7 +263,9 @@ export function selectHistory(input: {
 }) {
   const messages = input.messages;
   const selected = new Map<number, OrchestrationV2HistoricalMessage>();
-  const partialIds = new Set<string>(messages.filter((message) => message.excerpt).map((message) => message.itemId));
+  const partialIds = new Set<string>(
+    messages.filter((message) => message.excerpt).map((message) => message.itemId),
+  );
   const priorOmittedIds = (input.omittedItemIds ?? []).filter((id) => !partialIds.has(id));
   const omittedList = (ids: ReadonlyArray<string>, total: number) =>
     ids.length === 0
@@ -287,26 +291,36 @@ export function selectHistory(input: {
   const tryAdd = (index: number, anchorBudget?: number) => {
     const message = messages[index];
     if (message === undefined || selected.has(index)) return;
-    const candidate = anchorBudget === undefined ? message : fitHistoryAnchor(message, anchorBudget);
+    const candidate =
+      anchorBudget === undefined ? message : fitHistoryAnchor(message, anchorBudget);
     if (!candidate || candidate.text.length > remaining) return;
     const cost = messageCost(candidate);
     if (cost > remaining) return;
     selected.set(index, candidate);
     remaining -= cost;
   };
-  const anchors = [...new Set([
-    messages.findLastIndex((message) => message.role === "user"),
-    messages.length - 1,
-    messages.findLastIndex((message) => message.kind === "assistant_message"),
-  ])].filter((index) => index >= 0);
+  const anchors = [
+    ...new Set([
+      messages.findLastIndex((message) => message.role === "user"),
+      messages.length - 1,
+      messages.findLastIndex((message) => message.kind === "assistant_message"),
+    ]),
+  ].filter((index) => index >= 0);
   const original = messages.findIndex((message) => message.role === "user");
-  if (original >= 0 && !anchors.includes(original) && messages[original]!.text.length < remaining / 5 &&
-      messageCost(messages[original]!) <= remaining / 5) anchors.push(original);
+  if (
+    original >= 0 &&
+    !anchors.includes(original) &&
+    messages[original]!.text.length < remaining / 5 &&
+    messageCost(messages[original]!) <= remaining / 5
+  )
+    anchors.push(original);
   // Fit short anchors first so a large log cannot crowd out the latest decision.
-  const costs = new Map(anchors.map((index) => {
-    const message = messages[index]!;
-    return [index, message.text.length > remaining ? Infinity : messageCost(message)];
-  }));
+  const costs = new Map(
+    anchors.map((index) => {
+      const message = messages[index]!;
+      return [index, message.text.length > remaining ? Infinity : messageCost(message)];
+    }),
+  );
   anchors.sort((a, b) => costs.get(a)! - costs.get(b)!);
   for (const [position, index] of anchors.entries()) {
     tryAdd(index, Math.floor(remaining / (anchors.length - position)));

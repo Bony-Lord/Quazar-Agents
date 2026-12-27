@@ -1,6 +1,7 @@
 import { clientHostEnvironmentAtom } from "../state/clientHostEnvironment";
 import { buildFileLinkParentSuffixByPath, fileLinkLabel } from "@t3tools/shared/fileLinks";
 import { InteractiveHtmlBlock } from "./chat/InteractiveHtmlBlock";
+import { WorkPanelLink } from "./chat/WorkPanelLink";
 import {
   isWindowsDrivePathHref,
   normalizeMarkdownLinkDestination,
@@ -1680,6 +1681,7 @@ const CHAT_MARKDOWN_COMPONENTS = {
       onRunShellCommand,
       inline,
       mathEnabled,
+      threadRef,
     } = use(ChatMarkdownRendererContext);
     const text = use(ChatMarkdownTextContext);
     const codeBlock = extractCodeBlock(children);
@@ -1688,6 +1690,15 @@ const CHAT_MARKDOWN_COMPONENTS = {
     }
 
     const language = extractFenceLanguage(codeBlock.className);
+    if (language === "mt-panel") {
+      return (
+        <WorkPanelLink
+          code={codeBlock.code}
+          threadRef={threadRef}
+          streaming={isStreaming && !isClosedCodeFence(node, text, codeBlock.code)}
+        />
+      );
+    }
     if (
       mathEnabled &&
       language === "math" &&

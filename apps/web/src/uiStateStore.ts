@@ -151,12 +151,19 @@ export function parsePersistedState(parsed: PersistedUiState): UiState {
   return {
     projectExpandedById,
     projectOrder,
-    ...(parsed.folderLayout && typeof parsed.folderLayout === "object" ? {
-      folderLayout: Object.fromEntries(Object.entries(parsed.folderLayout).map(([key, value]) => [key, {
-        pinned: sanitizeStringArray(value?.pinned),
-        order: sanitizeStringArray(value?.order),
-      }])),
-    } : {}),
+    ...(parsed.folderLayout && typeof parsed.folderLayout === "object"
+      ? {
+          folderLayout: Object.fromEntries(
+            Object.entries(parsed.folderLayout).map(([key, value]) => [
+              key,
+              {
+                pinned: sanitizeStringArray(value?.pinned),
+                order: sanitizeStringArray(value?.order),
+              },
+            ]),
+          ),
+        }
+      : {}),
     threadLastVisitedAtById: sanitizeTimestampRecord(parsed.threadLastVisitedAtById),
     threadChangedFilesExpandedById:
       parsed.threadChangedFilesExpansionVersion === THREAD_CHANGED_FILES_EXPANSION_VERSION
@@ -231,7 +238,7 @@ export function persistState(state: UiState): void {
       PERSISTED_STATE_KEY,
       JSON.stringify({
         projectExpandedById: state.projectExpandedById,
-        ...(state.folderLayout && {folderLayout: state.folderLayout}),
+        ...(state.folderLayout && { folderLayout: state.folderLayout }),
         projectOrder: state.projectOrder,
         threadLastVisitedAtById: state.threadLastVisitedAtById,
         defaultAdvertisedEndpointKey: state.defaultAdvertisedEndpointKey,
@@ -437,7 +444,7 @@ export function reorderProjects(
 }
 
 interface UiStateStore extends UiState {
-  setFolderLayout: (key:string, layout:FolderLayout | undefined) => void;
+  setFolderLayout: (key: string, layout: FolderLayout | undefined) => void;
   markThreadVisited: (threadId: string, visitedAt: string) => void;
   markThreadUnread: (threadId: string, latestTurnCompletedAt: string | null | undefined) => void;
   setThreadChangedFilesExpanded: (threadId: string, turnId: string, expanded: boolean) => void;
@@ -454,12 +461,13 @@ interface UiStateStore extends UiState {
 
 export const useUiStateStore = create<UiStateStore>((set) => ({
   ...readPersistedState(),
-  setFolderLayout: (key, layout) => set((state) => {
-    const folderLayout = {...state.folderLayout};
-    if (layout && (layout.pinned.length || layout.order.length)) folderLayout[key] = layout;
-    else delete folderLayout[key];
-    return {folderLayout};
-  }),
+  setFolderLayout: (key, layout) =>
+    set((state) => {
+      const folderLayout = { ...state.folderLayout };
+      if (layout && (layout.pinned.length || layout.order.length)) folderLayout[key] = layout;
+      else delete folderLayout[key];
+      return { folderLayout };
+    }),
   markThreadVisited: (threadId, visitedAt) =>
     set((state) => markThreadVisited(state, threadId, visitedAt)),
   markThreadUnread: (threadId, latestTurnCompletedAt) =>
