@@ -110,6 +110,7 @@ export function attachSky(
     height = parent.clientHeight;
   let visible = width > 0 && height > 0;
   let pendingScroll: HTMLElement | undefined;
+  let resuming = false;
   let pointer: PointerEvent | undefined;
   let distance = !draft && animated && motion.matches ? (recent.get(map.seed) ?? 0) : 0;
   let target = distance;
@@ -180,6 +181,8 @@ export function attachSky(
     if (surface.draw || distance !== target) schedule();
   }
   function stop() {
+    resuming = true;
+    pointer = undefined;
     cancelAnimationFrame(frame);
     frame = previous = 0;
   }
@@ -201,6 +204,14 @@ export function attachSky(
     if (!active()) {
       stop();
       return;
+    }
+    if (resuming) {
+      // The list can move or be replaced while its pane is suspended. Paint
+      // the new position immediately instead of replaying invisible scrolls.
+      const list = !draft && chat?.querySelector<HTMLElement>(".messages-timeline-scroll");
+      if (list) target = distance = timelineDistance(list);
+      pendingScroll = undefined;
+      resuming = false;
     }
     loadRenderer(surface);
     paint();

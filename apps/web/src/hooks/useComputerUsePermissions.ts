@@ -1,60 +1,124 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSyncExternalStore } from "react";
 import type {
+  DesktopBridge,
   DesktopComputerUsePermission,
   DesktopComputerUsePermissionsState,
 } from "@t3tools/contracts";
 
-function isDesktopHost(): boolean {
-  return typeof window !== "undefined" && window.desktopBridge !== undefined;
-}
+type Snapshot = {
+  state: DesktopComputerUsePermissionsState | null;
+  checking: boolean;
+  failed: boolean;
+};
+const empty: Snapshot = { state: null, checking: false, failed: false };
+const inactive = {
+  read: () => empty,
+  subscribe: () => () => {},
+  refresh: async () => {},
+  openPermission: async (_permission: DesktopComputerUsePermission) => false,
+};
 
-function isMissingPermission(permission: DesktopComputerUsePermission): boolean {
-  return permission.status !== "granted" && permission.status !== "notRequired";
-}
-
-export function useComputerUsePermissions() {
-  const [state, setState] = useState<DesktopComputerUsePermissionsState | null>(null);
-
-  const refresh = useCallback(async () => {
-    const bridge = window.desktopBridge;
-    if (!bridge?.getComputerUsePermissions) {
-      setState(null);
-      return;
+function permissionSource(bridge: DesktopBridge) {
+  let snapshot = empty;
+  let flight: Promise<void> | undefined;
+  let generation = 0;
+  let timer: number | undefined;
+  const listeners = new Set<() => void>();
+  const publish = (next: Snapshot) => {
+    snapshot = next;
+    for (const listener of listeners) listener();
+  };
+  const refresh = () => {
+    if (!listeners.size) return Promise.resolve();
+    if (flight) return flight;
+    const id = ++generation;
+    publish({ ...snapshot, checking: true, failed: false });
+    flight = Promise.resolve().then(async () => {
+      let timeout: number | undefined;
+      try {
+        const state = await Promise.race([
+          bridge.getComputerUsePermissions!(),
+          new Promise<never>((_, reject) => {
+            timeout = window.setTimeout(
+              () => reject(new Error("Desktop permissions timed out")),
+              10000,
+            );
+          }),
+        ]);
+        if (generation === id) publish({ state, checking: false, failed: false });
+      } catch {
+        if (generation === id) publish({ ...empty, failed: true });
+      } finally {
+        window.clearTimeout(timeout);
+        if (generation === id) flight = undefined;
+      }
+    });
+    return flight;
+  };
+  const whenVisible = () => {
+    if (document.visibilityState === "hidden") return;
+    window.clearTimeout(timer);
+    timer = window.setTimeout(() => void refresh(), 100);
+  };
+  const subscribe = (listener: () => void) => {
+    listeners.add(listener);
+    if (listeners.size === 1) {
+      window.addEventListener("focus", whenVisible);
+      document.addEventListener("visibilitychange", whenVisible);
+      if (document.visibilityState !== "hidden") void refresh();
     }
-    try {
-      setState(await bridge.getComputerUsePermissions());
-    } catch {
-      setState(null);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!isDesktopHost() || window.desktopBridge?.getComputerUsePermissions === undefined) {
-      return;
-    }
-    void refresh();
-    const onFocus = () => void refresh();
-    window.addEventListener("focus", onFocus);
-    const id = window.setInterval(() => void refresh(), 4000);
     return () => {
-      window.removeEventListener("focus", onFocus);
-      window.clearInterval(id);
+      listeners.delete(listener);
+      if (listeners.size) return;
+      window.removeEventListener("focus", whenVisible);
+      document.removeEventListener("visibilitychange", whenVisible);
+      window.clearTimeout(timer);
+      generation++;
+      flight = undefined;
+      snapshot = empty;
     };
-  }, [refresh]);
-
-  const missing = useMemo(() => state?.permissions.filter(isMissingPermission) ?? [], [state]);
-
-  const openPermission = useCallback(
-    async (permission: DesktopComputerUsePermission) => {
-      await window.desktopBridge?.openComputerUsePrivacySettings?.(permission.kind);
-      window.setTimeout(() => void refresh(), 1500);
-    },
-    [refresh],
-  );
-
+  };
   return {
+    read: () => snapshot,
+    subscribe,
+    refresh,
+    openPermission: async (permission: DesktopComputerUsePermission) => {
+      try {
+        const opened = await bridge.openComputerUsePrivacySettings?.(permission.kind);
+        if (opened && listeners.size) whenVisible();
+        return !!opened;
+      } catch {
+        return false;
+      }
+    },
+  };
+}
+
+// A settings overlay and the underlying chat can share one bridge. Read once
+// on entry and refresh on return from OS settings, never poll every open chat.
+const sources = new WeakMap<DesktopBridge, ReturnType<typeof permissionSource>>();
+function sourceFor(bridge: DesktopBridge | undefined) {
+  if (!bridge?.getComputerUsePermissions) return inactive;
+  let source = sources.get(bridge);
+  if (!source) {
+    source = permissionSource(bridge);
+    sources.set(bridge, source);
+  }
+  return source;
+}
+export function useComputerUsePermissions(enabled = true) {
+  const bridge = enabled && typeof window !== "undefined" ? window.desktopBridge : undefined;
+  const source = sourceFor(bridge);
+  const snapshot = useSyncExternalStore(source.subscribe, source.read, inactive.read);
+  const missing =
+    snapshot.state?.permissions.filter(
+      (p) => p.status !== "granted" && p.status !== "notRequired",
+    ) ?? [];
+  return {
+    ...snapshot,
     missing,
-    openPermission,
-    supported: isDesktopHost() && window.desktopBridge?.getComputerUsePermissions !== undefined,
+    refresh: source.refresh,
+    openPermission: source.openPermission,
+    supported: source !== inactive,
   };
 }

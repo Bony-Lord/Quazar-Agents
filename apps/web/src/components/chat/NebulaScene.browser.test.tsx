@@ -35,6 +35,11 @@ it("retains a ready canvas through thread remounts and follows the chat scroller
     await vi.waitFor(() => expect(root()?.dataset.rendering).toBe("webgl"), { timeout: 4000 });
     const canvas = root().querySelector("canvas");
     expect(canvas).not.toBeNull();
+    for (let i = 0; i < 10; i++) {
+      await view.rerender(chat(i % 2 === 0 ? "thread-b" : "thread-a"));
+      expect(root().querySelector("canvas")).toBe(canvas);
+      expect(root().dataset.rendering).toBe("webgl");
+    }
     await view.rerender(chat("thread-b"));
     expect(root().querySelector("canvas")).toBe(canvas);
     expect(root().dataset.rendering).toBe("webgl");
@@ -53,6 +58,21 @@ it("retains a ready canvas through thread remounts and follows the chat scroller
       timeout: 3000,
     });
     expect(distance()).toBeCloseTo(1300, 0);
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    try {
+      document.dispatchEvent(new Event("visibilitychange"));
+      const paused = mock.draw.mock.calls.length;
+      list.scrollTop -= 1400;
+      list.dispatchEvent(new Event("scroll"));
+      list.scrollTop -= 900;
+      list.dispatchEvent(new Event("scroll"));
+      expect(mock.draw.mock.calls.length).toBe(paused);
+      hidden.mockReturnValue(false);
+      document.dispatchEvent(new Event("visibilitychange"));
+      expect(distance()).toBeCloseTo(3600, 0);
+    } finally {
+      hidden.mockRestore();
+    }
   } finally {
     style.remove();
   }

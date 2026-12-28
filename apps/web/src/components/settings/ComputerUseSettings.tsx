@@ -1,14 +1,24 @@
-import { MonitorIcon } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
-import { useStableCallback } from "../../hooks/useStableCallback";
-import type {
-  DesktopComputerUsePermission,
-  DesktopComputerUsePermissionsState,
-  DesktopComputerUsePrivacyPane,
+import { ChromeIcon, AgentCursorIcon } from "./browserBrandIcons";
+import {
+  MonitorIcon,
+  RefreshCwIcon,
+  ShieldCheckIcon,
+  GlobeIcon,
+  SquareArrowOutUpRightIcon,
+} from "lucide-react";
+import { useState } from "react";
+import {
+  AuthOrchestrationOperateScope,
+  AuthSettingsWriteScope,
+  type DesktopComputerUsePermission,
+  type DesktopComputerUsePermissionsState,
 } from "@t3tools/contracts";
-import { DEFAULT_UNIFIED_SETTINGS } from "@t3tools/contracts/settings";
-
+import { DEFAULT_UNIFIED_SETTINGS, type DesktopControlSettings } from "@t3tools/contracts/settings";
+import { useComputerUsePermissions } from "../../hooks/useComputerUsePermissions";
 import { usePrimarySettings, useUpdatePrimarySettings } from "../../hooks/useSettings";
+import { useUiLocale } from "../../i18n/uiText";
+import { usePrimaryEnvironmentId } from "../../state/environments";
+import { useEnvironmentScope } from "../../state/session";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
 import {
@@ -22,8 +32,8 @@ import {
   DialogTitle,
 } from "../ui/dialog";
 import { Switch } from "../ui/switch";
-import { AgentCursorIcon, ChromeIcon } from "./browserBrandIcons";
 import { ComputerUseMoreBrowsers } from "./ComputerUseMoreBrowsers";
+import { ComputerControlSummary } from "./ComputerControlSummary";
 import {
   SettingResetButton,
   SettingRowTitle,
@@ -32,502 +42,435 @@ import {
   SettingsSection,
 } from "./settingsLayout";
 import { searchableSetting } from "./settingsSearch";
-import { APP_DISPLAY_NAME } from "~/branding";
-import { APP_BASE_NAME } from "../../branding";
+import { APP_DISPLAY_NAME, APP_BASE_NAME } from "../../branding";
 
-/** Shown when the desktop host lacks the Computer Use permissions bridge API. */
-const BRIDGE_UNSUPPORTED_MESSAGE = `Update ${APP_DISPLAY_NAME} to check Computer Use permissions`;
-
-function isDesktopHost(): boolean {
-  return typeof window !== "undefined" && window.desktopBridge !== undefined;
-}
-
-function isBridgeSupported(): boolean {
-  return (
-    typeof window !== "undefined" && window.desktopBridge?.getComputerUsePermissions !== undefined
-  );
-}
-
-function ExtensionStatus({
-  tone,
+const permissionLabels = {
+  granted: ["Разрешено", "Granted"],
+  denied: ["Нет разрешения", "Not granted"],
+  notDetermined: ["Нужно подтверждение", "Approval needed"],
+  notRequired: ["Не требуется в этой системе", "Not required on this platform"],
+  unknown: ["Не удалось проверить", "Unknown"],
+} as const;
+type ChromeStatus = DesktopComputerUsePermissionsState["chromeExtension"];
+const chromeLabels = {
+  installed: ["Установлено", "Installed"],
+  missing: ["Нет расширения", "Extension missing"],
+  unknown: ["Статус неизвестен", "Unknown"],
+} as const;
+function AccessBadge({
+  status,
   children,
 }: {
-  tone: "ok" | "warn" | "muted";
-  children: ReactNode;
+  status: DesktopComputerUsePermission["status"] | ChromeStatus["status"];
+  children: string;
 }) {
+  const ok = status === "granted" || status === "installed";
+  const warn = status === "denied" || status === "notDetermined" || status === "missing";
   return (
-    <span className="inline-flex items-center gap-1.5">
-      <span
-        className={cn(
-          "size-1.5 shrink-0 rounded-full",
-          tone === "ok" && "bg-success",
-          tone === "warn" && "bg-warning",
-          tone === "muted" && "bg-muted-foreground/40",
-        )}
-        aria-hidden
-      />
-      <span>{children}</span>
+    <span
+      className={cn(
+        "inline-flex items-center gap-1.5 rounded-full bg-muted px-2 py-0.5 text-2xs font-medium",
+        ok && "bg-success/10 text-success",
+        warn && "bg-warning/10 text-warning",
+      )}
+    >
+      <span className="size-1.5 shrink-0 rounded-full bg-current" aria-hidden />
+      {children}
     </span>
   );
 }
-
-function permissionTone(status: DesktopComputerUsePermission["status"]): "ok" | "warn" | "muted" {
-  if (status === "granted" || status === "notRequired") return "ok";
-  if (status === "denied" || status === "notDetermined") return "warn";
-  return "muted";
-}
-
-function permissionLabel(status: DesktopComputerUsePermission["status"]): string {
-  switch (status) {
-    case "granted":
-      return "Granted";
-    case "denied":
-      return "Not granted";
-    case "notDetermined":
-      return "Not determined";
-    case "notRequired":
-      return "Not required on this platform";
-    case "unknown":
-      return "Unknown";
-  }
-}
-
+const names = {
+  accessibility: ["Универсальный доступ", "Accessibility"],
+  screenRecording: ["Запись экрана", "Screen Recording"],
+} as const;
+const defaults = DEFAULT_UNIFIED_SETTINGS.desktopControl;
 export function ComputerUseSettings() {
-  const settings = usePrimarySettings();
-  const updateSettings = useUpdatePrimarySettings();
-  const desktop = settings.desktopControl;
-  const defaults = DEFAULT_UNIFIED_SETTINGS.desktopControl;
-  const onDesktop = isDesktopHost();
-  const [manageOpen, setManageOpen] = useState(false);
-  const [permissionPrompt, setPermissionPrompt] = useState<DesktopComputerUsePermission | null>(
-    null,
-  );
-  const [permState, setPermState] = useState<DesktopComputerUsePermissionsState | null>(null);
-  const [permError, setPermError] = useState<string | null>(() =>
-    onDesktop && !isBridgeSupported() ? BRIDGE_UNSUPPORTED_MESSAGE : null,
-  );
-  const [chromeInstall, setChromeInstall] = useState<{
-    readonly running: boolean;
-    readonly message: string | null;
-    readonly ok: boolean;
-  }>({ running: false, message: null, ok: false });
-
-  const refreshPermissions = useStableCallback(async () => {
-    const bridge = window.desktopBridge;
-    if (!bridge?.getComputerUsePermissions) {
-      setPermState(null);
-      setPermError(BRIDGE_UNSUPPORTED_MESSAGE);
-      return;
-    }
-    try {
-      const next = await bridge.getComputerUsePermissions();
-      setPermState(next);
-      setPermError(null);
-    } catch (error) {
-      setPermError(error instanceof Error ? error.message : "Could not read permissions");
-    }
-  });
-
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Refresh native permissions after focus changes and platform permission updates.
-  useEffect(() => {
-    if (!onDesktop || !isBridgeSupported()) return;
-    void refreshPermissions();
-    const onFocus = () => void refreshPermissions();
-    window.addEventListener("focus", onFocus);
-    const id = window.setInterval(() => void refreshPermissions(), 4000);
-    return () => {
-      window.removeEventListener("focus", onFocus);
-      window.clearInterval(id);
-    };
-  }, [onDesktop, refreshPermissions]);
-
-  const openPrivacyPane = async (pane: DesktopComputerUsePrivacyPane): Promise<boolean> => {
-    const bridge = window.desktopBridge;
-    if (!bridge?.openComputerUsePrivacySettings) {
-      setPermError(BRIDGE_UNSUPPORTED_MESSAGE);
-      return false;
-    }
-    try {
-      const opened = await bridge.openComputerUsePrivacySettings(pane);
-      if (!opened) {
-        setPermError("Could not open System Settings. Open Privacy & Security manually.");
-        return false;
-      }
-      window.setTimeout(() => void refreshPermissions(), 1500);
-      return true;
-    } catch {
-      setPermError("Could not open System Settings. Open Privacy & Security manually.");
-      return false;
-    }
+  const desktop = usePrimarySettings((s) => s.desktopControl);
+  const save = useUpdatePrimarySettings();
+  const primary = usePrimaryEnvironmentId();
+  const canEdit = useEnvironmentScope(primary, AuthSettingsWriteScope);
+  const canOperate = useEnvironmentScope(primary, AuthOrchestrationOperateScope);
+  const ru = useUiLocale().startsWith("ru");
+  const lang = ru ? 0 : 1;
+  const onDesktop = typeof window !== "undefined" && !!window.desktopBridge;
+  const { state, missing, checking, failed, supported, refresh, openPermission } =
+    useComputerUsePermissions();
+  const [manage, setManage] = useState(false);
+  const [prompt, setPrompt] = useState<DesktopComputerUsePermission | null>(null);
+  const [opening, setOpening] = useState(false);
+  const [openFailed, setOpenFailed] = useState(false);
+  const [saving, setSaving] = useState<keyof DesktopControlSettings | null>(null);
+  const [saveFailed, setSaveFailed] = useState(false);
+  const chrome = state?.chromeExtension;
+  const readOnly = !canEdit || !!saving;
+  const change = (key: keyof DesktopControlSettings, value: boolean) => {
+    if (readOnly || desktop[key] === value) return;
+    setSaving(key);
+    setSaveFailed(false);
+    // Patch only the control that changed. Another window may edit its siblings.
+    save(
+      { desktopControl: { [key]: value } },
+      {
+        onSaved: () => setSaving(null),
+        onFailed: () => {
+          setSaving(null);
+          setSaveFailed(true);
+        },
+      },
+    );
   };
-
-  const installChromeExtension = async () => {
-    const bridge = window.desktopBridge;
-    if (!bridge?.installChromeExtension) {
-      setChromeInstall({ running: false, message: BRIDGE_UNSUPPORTED_MESSAGE, ok: false });
-      return;
-    }
-    setChromeInstall({ running: true, message: null, ok: false });
-    try {
-      const result = await bridge.installChromeExtension();
-      setChromeInstall({ running: false, message: result.detail, ok: result.ok });
-    } catch (error) {
-      setChromeInstall({
-        running: false,
-        message: error instanceof Error ? error.message : "Could not add the extension",
-        ok: false,
-      });
-    }
-    void refreshPermissions();
+  const reset = (key: keyof DesktopControlSettings, label: string) =>
+    desktop[key] !== defaults[key] ? (
+      <SettingResetButton
+        label={label}
+        tooltip={ru ? "Сбросить" : "Reset to default"}
+        disabled={readOnly}
+        onClick={() => change(key, defaults[key])}
+      />
+    ) : null;
+  const toggle = (key: keyof DesktopControlSettings, label: string) => (
+    <Switch
+      aria-label={label}
+      aria-busy={saving === key}
+      checked={desktop[key]}
+      disabled={readOnly || (!desktop.enabled && key !== "enabled")}
+      onCheckedChange={(value) => change(key, Boolean(value))}
+    />
+  );
+  const showPermission = async () => {
+    if (!prompt || opening) return;
+    setOpening(true);
+    const opened = await openPermission(prompt);
+    setOpening(false);
+    setOpenFailed(!opened);
+    if (opened) setPrompt(null);
   };
-
-  const chromeStatus = permState?.chromeExtension;
-  const needsMacPrivacy = permState?.platform === "darwin";
-  const bridgeSupported = onDesktop && isBridgeSupported();
-
+  const enableLabel = ru ? "Разрешить управление ПК" : "Enable Computer Use";
+  const pointerLabel = ru ? "Указатель агента" : "Agent cursor overlay";
+  const browserLabel = ru ? "Управление Google Chrome" : "Enable Google Chrome browser control";
   return (
     <SettingsPageContainer>
-      <SettingsSection id="computer-use" title="Computer Use">
-        {window.desktopBridge?.computerUsePause ? (
-          <SettingsRow
-            title="Computer control after Esc"
-            description="Esc pauses computer control. Resume here or from the current chat composer."
-            control={
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={async () => {
-                  if (await window.desktopBridge?.computerUsePause?.(false)) {
-                    await window.desktopBridge?.computerUsePause?.(true);
-                  }
-                }}
-              >
-                Allow computer control
-              </Button>
-            }
-          />
-        ) : null}
-        {!onDesktop ? (
-          <div className="mb-1 flex items-start gap-2 rounded-xl px-3 py-2 text-sm text-muted-foreground sm:px-4">
-            <MonitorIcon className="mt-0.5 size-4 shrink-0" />
-            <p>
-              You are connected to a remote environment. Computer Use settings apply on the host
-              running the {APP_DISPLAY_NAME} desktop app.
-            </p>
-          </div>
-        ) : null}
-
-        <SettingsRow
-          {...searchableSetting("computer-use-enabled")}
-          description={`Let ${APP_DISPLAY_NAME} control apps on your computer`}
-          resetAction={
-            desktop.enabled !== defaults.enabled ? (
-              <SettingResetButton
-                label="computer use"
-                onClick={() =>
-                  updateSettings({
-                    desktopControl: { ...desktop, enabled: defaults.enabled },
-                  })
-                }
-              />
-            ) : null
-          }
-          control={
-            <Switch
-              checked={desktop.enabled}
-              onCheckedChange={(checked) =>
-                updateSettings({
-                  desktopControl: { ...desktop, enabled: Boolean(checked) },
-                })
-              }
-              aria-label="Enable Computer Use"
-            />
-          }
+      <SettingsSection
+        id="computer-use"
+        variant="plain"
+        title={ru ? "Управление компьютером" : "Computer Use"}
+        icon={<MonitorIcon />}
+      >
+        <ComputerControlSummary
+          enabled={desktop.enabled}
+          desktop={onDesktop}
+          canOperate={canOperate}
+          ru={ru}
+          checking={supported && !state && !failed}
+          permission={!supported || failed || missing.length > 0}
         />
-
+      </SettingsSection>
+      <SettingsSection title={ru ? "Приложения" : "Apps"}>
+        <SettingsRow
+          id={searchableSetting("computer-use-enabled").id}
+          title={enableLabel}
+          serverScoped
+          settingKeys={["desktopControl"]}
+          description={
+            ru
+              ? "Разрешает агенту читать окна, нажимать кнопки и вводить текст в приложениях."
+              : "Let the agent inspect windows, click and type in desktop apps."
+          }
+          resetAction={reset("enabled", enableLabel)}
+          control={toggle("enabled", enableLabel)}
+        />
         <SettingsRow
           id={searchableSetting("computer-use-agent-cursor").id}
+          serverScoped
+          settingKeys={["desktopControl"]}
           title={
-            <SettingRowTitle icon={<AgentCursorIcon className="size-6" />}>
-              {searchableSetting("computer-use-agent-cursor").title}
+            <SettingRowTitle icon={<AgentCursorIcon className="size-5" />}>
+              {pointerLabel}
             </SettingRowTitle>
           }
-          description="Show the agent pointer overlay while it works, without moving your mouse."
-          resetAction={
-            desktop.agentCursorEnabled !== defaults.agentCursorEnabled ? (
-              <SettingResetButton
-                label="agent cursor"
-                onClick={() =>
-                  updateSettings({
-                    desktopControl: {
-                      ...desktop,
-                      agentCursorEnabled: defaults.agentCursorEnabled,
-                    },
-                  })
-                }
-              />
-            ) : null
+          description={
+            ru
+              ? "Показывает действия агента отдельным курсором, не двигая твою мышь."
+              : "Show the agent’s pointer without moving your mouse."
           }
-          control={
-            <Switch
-              checked={desktop.agentCursorEnabled}
-              disabled={!desktop.enabled}
-              onCheckedChange={(checked) =>
-                updateSettings({
-                  desktopControl: {
-                    ...desktop,
-                    agentCursorEnabled: Boolean(checked),
-                  },
-                })
-              }
-              aria-label="Show agent cursor overlay"
-            />
-          }
+          resetAction={reset("agentCursorEnabled", pointerLabel)}
+          control={toggle("agentCursorEnabled", ru ? pointerLabel : "Show agent cursor overlay")}
         />
-
+        {saveFailed ? (
+          <p role="alert" className="px-3 py-2 text-sm text-destructive">
+            {ru
+              ? "Не удалось сохранить. Проверь подключение."
+              : "Could not save. Check the connection."}
+          </p>
+        ) : null}
+      </SettingsSection>
+      <SettingsSection title={ru ? "Браузер" : "Browser"} icon={<GlobeIcon />}>
         <SettingsRow
           id={searchableSetting("computer-use-browser").id}
+          serverScoped
+          settingKeys={["desktopControl"]}
           title={
             <SettingRowTitle icon={<ChromeIcon className="size-5" />}>
-              {searchableSetting("computer-use-browser").title}
+              Google Chrome
             </SettingRowTitle>
           }
-          description="Drive an agent-owned tab group in your signed-in Chrome."
+          description={
+            ru
+              ? "Расширение работает в отдельной группе вкладок Chrome с текущим входом."
+              : "Use a dedicated tab group in your signed-in Chrome profile."
+          }
           status={
-            chromeStatus ? (
-              <ExtensionStatus
-                tone={
-                  chromeStatus.status === "installed"
-                    ? "ok"
-                    : chromeStatus.status === "missing"
-                      ? "warn"
-                      : "muted"
-                }
-              >
-                {chromeStatus.detail}
-              </ExtensionStatus>
-            ) : onDesktop ? (
-              <ExtensionStatus tone="muted">
-                {bridgeSupported ? "Checking extension…" : BRIDGE_UNSUPPORTED_MESSAGE}
-              </ExtensionStatus>
-            ) : null
+            chrome ? (
+              <AccessBadge status={chrome.status}>{chromeLabels[chrome.status][lang]}</AccessBadge>
+            ) : undefined
           }
-          resetAction={
-            desktop.browserControlEnabled !== defaults.browserControlEnabled ? (
-              <SettingResetButton
-                label="browser control"
-                onClick={() =>
-                  updateSettings({
-                    desktopControl: {
-                      ...desktop,
-                      browserControlEnabled: defaults.browserControlEnabled,
-                    },
-                  })
-                }
-              />
-            ) : null
-          }
+          resetAction={reset("browserControlEnabled", browserLabel)}
           control={
-            <div className="flex items-center gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={!desktop.enabled}
-                onClick={() => setManageOpen(true)}
-              >
-                Manage
+            <div className="flex flex-wrap items-center gap-2">
+              <Button type="button" variant="outline" size="sm" onClick={() => setManage(true)}>
+                {ru ? "Настроить" : "Manage"}
               </Button>
-              <Switch
-                checked={desktop.browserControlEnabled}
-                disabled={!desktop.enabled}
-                onCheckedChange={(checked) =>
-                  updateSettings({
-                    desktopControl: {
-                      ...desktop,
-                      browserControlEnabled: Boolean(checked),
-                    },
-                  })
-                }
-                aria-label="Enable Google Chrome browser control"
-              />
+              {toggle("browserControlEnabled", browserLabel)}
             </div>
           }
         />
-
         <ComputerUseMoreBrowsers />
       </SettingsSection>
-
       {onDesktop ? (
-        <SettingsSection title="Permissions">
-          {(permState?.permissions ?? []).map((permission) => {
-            const canOpen =
-              needsMacPrivacy &&
-              permission.status !== "granted" &&
-              permission.status !== "notRequired";
-            const search =
-              permission.kind === "accessibility"
-                ? searchableSetting("computer-use-accessibility")
-                : searchableSetting("computer-use-screen-recording");
+        <SettingsSection
+          title={ru ? "Системные разрешения" : "System permissions"}
+          icon={<ShieldCheckIcon />}
+          headerAction={
+            supported ? (
+              <Button size="sm" variant="ghost" disabled={checking} onClick={() => void refresh()}>
+                <RefreshCwIcon className={cn("size-3.5", checking && "motion-safe:animate-spin")} />
+                {ru ? "Проверить" : "Check again"}
+              </Button>
+            ) : undefined
+          }
+        >
+          {state?.permissions.map((p) => {
+            const access = p.kind === "accessibility";
+            const search = searchableSetting(
+              access ? "computer-use-accessibility" : "computer-use-screen-recording",
+            );
             return (
               <SettingsRow
-                key={permission.kind}
+                key={p.kind}
                 id={search.id}
-                title={search.title}
+                title={names[p.kind][lang]}
                 description={
-                  permission.kind === "accessibility"
-                    ? "Required to click and type in other apps."
-                    : "Required for screenshots of apps and displays."
+                  access
+                    ? ru
+                      ? "Нажатия, ввод текста и чтение элементов окна."
+                      : "Clicks, typing and inspecting controls in other apps."
+                    : ru
+                      ? "Снимки отдельных окон или экрана."
+                      : "Capture a window or display."
                 }
                 status={
-                  <ExtensionStatus tone={permissionTone(permission.status)}>
-                    {permissionLabel(permission.status)}
-                  </ExtensionStatus>
+                  <AccessBadge status={p.status}>{permissionLabels[p.status][lang]}</AccessBadge>
                 }
                 control={
-                  canOpen ? (
+                  state.platform === "darwin" && missing.includes(p) ? (
                     <Button
-                      type="button"
                       variant="outline"
                       size="sm"
-                      onClick={() => setPermissionPrompt(permission)}
+                      type="button"
+                      onClick={() => {
+                        setOpenFailed(false);
+                        setPrompt(p);
+                      }}
                     >
-                      Open Settings
+                      {ru ? "Настроить" : "Open Settings"}{" "}
+                      <SquareArrowOutUpRightIcon className="size-3.5" />
                     </Button>
-                  ) : null
+                  ) : undefined
                 }
               />
             );
           })}
-          {permError ? <p className="px-3 text-sm text-destructive sm:px-4">{permError}</p> : null}
-          {!permState && !permError ? (
-            <p className="px-3 text-sm text-muted-foreground sm:px-4">Checking permissions…</p>
-          ) : null}
-          {needsMacPrivacy ? (
-            <p className="px-3 text-xs leading-relaxed text-muted-foreground/80 sm:px-4">
-              After granting permission in system settings, return here. The status will refresh
-              automatically.
+          {!state ? (
+            <p
+              role={failed ? "alert" : "status"}
+              className="px-4 py-3 text-sm text-muted-foreground"
+            >
+              {!supported
+                ? ru
+                  ? `Обнови ${APP_DISPLAY_NAME} для проверки прав.`
+                  : `Update ${APP_DISPLAY_NAME} to check permissions.`
+                : failed
+                  ? ru
+                    ? "Не удалось прочитать разрешения. Повтори проверку."
+                    : "Could not read system permissions. Check again."
+                  : ru
+                    ? "Проверяем разрешения…"
+                    : "Checking permissions…"}
             </p>
           ) : null}
         </SettingsSection>
       ) : null}
-
-      <Dialog open={manageOpen} onOpenChange={setManageOpen}>
-        <DialogPopup className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Google Chrome</DialogTitle>
-            <DialogDescription>
-              Load the {APP_DISPLAY_NAME} extension so agents can open and drive tabs in a labelled
-              group without taking over your browsing. {APP_DISPLAY_NAME} can do it for you: it
-              opens Chrome and clicks through the steps below.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogPanel>
-            <ol className="list-decimal space-y-2 pl-4 text-foreground/90">
-              <li>
-                Open <span className="font-medium text-foreground">chrome://extensions</span> in
-                Chrome and turn on Developer mode.
-              </li>
-              <li>
-                Choose <span className="font-medium text-foreground">Load unpacked</span> and select
-                the{" "}
-                <span className="font-mono text-xs text-foreground">
-                  munim-computer-use/chrome-extension
-                </span>{" "}
-                folder bundled with the desktop app (its full path is shown below until the
-                extension is loaded).
-              </li>
-              <li>
-                Confirm the extension id is{" "}
-                <span className="font-mono text-xs text-foreground">
-                  kgdolgnijopbghhomnblabjkmjhnoage
-                </span>
-                .
-              </li>
-            </ol>
-            {chromeStatus ? (
-              <ExtensionStatus
-                tone={
-                  chromeStatus.status === "installed"
-                    ? "ok"
-                    : chromeStatus.status === "missing"
-                      ? "warn"
-                      : "muted"
-                }
-              >
-                {chromeStatus.detail}
-              </ExtensionStatus>
-            ) : null}
-          </DialogPanel>
-          {chromeInstall.message ? (
-            <p
-              className={
-                chromeInstall.ok
-                  ? "px-6 text-sm text-muted-foreground"
-                  : "px-6 text-sm text-destructive"
-              }
-            >
-              {chromeInstall.message}
-            </p>
-          ) : null}
-          <DialogFooter>
-            <DialogClose render={<Button type="button" variant="outline" />}>Close</DialogClose>
-            {chromeStatus?.status !== "installed" ? (
-              <Button
-                type="button"
-                disabled={chromeInstall.running}
-                onClick={() => void installChromeExtension()}
-              >
-                {chromeInstall.running ? "Adding to Chrome…" : "Add to Chrome for me"}
-              </Button>
-            ) : null}
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
-
+      {manage ? (
+        <BrowserSetup
+          ru={ru}
+          chrome={chrome}
+          onClose={() => setManage(false)}
+          enabled={canOperate && desktop.enabled && desktop.browserControlEnabled}
+          refresh={refresh}
+        />
+      ) : null}
       <Dialog
-        open={permissionPrompt !== null}
+        open={prompt !== null}
         onOpenChange={(open) => {
-          if (!open) setPermissionPrompt(null);
+          if (!open) setPrompt(null);
         }}
       >
         <DialogPopup className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Allow {permissionPrompt?.label ?? "permission"}</DialogTitle>
+            <DialogTitle>{prompt ? names[prompt.kind][lang] : ""}</DialogTitle>
             <DialogDescription>
-              {APP_BASE_NAME} needs this macOS privacy permission for Computer Use. System Settings
-              will open to the right Privacy &amp; Security list. Turn on the switch for{" "}
-              {APP_BASE_NAME}.
+              {ru
+                ? `В настройках конфиденциальности macOS включи доступ для ${APP_BASE_NAME} и вернись сюда. Статус обновится автоматически.`
+                : `In macOS Privacy & Security, enable ${APP_BASE_NAME} and return here. The status will refresh automatically.`}
             </DialogDescription>
           </DialogHeader>
-          <DialogPanel>
-            {permissionPrompt?.kind === "accessibility" ? (
-              <p>
-                Accessibility lets the agent click and type in other apps without stealing your
-                mouse.
+          {openFailed ? (
+            <DialogPanel>
+              <p role="alert" className="text-sm text-destructive">
+                {ru
+                  ? "Открой системные настройки вручную."
+                  : "Could not open System Settings. Open them manually."}
               </p>
-            ) : (
-              <p>Screen Recording lets the agent take screenshots of apps and displays.</p>
-            )}
-          </DialogPanel>
+            </DialogPanel>
+          ) : null}
           <DialogFooter>
-            <DialogClose render={<Button type="button" variant="outline" />}>Cancel</DialogClose>
-            <Button
-              type="button"
-              onClick={() => {
-                void (async () => {
-                  const pane = permissionPrompt?.kind;
-                  if (!pane) return;
-                  const opened = await openPrivacyPane(pane);
-                  if (opened) setPermissionPrompt(null);
-                })();
-              }}
-            >
-              Open System Settings
+            <DialogClose render={<Button type="button" variant="outline" />}>
+              {ru ? "Отмена" : "Cancel"}
+            </DialogClose>
+            <Button type="button" disabled={opening} onClick={() => void showPermission()}>
+              {ru ? "Открыть настройки" : "Open System Settings"}
             </Button>
           </DialogFooter>
         </DialogPopup>
       </Dialog>
     </SettingsPageContainer>
+  );
+}
+
+function BrowserSetup({
+  ru,
+  chrome,
+  enabled,
+  onClose,
+  refresh,
+}: {
+  ru: boolean;
+  chrome: ChromeStatus | undefined;
+  enabled: boolean;
+  onClose: () => void;
+  refresh: () => Promise<void>;
+}) {
+  const [result, setResult] = useState<{ ok: boolean; detail: string } | null>(null);
+  const [running, setRunning] = useState(false);
+  const bridge = typeof window === "undefined" ? undefined : window.desktopBridge;
+  const install = async () => {
+    if (!enabled || running || !bridge?.installChromeExtension) return;
+    setRunning(true);
+    setResult(null);
+    try {
+      setResult(await bridge.installChromeExtension());
+    } catch {
+      setResult({ ok: false, detail: "" });
+    } finally {
+      setRunning(false);
+      void refresh();
+    }
+  };
+  const path = chrome?.detail.match(
+    /load the unpacked extension from (.+) in chrome:\/\/extensions/i,
+  )?.[1];
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open && !running) onClose();
+      }}
+    >
+      <DialogPopup className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Google Chrome</DialogTitle>
+          <DialogDescription>
+            {ru
+              ? `Расширение ${APP_DISPLAY_NAME} работает в своей группе вкладок. Автоматическая установка откроет Chrome и выполнит шаги ниже.`
+              : `The ${APP_DISPLAY_NAME} extension uses its own group of tabs. Automatic setup opens Chrome and performs the steps below.`}
+          </DialogDescription>
+        </DialogHeader>
+        <DialogPanel>
+          <ol className="list-decimal space-y-3 pl-4 text-sm">
+            <li>
+              {ru ? "Включи режим разработчика на странице " : "Turn on Developer mode at "}
+              <code>chrome://extensions</code>.
+            </li>
+            <li>
+              {ru
+                ? "Нажми «Загрузить распакованное расширение» и выбери папку из комплекта приложения."
+                : "Click Load unpacked and select the folder bundled with the desktop app."}
+              <code className="mt-1 block select-text break-all rounded-lg bg-muted p-2 text-xs">
+                {path ?? "munim-computer-use/chrome-extension"}
+              </code>
+            </li>
+            <li>
+              {ru ? "Проверь идентификатор расширения." : "Check the extension ID."}
+              <code className="mt-1 block select-text break-all text-xs">
+                kgdolgnijopbghhomnblabjkmjhnoage
+              </code>
+            </li>
+          </ol>
+          {chrome ? (
+            <div className="mt-3">
+              <AccessBadge status={chrome.status}>
+                {chromeLabels[chrome.status][ru ? 0 : 1]}
+              </AccessBadge>
+            </div>
+          ) : null}
+          {result ? (
+            <div
+              className={cn("mt-3 text-sm", !result.ok && "text-destructive")}
+              role={result.ok ? "status" : "alert"}
+            >
+              {result.ok
+                ? ru
+                  ? "Установка выполнена. Проверь статус расширения."
+                  : "Setup finished. Check the extension status."
+                : ru
+                  ? "Не удалось установить расширение. Попробуй ручную настройку."
+                  : "Could not install the extension. Try the manual steps."}
+              {result.detail ? (
+                <details className="mt-1 text-xs">
+                  <summary>{ru ? "Подробности" : "Details"}</summary>
+                  <p className="break-words">{result.detail}</p>
+                </details>
+              ) : null}
+            </div>
+          ) : null}
+        </DialogPanel>
+        <DialogFooter>
+          <DialogClose render={<Button disabled={running} type="button" variant="outline" />}>
+            {ru ? "Закрыть" : "Close"}
+          </DialogClose>
+          {bridge?.installChromeExtension && chrome?.status !== "installed" ? (
+            <Button type="button" disabled={running || !enabled} onClick={() => void install()}>
+              {running
+                ? ru
+                  ? "Установка…"
+                  : "Adding to Chrome…"
+                : ru
+                  ? "Установить в Chrome"
+                  : "Add to Chrome for me"}
+            </Button>
+          ) : null}
+        </DialogFooter>
+      </DialogPopup>
+    </Dialog>
   );
 }

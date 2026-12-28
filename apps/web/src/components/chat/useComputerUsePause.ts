@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useSyncExternalStore } from "react";
+import type { DesktopBridge } from "@t3tools/contracts";
 
 type PauseState = {
   paused: boolean | null;
@@ -6,47 +7,101 @@ type PauseState = {
   failure: "read" | "change" | null;
 };
 const initial: PauseState = { paused: null, changing: false, failure: null };
+const inactive = {
+  read: () => initial,
+  subscribe: () => () => {},
+  refreshPause: async () => {},
+  changePause: async (_resume: boolean) => {},
+};
 
-export function useComputerUsePause(enabled = true) {
-  const [state, setState] = useState(initial);
-  const revision = useRef(0);
-  const bridge = enabled ? window.desktopBridge : undefined;
-
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Native Escape can supersede both the initial read and an outstanding resume.
-  useEffect(() => {
-    if (!bridge?.computerUsePause) return;
-    const read = ++revision.current;
-    const unsubscribe = bridge.onComputerUsePauseChange?.((paused) => {
-      revision.current++;
-      setState({ ...initial, paused });
+// Settings, the composer and the floating assistant can all be mounted in a
+// renderer. Only the current request may confirm the shared native state.
+function pauseSource(bridge: DesktopBridge) {
+  let snapshot = initial;
+  let unsubscribe: (() => void) | undefined;
+  let pending: (() => void) | undefined;
+  const listeners = new Set<() => void>();
+  const publish = (next: PauseState) => {
+    snapshot = next;
+    for (const listener of listeners) listener();
+  };
+  const cancel = () => {
+    pending?.();
+    pending = undefined;
+  };
+  const run = async (action?: "pause" | "resume") => {
+    if (!listeners.size || !bridge.computerUsePause) return;
+    cancel();
+    let timer: number | undefined;
+    let invalidate!: () => void;
+    const interrupted = new Promise<void>((resolve, reject) => {
+      invalidate = resolve;
+      timer = window.setTimeout(() => reject(new Error("Desktop did not respond")), 8000);
     });
-    void bridge.computerUsePause().then(
-      (paused) => {
-        if (revision.current === read) setState({ ...initial, paused });
-      },
-      () => {
-        if (revision.current === read) setState({ ...initial, failure: "read" });
-      },
-    );
-    return () => {
-      revision.current++;
-      unsubscribe?.();
-    };
-  }, [bridge]);
-
-  const changePause = async (resume: boolean) => {
-    if (!bridge?.computerUsePause) return;
-    const request = ++revision.current;
-    setState((current) => ({ ...current, changing: true, failure: null }));
+    pending = invalidate;
+    publish(action ? { ...snapshot, changing: true, failure: null } : initial);
     try {
-      const paused = await bridge.computerUsePause(resume ? true : "pause");
-      if (request !== revision.current) return;
-      if (paused === resume) throw new Error("Unconfirmed desktop pause");
-      setState({ ...initial, paused });
+      const paused = await Promise.race([
+        interrupted,
+        action
+          ? bridge.computerUsePause(action === "pause" ? "pause" : true)
+          : bridge.computerUsePause(),
+      ]);
+      if (pending !== invalidate) return;
+      if (typeof paused !== "boolean" || (action && paused !== (action === "pause")))
+        throw new Error("Unconfirmed desktop pause");
+      publish({ ...initial, paused });
     } catch {
-      if (request !== revision.current) return;
-      setState((current) => ({ ...current, changing: false, failure: "change" }));
+      if (pending === invalidate) publish({ ...initial, failure: action ? "change" : "read" });
+    } finally {
+      window.clearTimeout(timer);
+      if (pending === invalidate) pending = undefined;
     }
   };
-  return { ...(bridge ? state : initial), changePause };
+  const subscribe = (listener: () => void) => {
+    listeners.add(listener);
+    if (listeners.size === 1) {
+      unsubscribe = bridge.onComputerUsePauseChange?.((paused) => {
+        cancel();
+        publish({ ...initial, paused });
+      });
+      void run();
+    }
+    return () => {
+      listeners.delete(listener);
+      if (listeners.size) return;
+      unsubscribe?.();
+      unsubscribe = undefined;
+      cancel();
+      snapshot = initial;
+    };
+  };
+  return {
+    read: () => snapshot,
+    subscribe,
+    refreshPause: () => run(),
+    changePause: (resume: boolean) => run(resume ? "resume" : "pause"),
+  };
+}
+const sources = new WeakMap<DesktopBridge, ReturnType<typeof pauseSource>>();
+function sourceFor(bridge: DesktopBridge | undefined) {
+  if (!bridge?.computerUsePause) return inactive;
+  let source = sources.get(bridge);
+  if (!source) {
+    source = pauseSource(bridge);
+    sources.set(bridge, source);
+  }
+  return source;
+}
+export function useComputerUsePause(enabled = true) {
+  const source = sourceFor(
+    enabled && typeof window !== "undefined" ? window.desktopBridge : undefined,
+  );
+  const state = useSyncExternalStore(source.subscribe, source.read, inactive.read);
+  return {
+    ...state,
+    supported: source !== inactive,
+    refreshPause: source.refreshPause,
+    changePause: source.changePause,
+  };
 }

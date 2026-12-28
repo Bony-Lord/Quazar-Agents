@@ -57,10 +57,12 @@ vi.mock("../../speech/useEnvironmentSpeechInput", () => ({
 const threadRef = { environmentId: EnvironmentId.make("local"), threadId: ThreadId.make("t1") };
 function deferred<T>() {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>((fulfill) => {
+  let reject!: (error: Error) => void;
+  const promise = new Promise<T>((fulfill, fail) => {
     resolve = fulfill;
+    reject = fail;
   });
-  return { promise, resolve };
+  return { promise, resolve, reject };
 }
 
 function Harness({
@@ -259,9 +261,11 @@ it("does not bypass pending approvals, send through stale permissions, or route 
   await expect.element(send).toBeDisabled();
   f.allow = false;
   await view.rerender(<Harness busy={false} />);
-  await send.click();
+  await expect.element(send).toBeDisabled();
   expect(f.command).not.toHaveBeenCalled();
   f.allow = true;
+  await view.rerender(<Harness busy />);
+  await view.rerender(<Harness busy={false} />);
   f.command.mockRejectedValueOnce(new Error("network"));
   await send.click();
   await expect
@@ -310,4 +314,46 @@ it("MT mode enables the MT Code window path and adds app-specific guidance", asy
   const call = f.command.mock.calls[0]?.[0] as { input: { message: { text: string } } } | undefined;
   expect(call?.input.message.text).toContain("Не отказывай");
   f.setupMode = false;
+});
+
+it("explains an in-flight pause query and retries a read without resuming desktop input", async () => {
+  setup();
+  const read = deferred<boolean>();
+  const pause = vi
+    .fn()
+    .mockImplementationOnce(() => read.promise)
+    .mockResolvedValueOnce(false);
+  using _bridge = stubGlobal("desktopBridge", { computerUsePause: pause });
+  await using view = await render(<Harness busy={false} />);
+  await view.getByRole("checkbox", { name: "Управление ПК" }).click();
+  await view.getByRole("textbox").fill("заполни форму");
+  const send = view.getByRole("button", { name: "Отправить" });
+  await expect.element(send).toBeDisabled();
+  await expect.element(view.getByRole("button", { name: "Пауза ПК" })).toBeEnabled();
+  expect(view.getByRole("log").element().textContent).toContain("Проверяем паузу ПК");
+  await act(async () => read.reject(new Error("offline")));
+  await view.getByRole("button", { name: "Проверить снова" }).click();
+  await expect.element(send).toBeEnabled();
+  expect(pause.mock.calls).toEqual([[], []]);
+  expect(f.command).not.toHaveBeenCalled();
+});
+it("offers a read-only retry if the inline notice cannot read the pause state", async () => {
+  setup();
+  const pause = vi.fn().mockRejectedValueOnce(new Error("IPC")).mockResolvedValueOnce(true);
+  using _bridge = stubGlobal("desktopBridge", { computerUsePause: pause });
+  await using view = await render(<ComputerUsePausedNotice />);
+  await view.getByRole("button", { name: "Retry" }).click();
+  await expect.element(view.getByRole("button", { name: "Resume" })).toBeVisible();
+  expect(pause.mock.calls).toEqual([[], []]);
+});
+it("disables local control and pause in a chat without operate scope", async () => {
+  setup();
+  f.allow = false;
+  const pause = vi.fn().mockResolvedValue(true);
+  using _bridge = stubGlobal("desktopBridge", { computerUsePause: pause });
+  await using view = await render(<Harness />);
+  await expect.element(view.getByRole("button", { name: "Снять паузу ПК" })).toBeDisabled();
+  await expect.element(view.getByRole("checkbox", { name: "Управление ПК" })).toBeDisabled();
+  await expect.element(view.getByRole("button", { name: "Стоп" })).toBeDisabled();
+  expect(pause.mock.calls).toEqual([[]]);
 });

@@ -125,7 +125,14 @@ do {
 if ($handle -eq 0 -or [MtSmokeWindow]::GetForegroundWindow() -ne $handle) {
     throw 'The runner could not focus the updated application for Quit.'
 }
-[System.Windows.Forms.SendKeys]::SendWait('^q^q')
+# Send two independent chords. A repeated modifier in one SendKeys
+# expression is rejected by Windows Forms before any input is sent.
+[System.Windows.Forms.SendKeys]::SendWait('^q')
+Start-Sleep -Milliseconds 100
+if ($ready.HasExited -or [MtSmokeWindow]::GetForegroundWindow() -ne $handle) {
+    throw 'The verified window lost focus before the second Quit shortcut.'
+}
+[System.Windows.Forms.SendKeys]::SendWait('^q')
 if (!$ready.WaitForExit(30000) -or $ready.ExitCode -ne 0) {
     throw 'The updated app did not exit cleanly via the Quit shortcut.'
 }

@@ -40,6 +40,8 @@
         "sign-macos.ts",
         "prepare-server-compile-cache.cjs",
         "smoke-desktop-app.ts",
+        // Invoked by the installed-app lifecycle check in test-installed-windows.ps1.
+        "smoke-windows-install.ts",
         "verify-windows-desktop-artifact.ts",
         "run-desktop-mcp.ts",
         "fetch-munim-computer-use.ts",

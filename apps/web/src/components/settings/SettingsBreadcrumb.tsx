@@ -1,4 +1,5 @@
 import { msg, useMessages } from "gt-react";
+import { uiText, useUiLocale } from "~/i18n/uiText";
 
 import {
   WorkspaceBreadcrumb,
@@ -25,18 +26,19 @@ function settingsBreadcrumbLabel(pathname: string): string | null {
 
 export function SettingsBreadcrumb({ pathname }: { pathname: string }) {
   const m = useMessages();
+  const locale = useUiLocale();
   const sectionLabel = settingsBreadcrumbLabel(pathname);
 
   return (
     <WorkspaceBreadcrumb ariaLabel="Settings breadcrumb">
       {sectionLabel ? (
         <>
-          <WorkspaceBreadcrumbItem>{m(SETTINGS_LABEL)}</WorkspaceBreadcrumbItem>
+          <WorkspaceBreadcrumbItem>{uiText(m(SETTINGS_LABEL), locale)}</WorkspaceBreadcrumbItem>
           <WorkspaceBreadcrumbSeparator />
         </>
       ) : null}
       <WorkspaceBreadcrumbItem current className="truncate">
-        {m(sectionLabel ?? SETTINGS_LABEL)}
+        {uiText(m(sectionLabel ?? SETTINGS_LABEL), locale)}
       </WorkspaceBreadcrumbItem>
     </WorkspaceBreadcrumb>
   );

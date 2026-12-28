@@ -85,7 +85,7 @@ jobs:
           })
           if ($apps.Count -ne 1) { throw "Expected one unpacked Windows app, found $($apps.Count)" }
           # The upstream fixture uses different migration IDs from this fork.
-          node scripts/smoke-desktop-app.ts --executable $apps[0] --fixture-db scripts/fixtures/desktop-launch/mt-statev2.sqlite --artifacts-dir "$env:RUNNER_TEMP/desktop-launch-check" --check-account-menu --check-direct-chat --check-profile-transfer --check-mt-assistant --check-team --check-catalog
+          node scripts/smoke-desktop-app.ts --executable $apps[0] --fixture-db scripts/fixtures/desktop-launch/mt-statev2.sqlite --artifacts-dir "$env:RUNNER_TEMP/desktop-launch-check" --check-account-menu --check-direct-chat --check-profile-transfer --check-mt-assistant --check-team --check-catalog --check-computer-use
 
       - name: Upload launch diagnostics
         if: failure()

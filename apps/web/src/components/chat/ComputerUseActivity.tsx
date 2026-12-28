@@ -1,5 +1,6 @@
 import { MonitorIcon } from "lucide-react";
 import { useEffect, useState } from "react";
+import { useUiLocale } from "../../i18n/uiText";
 
 const IDLE_GRACE_MS = 2300;
 
@@ -16,6 +17,7 @@ export function ComputerUseActivity({
   }[];
   readonly working: boolean;
 }) {
+  const ru = useUiLocale().startsWith("ru");
   const active =
     working &&
     items.some(
@@ -41,10 +43,16 @@ export function ComputerUseActivity({
     >
       <span
         className="m-2 flex items-center gap-2 rounded-full border bg-background/95 px-3 py-1 text-xs shadow-lg"
-        style={{ borderColor: "#a78bfa66", color: "#a78bfa", boxShadow: "0 0 16px 2px #a78bfa33" }}
+        style={{ borderColor: "#a78bfa80", boxShadow: "0 0 16px 2px #a78bfa30" }}
       >
         <MonitorIcon className="size-3.5" />
-        {active ? "The agent is controlling the computer" : "Waiting for the next action"}
+        {active
+          ? ru
+            ? "Агент управляет компьютером"
+            : "The agent is controlling the computer"
+          : ru
+            ? "Ожидание следующего действия"
+            : "Waiting for the next action"}
       </span>
     </div>
   );

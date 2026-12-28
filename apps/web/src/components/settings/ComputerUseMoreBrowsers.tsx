@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useUiLocale } from "../../i18n/uiText";
 
 import { Button } from "../ui/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
@@ -8,20 +9,27 @@ import { SettingRowTitle, SettingsRow } from "./settingsLayout";
 /** Chromium/Firefox setup disclosure for Computer Use settings. */
 export function ComputerUseMoreBrowsers() {
   const [open, setOpen] = useState(false);
+  const ru = useUiLocale().startsWith("ru");
 
   return (
     <Collapsible open={open} onOpenChange={setOpen}>
       <SettingsRow
         title={
-          <SettingRowTitle icon={<EdgeIcon className="size-5" />}>More browsers</SettingRowTitle>
+          <SettingRowTitle icon={<EdgeIcon className="size-5" />}>
+            {ru ? "Другие браузеры" : "More browsers"}
+          </SettingRowTitle>
         }
-        description="Set up the same extension in other Chromium browsers."
+        description={
+          ru
+            ? "То же расширение для браузеров на Chromium."
+            : "Set up the same extension in other Chromium browsers."
+        }
         control={
           <CollapsibleTrigger
             render={<Button type="button" variant="outline" size="sm" />}
             aria-controls="computer-use-more-browsers"
           >
-            {open ? "Hide" : "Show"}
+            {open ? (ru ? "Скрыть" : "Hide") : ru ? "Показать" : "Show"}
           </CollapsibleTrigger>
         }
       >
@@ -31,8 +39,10 @@ export function ComputerUseMoreBrowsers() {
               <EdgeIcon className="size-6" />
               <div className="min-w-0">
                 <p className="text-sm font-medium text-foreground">Microsoft Edge</p>
-                <p className="text-[13px] text-muted-foreground">
-                  Load the unpacked extension from edge://extensions
+                <p className="text-sm text-muted-foreground">
+                  {ru
+                    ? "Загрузи распакованное расширение на edge://extensions"
+                    : "Load the unpacked extension from edge://extensions"}
                 </p>
               </div>
             </div>
@@ -40,8 +50,10 @@ export function ComputerUseMoreBrowsers() {
               <BraveIcon className="size-6" />
               <div className="min-w-0">
                 <p className="text-sm font-medium text-foreground">Brave</p>
-                <p className="text-[13px] text-muted-foreground">
-                  Same extension via brave://extensions
+                <p className="text-sm text-muted-foreground">
+                  {ru
+                    ? "Установи расширение на brave://extensions"
+                    : "Same extension via brave://extensions"}
                 </p>
               </div>
             </div>
@@ -49,7 +61,9 @@ export function ComputerUseMoreBrowsers() {
               <FirefoxIcon className="size-6" />
               <div className="min-w-0">
                 <p className="text-sm font-medium text-foreground">Firefox</p>
-                <p className="text-[13px] text-muted-foreground">Not supported yet</p>
+                <p className="text-sm text-muted-foreground">
+                  {ru ? "Пока не поддерживается" : "Not supported yet"}
+                </p>
               </div>
             </div>
           </div>

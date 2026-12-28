@@ -18,6 +18,8 @@ describe("desktop activity proxy", () => {
     const phases: string[] = [];
     let activePeer: NodeNet.Socket | undefined;
     let paused = false;
+    let rejectHeartbeat = false;
+    let rejected = false;
     let allowInput: (() => void) | undefined;
     let sawPrepare: (() => void) | undefined;
     const prepared = new Promise<void>((resolve) => {
@@ -29,7 +31,15 @@ describe("desktop activity proxy", () => {
         const event = JSON.parse(line) as { id: number; phase: string };
         phases.push(event.phase);
         const reply = () => peer.write(`${JSON.stringify({ id: event.id, ok: !paused })}\n`);
-        if (event.phase === "prepare") {
+        if (event.phase === "active" && rejectHeartbeat) {
+          // A second pulse would mean the helper kept running after the refusal.
+          if (rejected)
+            peer.write(JSON.stringify({ event: "escape", message: "ignored the refusal" }) + "\n");
+          else {
+            rejected = true;
+            peer.write(JSON.stringify({ id: event.id, ok: false, message: "warning lost" }) + "\n");
+          }
+        } else if (event.phase === "prepare") {
           allowInput = reply;
           sawPrepare?.();
         } else reply();
@@ -50,7 +60,7 @@ describe("desktop activity proxy", () => {
         }
         if (msg.method === "notifications/initialized") { ready = true; return; }
         if (!ready) throw new Error("native handshake required");
-        if (msg.id === 3) { process.stderr.write("native action pending\\n"); return; }
+        if (msg.id === 3 || msg.id === 6) { process.stderr.write("native action pending\\n"); return; }
         console.log(JSON.stringify({ id: msg.id, result: msg.params.arguments }));
       });
     `;
@@ -106,6 +116,22 @@ describe("desktop activity proxy", () => {
       paused = false;
       send(5, "get_app_state");
       expect(JSON.parse((await lines.next()).value!)).toEqual({ id: 5, result: { ocr: "never" } });
+      rejectHeartbeat = true;
+      const nextWarning = new Promise<void>((resolve) => {
+        sawPrepare = resolve;
+      });
+      send(6, "click");
+      await nextWarning;
+      allowInput?.();
+      expect(JSON.parse((await lines.next()).value!)).toMatchObject({
+        id: 6,
+        result: { isError: true, content: [{ text: "warning lost" }] },
+      });
+      send(7, "get_app_state");
+      expect(JSON.parse((await lines.next()).value!)).toMatchObject({
+        id: 7,
+        result: { ocr: "never" },
+      });
     } finally {
       child.stdin.end();
       await new Promise<void>((resolve) => {

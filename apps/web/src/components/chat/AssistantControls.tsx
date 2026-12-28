@@ -14,6 +14,8 @@ import {
   MicIcon,
   MonitorIcon,
   PauseIcon,
+  RefreshCwIcon,
+  Settings2Icon,
   PlayIcon,
   XIcon,
 } from "lucide-react";
@@ -26,7 +28,7 @@ import {
   useVoiceTranscriptionDestination,
 } from "../../speech/useEnvironmentSpeechInput";
 import { usePrimaryEnvironment } from "../../state/environments";
-import { readEnvironmentScope } from "../../state/session";
+import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
 import { threadEnvironment } from "../../state/threads";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { MtAssistantSwitch } from "./MtAssistantSwitch";
@@ -72,7 +74,14 @@ export default function AssistantControls({
   });
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const [control, setControl] = useState(() => mtAssistantActive && desktopEnabled);
-  const { paused, changing: changingPause, failure, changePause } = useComputerUsePause(local);
+  const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
+  const {
+    paused,
+    changing: changingPause,
+    failure,
+    changePause,
+    refreshPause,
+  } = useComputerUsePause(local && desktopEnabled);
   const [sending, setSending] = useAtom(sendingAtom(scopedThreadKey(threadRef)));
   const [stopping, setStopping] = useState(false);
   const [error, setError] = useState("");
@@ -111,7 +120,9 @@ export default function AssistantControls({
   const actions = assistantActivity(projection.turnItems, ru);
   const doing = busy && actions.some((action) => action.running);
   const desktop = control && desktopEnabled && projection.thread.interactionMode !== "plan";
+  const checking = desktopEnabled && local && !failure && paused === null;
   const safeToSend =
+    canOperate &&
     !sending &&
     !stopping &&
     !speech.blocksSubmission &&
@@ -120,19 +131,46 @@ export default function AssistantControls({
     !(desktop && local && (paused !== false || changingPause || failure));
   const last = projection.messages.findLast((message) => message.role === "assistant")?.text;
   const excerpt = last
-    ?.split(/(?:\x60{3,}|~{3,})mt-panel/)[0]
+    ?.split(/(?:\x60{3,}|~{3,})mt-(?:panel|settings|html)/, 1)[0]
     ?.trim()
     .slice(-460);
   const pauseError =
     failure === "change"
       ? ru
-        ? "Не удалось изменить паузу управления ПК"
-        : "Could not change the desktop pause state"
-      : failure === "read" && desktop
+        ? "Не удалось подтвердить смену режима. Проверь состояние ПК."
+        : "Could not confirm the change. Check the desktop status."
+      : failure === "read"
         ? ru
-          ? "Не удалось проверить паузу ПК. Нажми «Пауза ПК» и затем сними паузу."
-          : "Could not check the desktop pause state. Pause the PC and then resume."
+          ? "Не удалось проверить паузу ПК."
+          : "Could not check the desktop pause state."
         : "";
+  const desktopStatus = !canOperate
+    ? ru
+      ? "Нет прав на управление чатом"
+      : "This chat is read-only"
+    : changingPause
+      ? ru
+        ? "Меняем состояние…"
+        : "Updating…"
+      : checking
+        ? ru
+          ? "Проверяем паузу ПК…"
+          : "Checking desktop pause…"
+        : failure
+          ? ru
+            ? "Состояние неизвестно"
+            : "Status unknown"
+          : paused
+            ? ru
+              ? "Управление приостановлено"
+              : "Desktop paused"
+            : desktop
+              ? ru
+                ? "Ввод разрешён"
+                : "Input allowed"
+              : ru
+                ? "Сообщение в чат"
+                : "Chat message";
   const allow = () => readEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const submit = async () => {
     if (!safeToSend || !allow()) return;
@@ -214,7 +252,7 @@ export default function AssistantControls({
         <button
           type="button"
           className="shrink-0 rounded-lg bg-destructive/10 px-2.5 py-1.5 text-xs font-medium text-destructive"
-          disabled={(!busy && !sending && !doing) || stopping}
+          disabled={!canOperate || (!busy && !sending && !doing) || stopping}
           onClick={() => void stop()}
         >
           <CircleStopIcon className="mr-1 inline-block" size={14} />
@@ -232,37 +270,77 @@ export default function AssistantControls({
         }}
         onActiveChange={(active) => setControl(active && desktopEnabled)}
       />
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+      <div
+        data-work-part="control"
+        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-background/80 px-2.5 py-2 text-xs"
+      >
         {desktopEnabled && projection.thread.interactionMode !== "plan" ? (
-          <label className="flex items-center gap-1.5">
+          <label className="flex min-w-0 flex-1 items-center gap-2">
             <input
               type="checkbox"
               checked={desktop}
+              aria-label={guideLabel}
+              disabled={!canOperate}
               onChange={(event) => setControl(event.target.checked)}
             />
-            {guideLabel}
+            <span className="min-w-0">
+              <span className="block font-medium">{guideLabel}</span>
+              <span className="block text-2xs leading-snug text-muted-foreground">
+                {desktopStatus}
+              </span>
+            </span>
           </label>
         ) : (
           <button
             type="button"
-            className="underline"
+            className="flex items-center gap-1.5 font-medium text-primary underline-offset-2 hover:underline"
             onClick={() => void navigate({ to: "/settings/computer-use" })}
           >
+            <Settings2Icon size={14} />
             {ru ? "Настроить управление ПК" : "Set up desktop control"}
           </button>
         )}
         {local && desktopEnabled ? (
           <button
             type="button"
-            className="flex items-center gap-1"
-            disabled={changingPause}
+            className="flex items-center gap-1 rounded-lg border border-border bg-card px-2 py-1.5 font-medium hover:bg-accent disabled:opacity-50"
+            disabled={!canOperate || changingPause}
             onClick={() => {
-              if (allow()) void changePause(paused === true);
+              if (!allow()) {
+                setError(ru ? "Нет прав на управление чатом" : "This chat is read-only");
+                return;
+              }
+              if (failure) void refreshPause();
+              else void changePause(paused === true);
             }}
           >
-            {paused ? <PlayIcon size={12} /> : <PauseIcon size={12} />}
-            {paused ? (ru ? "Снять паузу ПК" : "Resume PC") : ru ? "Пауза ПК" : "Pause PC"}
+            {failure ? (
+              <RefreshCwIcon size={13} />
+            ) : paused ? (
+              <PlayIcon size={13} />
+            ) : (
+              <PauseIcon size={13} />
+            )}
+            {failure
+              ? ru
+                ? "Проверить снова"
+                : "Retry"
+              : paused
+                ? ru
+                  ? "Снять паузу ПК"
+                  : "Resume PC"
+                : ru
+                  ? "Пауза ПК"
+                  : "Pause PC"}
           </button>
+        ) : null}
+        {desktop && local && !paused && !checking && !failure ? (
+          <span className="w-full text-2xs text-muted-foreground">
+            <kbd className="rounded border border-border px-1 text-foreground">Esc</kbd>{" "}
+            {ru
+              ? "приостановит ввод на ПК. «Стоп» прервёт задачу."
+              : "pauses desktop input. Stop interrupts the task."}
+          </span>
         ) : null}
       </div>
       <div
@@ -270,25 +348,27 @@ export default function AssistantControls({
         role="log"
       >
         <div className="mb-1.5 font-medium" role="status">
-          {pending
-            ? ru
-              ? "Ожидается ответ в чате"
-              : "Answer required in chat"
-            : paused
+          {desktop && (failure || checking || changingPause || !canOperate)
+            ? desktopStatus
+            : pending
               ? ru
-                ? "Управление приостановлено"
-                : "Desktop paused"
-              : doing
+                ? "Ожидается ответ в чате"
+                : "Answer required in chat"
+              : paused
                 ? ru
-                  ? "Выполняется действие"
-                  : "Acting on screen"
-                : busy
+                  ? "Управление приостановлено"
+                  : "Desktop paused"
+                : doing
                   ? ru
-                    ? "Агент работает"
-                    : "Working"
-                  : ru
-                    ? "Готов к задаче"
-                    : "Ready"}
+                    ? "Выполняется действие"
+                    : "Acting on screen"
+                  : busy
+                    ? ru
+                      ? "Агент работает"
+                      : "Working"
+                    : ru
+                      ? "Готов к задаче"
+                      : "Ready"}
         </div>
         {actions.map((action) => (
           <div key={action.id} className="flex items-center gap-2 py-1">

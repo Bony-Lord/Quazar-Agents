@@ -121,7 +121,7 @@ export function runDesktopActivityProxy(binary: string, args: readonly string[] 
         }
         if (message.event === "escape") {
           escapeVersion++;
-          stopChild(stopped);
+          stopChild(message.message ?? stopped);
           return;
         }
         const request = message.id === undefined ? undefined : requests.get(message.id);
@@ -139,16 +139,39 @@ export function runDesktopActivityProxy(binary: string, args: readonly string[] 
     await connect();
     return await new Promise<{ ok: boolean; message?: string }>((resolve, reject) => {
       const id = ++sequence,
-        timer = setTimeout(() => {
-          requests.delete(id);
-          reject(Error("Activity warning unavailable"));
-        }, 5000);
+        timer = setTimeout(
+          () => {
+            requests.delete(id);
+            reject(Error("Activity warning unavailable"));
+          },
+          phase === "active" ? 2500 : 5000,
+        );
       requests.set(id, { resolve, reject, timer });
       socket!.write(`${JSON.stringify({ id, scopeId, phase })}\n`);
     });
   };
+  let checking = false;
   const heartbeat = setInterval(() => {
-    if (running.size) void notify("active").catch(() => {});
+    if (!pipe || !child || !running.size || checking) return;
+    const native = child;
+    checking = true;
+    // Keep at most one renewal in flight. A denial or a timed-out warning
+    // must stop the current helper without interrupting its replacement.
+    const deny = (message: string) => {
+      if (child !== native || !running.size) return;
+      escapeVersion++;
+      stopChild(message);
+    };
+    void notify("active")
+      .then(
+        ({ ok, message }) => {
+          if (!ok) deny(message ?? "Computer control warning unavailable");
+        },
+        () => deny("Computer control warning unavailable"),
+      )
+      .finally(() => {
+        checking = false;
+      });
   }, 1000);
   const startChild = (reinitialize: boolean): Promise<Child> => {
     const native = spawn();
@@ -244,9 +267,12 @@ export function runDesktopActivityProxy(binary: string, args: readonly string[] 
           }
           if (closed) return;
           const native = child ?? (await startChild(request.method !== "initialize"));
-          if (control && !(await notify("prepare")).ok) {
-            refuse(request.id, stopped);
-            return;
+          if (control) {
+            const permission = await notify("prepare");
+            if (!permission.ok) {
+              refuse(request.id, permission.message ?? stopped);
+              return;
+            }
           }
           if (closed) return;
           if (version !== escapeVersion || child !== native) {

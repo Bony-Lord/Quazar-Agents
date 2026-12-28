@@ -9,17 +9,16 @@ import * as NodeOS from "node:os";
 import { app, BrowserWindow, globalShortcut, screen } from "electron";
 import { COMPUTER_USE_PAUSE_STATE_CHANNEL } from "../ipc/channels.ts";
 
+import {
+  activityCopy,
+  activityOverlayHtml,
+  activityOverlayUpdate,
+  type ActivityPhase as Phase,
+} from "./activityOverlay.ts";
+
 export const COMPUTER_WARNING_MS = 650;
 export const COMPUTER_IDLE_MS = 2300;
 const LEASE_MS = 4000;
-type Phase = "prepare" | "active" | "waiting" | "done" | "stopped";
-const labels: Record<Phase, string> = {
-  prepare: "Агент начнёт управление · Esc остановит",
-  active: "Агент управляет компьютером · Esc остановит",
-  waiting: "Ожидание следующего действия · Esc остановит",
-  done: "Управление завершено",
-  stopped: "Управление остановлено",
-};
 const windows = new Map<number, BrowserWindow>();
 const windowLoads = new Map<number, Promise<void>>();
 const peers = new Set<NodeNet.Socket>();
@@ -27,13 +26,16 @@ const leases = new Map<NodeNet.Socket, ReturnType<typeof setTimeout>>();
 let state: Phase | null = null;
 let finish: ReturnType<typeof setTimeout> | undefined;
 let warning: Promise<void> | undefined;
+let controlRevision = 0;
 let paused = false;
 let escRegistered = false;
 let stopMarker: string | undefined;
 
 function render(next: Phase): Promise<void> {
   state = next;
-  const drawing = [...screen.getAllDisplays()].map(async (display) => {
+  const displays = screen.getAllDisplays();
+  if (!displays.length) return Promise.reject(new Error("No display for the warning"));
+  const drawing = displays.map(async (display) => {
     let window = windows.get(display.id);
     if (!window || window.isDestroyed()) {
       window = new BrowserWindow({
@@ -52,27 +54,42 @@ function render(next: Phase): Promise<void> {
       window.setIgnoreMouseEvents(true);
       window.setAlwaysOnTop(true, "screen-saver");
       windows.set(display.id, window);
-      const html = `<!doctype html><meta charset="utf-8"><style>
-      body{margin:0;overflow:hidden;background:transparent}
-      .frame{position:fixed;inset:0;background:linear-gradient(90deg,#9163ff55,transparent 25px,transparent calc(100% - 25px),#9163ff55);border-left:2px solid #a78bfa99;border-right:2px solid #a78bfa99;opacity:1;transition:opacity .45s}
-      .status{position:absolute;top:8px;left:50%;transform:translateX(-50%);padding:7px 14px;border-radius:20px;color:#ede9fe;background:#211935ed;font:13px system-ui;border:1px solid #a78bfa88}
-      body[data-phase=done] .frame,body[data-phase=stopped] .frame{opacity:0}
-      </style><div class="frame"></div><div class="status" role="status"></div>`;
-      const load = window.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+      const load = window.loadURL(
+        `data:text/html;charset=utf-8,${encodeURIComponent(activityOverlayHtml)}`,
+      );
       windowLoads.set(display.id, load);
     }
     await windowLoads.get(display.id);
-    if (window.isDestroyed()) return;
-    const value = state ?? next;
-    await window.webContents.executeJavaScript(
-      `document.body.dataset.phase=${JSON.stringify(value)};document.querySelector('.status').textContent=${JSON.stringify(labels[value])};`,
-    );
+    if (window.isDestroyed() || windows.get(display.id) !== window || state === null) {
+      throw new Error("Warning window closed");
+    }
+    await window.webContents.executeJavaScript(activityOverlayUpdate(state));
+    if (window.isDestroyed() || windows.get(display.id) !== window) {
+      throw new Error("Warning window closed");
+    }
     if (!window.isVisible()) window.showInactive();
   });
   return Promise.all(drawing).then(() => {});
 }
 
+function warningVisible(): boolean {
+  const displays = screen.getAllDisplays();
+  // A monitor can be disconnected or its overlay can disappear between
+  // commands. A stale "active" phase alone must not renew an input lease.
+  return (
+    displays.length > 0 &&
+    displays.every(({ id }) => {
+      const window = windows.get(id);
+      return (
+        window && !window.isDestroyed() && window.isVisible() && !window.webContents.isCrashed()
+      );
+    })
+  );
+}
+
 function closeOverlay(): void {
+  controlRevision++;
+  warning = undefined;
   for (const window of windows.values()) if (!window.isDestroyed()) window.destroy();
   windows.clear();
   windowLoads.clear();
@@ -110,6 +127,9 @@ function publishPause(): void {
   }
 }
 export function pauseComputerUse(): void {
+  if (paused) return;
+  controlRevision++;
+  warning = undefined;
   paused = true;
   if (stopMarker) {
     try {
@@ -121,9 +141,10 @@ export function pauseComputerUse(): void {
   }
   for (const lease of leases.values()) clearTimeout(lease);
   leases.clear();
-  for (const peer of peers) peer.write('{"event":"escape"}\n');
+  const message = JSON.stringify({ event: "escape", message: activityCopy().paused });
+  for (const peer of peers) if (!peer.destroyed) peer.write(message + "\n");
   publishPause();
-  end("stopped");
+  if (state) end("stopped");
 }
 export function resumeComputerUse(): void {
   if (stopMarker) NodeFS.rmSync(stopMarker, { force: true });
@@ -134,10 +155,30 @@ export function isComputerUsePaused(): boolean {
   return paused;
 }
 
+function createActivityEndpoint() {
+  // oxlint-disable-next-line t3code/no-global-process-runtime -- The standalone helper speaks a named pipe on Windows and a Unix socket elsewhere.
+  if (NodeOS.platform() === "win32") {
+    return { pipe: `\\\\.\\pipe\\mtcode-computer-${NodeCrypto.randomUUID()}` };
+  }
+  // A mode-0700 directory keeps the socket private. Unix sockets can silently
+  // truncate long paths, particularly under a macOS temporary directory.
+  const temp = NodeOS.tmpdir();
+  const base = NodePath.isAbsolute(temp) && Buffer.byteLength(temp) < 80 ? temp : "/tmp";
+  const directory = NodeFS.mkdtempSync(NodePath.join(base, "mt-cu-"));
+  return { pipe: NodePath.join(directory, "ipc"), directory };
+}
+
 export function startComputerActivityBridge(): void {
-  // oxlint-disable-next-line t3code/no-global-process-runtime -- This process-level bridge is created before the Effect runtime.
-  if (NodeOS.platform() !== "win32") return;
-  const pipe = `\\\\.\\pipe\\mtcode-computer-${NodeCrypto.randomUUID()}`;
+  let endpoint: ReturnType<typeof createActivityEndpoint>;
+  try {
+    endpoint = createActivityEndpoint();
+  } catch {
+    // Keep the proxy enabled but unreachable instead of running the helper
+    // directly if a private local endpoint cannot be created.
+    process.env.MTCODE_ACTIVITY_PIPE = `/mt-cu-unavailable-${NodeCrypto.randomUUID()}/ipc`;
+    return;
+  }
+  const { pipe, directory } = endpoint;
   process.env.MTCODE_ACTIVITY_PIPE = pipe;
   const server = NodeNet.createServer((peer) => {
     peers.add(peer);
@@ -162,7 +203,7 @@ export function startComputerActivityBridge(): void {
           if (!peer.destroyed) peer.write(`${JSON.stringify({ id: request.id, ok, message })}\n`);
         };
         if (paused) {
-          send(false, "Управление остановлено. Снимите паузу в поле ввода MT Code.");
+          send(false, activityCopy().paused);
           return;
         }
         if (request.phase === "check") {
@@ -178,36 +219,68 @@ export function startComputerActivityBridge(): void {
           send(false);
           return;
         }
-        if (!escRegistered) escRegistered = globalShortcut.register("Escape", pauseComputerUse);
+        if (request.phase === "active" && !leases.has(peer)) {
+          send(false, activityCopy().failed);
+          return;
+        }
         if (!escRegistered) {
-          send(false, "Esc занят другим приложением. Управление не началось.");
+          try {
+            escRegistered = globalShortcut.register("Escape", pauseComputerUse);
+          } catch {
+            escRegistered = false;
+          }
+        }
+        if (!escRegistered) {
+          send(false, activityCopy().unavailable);
           return;
         }
         if (finish) clearTimeout(finish);
         keepAlive(peer);
+        const revision = controlRevision;
         if (!warning && (!state || state === "done" || state === "stopped")) {
-          warning = render("prepare")
+          const pending = render("prepare")
             .then(() => new Promise<void>((resolve) => setTimeout(resolve, COMPUTER_WARNING_MS)))
             .finally(() => {
-              warning = undefined;
+              if (warning === pending) warning = undefined;
             });
+          warning = pending;
         }
+        // A quick resume must never allow an action that was pending at Esc.
+        const current = () =>
+          revision === controlRevision && !paused && !peer.destroyed && leases.has(peer);
         try {
           if (warning) await warning;
-          if (paused || peer.destroyed) {
-            send(false);
+          if (!current()) {
+            send(false, activityCopy().paused);
             return;
           }
+          if (!warningVisible()) throw new Error("Warning is no longer visible");
           if (state !== "active") await render("active");
-          send(!paused);
+          send(current());
         } catch {
-          release(peer);
-          send(false, "Не удалось показать предупреждение. Управление не началось.");
+          if (revision === controlRevision) {
+            // A failed warning must not turn into a waiting state that skips
+            // the next warning. Drop the failed windows and require a retry.
+            for (const lease of leases.values()) clearTimeout(lease);
+            leases.clear();
+            closeOverlay();
+          }
+          send(false, activityCopy().failed);
         }
       })().catch(() => peer.destroy());
     });
   });
-  server.on("error", () => {});
+  const removeEndpoint = () => {
+    if (!directory) return;
+    try {
+      // Node unlinks its socket on close. Remove only our empty directory.
+      NodeFS.rmdirSync(directory);
+    } catch {
+      // The OS may already have removed the temporary directory.
+    }
+  };
+  server.once("close", removeEndpoint);
+  server.on("error", removeEndpoint);
   server.listen(pipe).unref();
   void app.whenReady().then(() => {
     stopMarker = NodePath.join(app.getPath("userData"), "computer-use.paused");

@@ -37,6 +37,7 @@ const { values } = NodeUtil.parseArgs({
     "fixture-db": { type: "string", default: FIXTURE_DB },
     "artifacts-dir": { type: "string" },
     "check-account-menu": { type: "boolean" },
+    "check-computer-use": { type: "boolean" },
     "check-team": { type: "boolean" },
     "check-catalog": { type: "boolean" },
     "check-nebula": { type: "boolean" },
@@ -666,14 +667,28 @@ try {
           });
           const sceneOption = (value: string) =>
             page.locator(`[data-space-scene-settings] label:has(input[value="${value}"])`);
+          const palette = (value: string) =>
+            page.locator(`[data-space-preset-settings] label:has(input[value="${value}"])`);
+          for (const [style, value] of ["orbit", "tide", "copper", "veil"].entries()) {
+            await palette(value).click({ timeout: 8000 });
+            await sky
+              .and(page.locator(`[data-scene="${style}"]`))
+              .waitFor({ state: "attached", timeout: 6000 });
+          }
           await sceneOption("still").click({ timeout: 8000 });
           await page.locator('[data-nebula="still"]').waitFor({ state: "attached", timeout: 8000 });
           await live.waitFor({ state: "hidden", timeout: 3000 });
           if ((await moving()).length) throw new Error("Still sky is animated.");
+          if ((await sky.locator("[data-world]:visible").count()) < 2)
+            throw new Error("Still mode lost its planet composition.");
           await page.reload({ waitUntil: "domcontentloaded" });
           await sceneOption("still")
             .locator("input:checked")
             .waitFor({ state: "attached", timeout: 8000 });
+          await palette("veil")
+            .locator("input:checked")
+            .waitFor({ state: "attached", timeout: 6000 });
+          await palette("auto").click();
           await sceneOption("off").click();
           await returnToChat();
           await sky.waitFor({ state: "hidden", timeout: 5000 });
@@ -1002,6 +1017,89 @@ try {
       if (received.length !== expectedTotal)
         throw new Error("Opening comparison triggered a model request.");
       console.log("Model comparison and custom model lookup passed without a live model request.");
+    }
+    if (values["check-computer-use"]) {
+      step = "checking Computer Use status and pause in a disposable profile";
+      const userData = await app.evaluate(({ app }) => app.getPath("userData"));
+      const relative = NodePath.relative(home, userData);
+      if (relative.startsWith("..") || NodePath.isAbsolute(relative) || !relative)
+        throw new Error("Computer Use checks need an isolated desktop profile.");
+      const marker = NodePath.join(userData, "computer-use.paused");
+      if (NodeFS.existsSync(marker)) throw new Error("Unexpected existing computer pause marker.");
+      const openControl = async () => {
+        await page.evaluate(() => {
+          window.location.hash = "/settings/computer-use";
+        });
+        await page.locator("[data-computer-control]").waitFor({ timeout: STEP_TIMEOUT_MS });
+      };
+      await openControl();
+      const toggle = page.getByRole("switch", {
+        name: values.russian ? "Разрешить управление ПК" : "Enable Computer Use",
+        exact: true,
+      });
+      const enabled = await toggle.isChecked();
+      if (!enabled) await toggle.click();
+      const ready = page.locator(
+        '[data-computer-control="ready"], [data-computer-control="permission"]',
+      );
+      await ready.waitFor({ timeout: STEP_TIMEOUT_MS });
+      await ready
+        .getByRole("button", { name: values.russian ? "Пауза ввода" : "Pause input" })
+        .click();
+      const held = page.locator('[data-computer-control="paused"]');
+      await held.waitFor({ timeout: STEP_TIMEOUT_MS });
+      if (!NodeFS.existsSync(marker)) throw new Error("Pause did not persist.");
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await openControl();
+      await held.waitFor({ timeout: STEP_TIMEOUT_MS });
+      await held.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: NodePath.join(artifactsDir, "computer-use.png") });
+      if (values["check-workspace"]) {
+        const window = await app.browserWindow(page);
+        const bounds = await window.evaluate((w) => w.getBounds());
+        try {
+          await window.evaluate((w) => w.setSize(800, 640));
+          await held.scrollIntoViewIfNeeded();
+          const fits = await held.evaluate((el) => {
+            const button = el.querySelector("button");
+            if (!button) return false;
+            const rect = button.getBoundingClientRect();
+            const parent = el.getBoundingClientRect();
+            return (
+              rect.width > 0 &&
+              rect.left >= parent.left &&
+              rect.right <= parent.right + 1 &&
+              rect.right <= innerWidth &&
+              el.scrollWidth <= el.clientWidth + 1
+            );
+          });
+          if (!fits) throw new Error("Computer control clips the resume action at compact width.");
+          await page.screenshot({ path: NodePath.join(artifactsDir, "computer-use-compact.png") });
+        } finally {
+          await window.evaluate((w, rect) => w.setBounds(rect), bounds);
+          await window.dispose();
+        }
+      }
+      const heading = page
+        .locator('header nav li[aria-current="page"]')
+        .filter({ visible: true })
+        .last();
+      const expectedTitle = values.russian ? "Управление ПК" : "Computer Use";
+      if ((await heading.innerText({ timeout: 5000 })).trim() !== expectedTitle)
+        throw new Error("Computer control breadcrumb language differs from the sidebar.");
+      await held
+        .getByRole("button", { name: values.russian ? "Возобновить ввод" : "Resume input" })
+        .click();
+      await ready.waitFor({ timeout: STEP_TIMEOUT_MS });
+      if (NodeFS.existsSync(marker)) throw new Error("Resume left the pause marker in place.");
+      if (!enabled) {
+        await toggle.click();
+        await page.locator('[data-computer-control="off"]').waitFor({ timeout: STEP_TIMEOUT_MS });
+      }
+      await returnToChat();
+      console.log(
+        "Computer Use pause, renderer reload, resume and restoration passed without controlling the host.",
+      );
     }
     if (values["check-profile-transfer"]) {
       step = "selecting a saved conversation for profile transfer";

@@ -11,6 +11,7 @@ import { usePasteToFocusComposer } from "./chat/usePasteToFocusComposer";
 import { MonitorIcon } from "lucide-react";
 import { Button } from "./ui/button";
 import { toggleComputerView } from "../computerViewBus";
+import { useUiLocale } from "../i18n/uiText";
 import { useComputerUsePermissions } from "../hooks/useComputerUsePermissions";
 import { isComputerHomeWorkspace } from "../lib/chatThreadActions";
 import { resolveNewThreadRuntimeMode } from "@t3tools/shared/serverSettings";
@@ -621,7 +622,7 @@ export default function ChatView(props: ChatViewProps) {
   })();
   const settings = useEnvironmentSettings(environmentId);
   const primaryServerSettings = useAtomValue(primaryServerSettingsAtom);
-  const computerUsePermissions = useComputerUsePermissions();
+  const ruDesktop = useUiLocale().startsWith("ru");
   const [computerUsePermissionBannerDismissed, setComputerUsePermissionBannerDismissed] =
     useState(false);
   const clientSettingsHydrated = useClientSettingsHydrated();
@@ -1303,6 +1304,12 @@ export default function ChatView(props: ChatViewProps) {
   const isComputerHomeWorkspaceActive = isComputerHomeWorkspace(
     activeProject?.workspaceRoot,
     activeEnvironment?.serverConfig?.environment.homeDirectory,
+  );
+  const computerUsePermissions = useComputerUsePermissions(
+    isComputerHomeWorkspaceActive &&
+      primaryEnvironment?.environmentId === environmentId &&
+      primaryServerSettings.desktopControl.enabled &&
+      !computerUsePermissionBannerDismissed,
   );
   const activeEnvironmentUnavailable =
     activeEnvironment !== null && activeEnvironment.connection.phase !== "connected";
@@ -2759,23 +2766,35 @@ export default function ChatView(props: ChatViewProps) {
       return null;
     }
     const missing = computerUsePermissions.missing;
-    const labels = missing.map((permission) =>
-      permission.kind === "accessibility" ? "Accessibility" : "Screen Recording",
+    const labels = missing.map(({ kind }) =>
+      kind === "accessibility"
+        ? ruDesktop
+          ? "Универсальный доступ"
+          : "Accessibility"
+        : ruDesktop
+          ? "Запись экрана"
+          : "Screen Recording",
     );
     const first = missing[0];
     if (!first) return null;
+    const canOpen = computerUsePermissions.state?.platform === "darwin";
+    const open = async () => {
+      if (canOpen && (await computerUsePermissions.openPermission(first))) return;
+      await navigate({ to: "/settings/computer-use" });
+    };
     return {
       id: "computer-use-permissions",
       variant: "warning",
       icon: <MonitorIcon />,
-      title: "Computer Use needs permission to use the pointer",
-      // The button also repairs a grant that macOS still lists as enabled but
-      // refuses (the stored code requirement no longer matches the app after a
-      // re-sign), so "Open Settings" undersells what pressing it does.
-      description: `Grant ${labels.join(" and ")} so the agent can click, type, and take screenshots without moving your mouse. If macOS already shows this app as allowed, pressing Fix re-asks (the old approval no longer matches this build).`,
+      title: ruDesktop
+        ? "Проверь разрешения для управления ПК"
+        : "Check computer control permissions",
+      description: ruDesktop
+        ? `Нужны разрешения «${labels.join("» и «")}». После изменения вернись в MT Code для повторной проверки.`
+        : `Allow ${labels.join(" and ")} and return to MT Code to check again.`,
       actions: (
-        <Button size="xs" onClick={() => void computerUsePermissions.openPermission(first)}>
-          Fix permissions
+        <Button size="xs" onClick={() => void open()}>
+          {ruDesktop ? "Проверить права" : "Fix permissions"}
         </Button>
       ),
       onDismiss: () => setComputerUsePermissionBannerDismissed(true),

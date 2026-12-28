@@ -3752,7 +3752,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
               </div>
             </div>
 
-            {!backgroundThread && environmentId === primaryEnvironmentId ? (
+            {!backgroundThread && canOperateThread && environmentId === primaryEnvironmentId ? (
               <ComputerUsePausedNotice />
             ) : null}
             <ComposerPromptLengthValidation
