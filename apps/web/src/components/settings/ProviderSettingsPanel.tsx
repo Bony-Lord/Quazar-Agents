@@ -250,7 +250,7 @@ const RUNTIME_MODE_OPTIONS: ReadonlyArray<{
 ];
 
 function runtimeModeLabel(mode: RuntimeMode): string {
-  return RUNTIME_MODE_OPTIONS.find((option) => option.value === mode)?.label ?? mode;
+  return uiText(RUNTIME_MODE_OPTIONS.find((option) => option.value === mode)?.label ?? mode);
 }
 
 function managedSettingDenial(
@@ -1612,7 +1612,7 @@ export function EnvironmentProviderSettings({
                     value={option.value}
                     disabled={managedRuntimeModeDenial(managedPolicy, option.value) !== undefined}
                   >
-                    {option.label}
+                    {uiText(option.label)}
                   </SelectItem>
                 ))}
               </SelectPopup>
@@ -2587,12 +2587,12 @@ function ProviderInstanceRow({
                   <SelectValue>
                     {providerRuntimeModeDefault
                       ? runtimeModeLabel(providerRuntimeModeDefault)
-                      : `Default (${runtimeModeLabel(defaultRuntimeMode)})`}
+                      : uiFormat("Default ({0})", [runtimeModeLabel(defaultRuntimeMode)])}
                   </SelectValue>
                 </SelectTrigger>
                 <SelectPopup align="end" alignItemWithTrigger={false}>
                   <SelectItem value="inherit">
-                    Default ({runtimeModeLabel(defaultRuntimeMode)})
+                    {uiFormat("Default ({0})", [runtimeModeLabel(defaultRuntimeMode)])}
                   </SelectItem>
                   {RUNTIME_MODE_OPTIONS.map((option) => (
                     <SelectItem
@@ -2600,7 +2600,7 @@ function ProviderInstanceRow({
                       value={option.value}
                       disabled={managedRuntimeModeDenial(managedPolicy, option.value) !== undefined}
                     >
-                      {option.label}
+                      {uiText(option.label)}
                     </SelectItem>
                   ))}
                 </SelectPopup>

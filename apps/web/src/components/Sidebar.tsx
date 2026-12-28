@@ -173,6 +173,7 @@ import { ProjectRowActions } from "./ProjectComboboxRow";
 import {
   buildDraftActionMenuItems,
   buildThreadActionMenuItems,
+  snoozeMenuLabel,
   planThreadFolderMove,
   threadFolderDestinations,
   threadActionRequiresOperate,
@@ -2545,7 +2546,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     children: [
                       ...snoozePresets.map((preset) => ({
                         id: `snooze:${preset.id}`,
-                        label: preset.label,
+                        label: snoozeMenuLabel(preset),
                         detail: preset.whenLabel,
                         disabled: !canOperateThreads(selectedThreads),
                       })),

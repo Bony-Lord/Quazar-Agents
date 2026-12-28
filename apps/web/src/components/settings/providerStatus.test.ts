@@ -22,6 +22,45 @@ const provider: ServerProvider = {
 };
 
 describe("getProviderSummary", () => {
+  it("translates the Codex login hint and keeps the command, profile and account label intact", () => {
+    const home = String.raw`"C:\MT\Работа $&\account 2"`;
+    const status = {
+      ...provider,
+      status: "error" as const,
+      auth: { status: "unauthenticated" as const, label: "Full access" },
+      message:
+        "Codex CLI is not authenticated. Run `codex login` with CODEX_HOME set to " +
+        home +
+        " and try again.",
+    };
+    expect(getProviderSummary(status, "ru-RU")).toEqual({
+      headline: "Нужен вход · Full access",
+      detail:
+        "Для входа в Codex CLI задайте CODEX_HOME=" +
+        home +
+        ", выполните `codex login` и повторите попытку.",
+    });
+    expect(getProviderSummary(status, "en").detail).toBe(status.message);
+    expect(
+      getProviderSummary(
+        { ...status, message: "Codex CLI is not authenticated. Run `codex login` and try again." },
+        "ru",
+      ).detail,
+    ).toBe("Для входа в Codex CLI выполните `codex login` и повторите попытку.");
+    expect(getProviderSummary({ ...status, message: "Available" }, "ru").detail).toBe("Available");
+    expect(getProviderSummary(provider, "ru").headline).toBe("Вход выполнен · ChatGPT");
+  });
+
+  it("localizes built-in diagnoses without changing raw provider errors", () => {
+    expect(getProviderSummary({ ...provider, installed: false }, "ru")).toEqual({
+      headline: "Не найден",
+      detail: "CLI не найден в PATH.",
+    });
+    expect(
+      getProviderSummary({ ...provider, status: "error", message: "Error: no token" }, "ru"),
+    ).toEqual({ headline: "Недоступно", detail: "Error: no token" });
+  });
+
   it("does not hide a provider error behind a previous authenticated state", () => {
     expect(
       getProviderSummary({

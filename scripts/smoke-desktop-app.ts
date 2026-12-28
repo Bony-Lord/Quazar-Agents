@@ -7,6 +7,7 @@ import * as Effect from "effect/Effect";
 import * as NodeChildProcess from "node:child_process";
 import { addZoomFixture, checkViewerZoom } from "./desktop-smoke/viewer-zoom.ts";
 import { checkWindowGuide } from "./desktop-smoke/window-guide.ts";
+import { checkNativeMenu } from "./desktop-smoke/context-menu.ts";
 import { processTreePids } from "./lib/dev-memory-limit.ts";
 import * as NodeFS from "node:fs";
 import * as NodeHttp from "node:http";
@@ -322,6 +323,41 @@ try {
       await page.locator('html[lang^="ru"]').waitFor({ timeout: 10000 });
       await page.getByText(THREAD_MESSAGE).waitFor();
       console.log("Russian language saved across reload.");
+    }
+    if (values["check-account-menu"]) {
+      step = "checking native menus on the seed thread and its response";
+      const russian = await page.evaluate(() => document.documentElement.lang.startsWith("ru"));
+      await checkNativeMenu(
+        app,
+        thread,
+        russian
+          ? [
+              "Переименовать чат",
+              "Отметить выполненным",
+              "Отметить как непрочитанное",
+              "Копировать ссылку на чат",
+              "Архивировать чат",
+              "Ещё",
+            ]
+          : [
+              "Rename thread",
+              "Mark as done",
+              "Mark unread",
+              "Copy thread link",
+              "Archive thread",
+              "More actions",
+            ],
+        STEP_TIMEOUT_MS,
+      );
+      await checkNativeMenu(
+        app,
+        page.getByText(THREAD_MESSAGE),
+        russian
+          ? ["Копировать сообщение", "Копировать как цитату", "Ответить на сообщение"]
+          : ["Copy message", "Copy as quote", "Reply to this response"],
+        STEP_TIMEOUT_MS,
+      );
+      console.log("Thread and message context menus passed.");
     }
     if (values["check-viewer-zoom"]) {
       step = "checking native pointer zoom for a test image and the surrounding workspace";
@@ -1040,6 +1076,19 @@ try {
         name: values.russian ? "Скрытые аккаунты (1)" : "Hidden accounts (1)",
         exact: true,
       });
+      await page
+        .getByRole("heading", {
+          name: values.russian ? "Провайдеры" : "Providers",
+          exact: true,
+        })
+        .first()
+        .waitFor({ timeout: STEP_TIMEOUT_MS });
+      await page
+        .getByText(values.russian ? "Полный доступ" : "Full access", {
+          exact: true,
+        })
+        .first()
+        .waitFor({ timeout: STEP_TIMEOUT_MS });
       await archive.click({ timeout: STEP_TIMEOUT_MS });
       const restore = page.getByRole("button", {
         name: values.russian ? "Вернуть Archived fixture" : "Restore Archived fixture",
@@ -1258,42 +1307,18 @@ try {
     }
     if (values["check-account-menu"]) {
       step = "opening the account context menu";
-      await app.evaluate(({ Menu }) => {
-        const accountMenu = Promise.withResolvers<string[]>();
-        Reflect.set(Menu, "releaseAccountMenu", accountMenu.promise);
-        const popup = Menu.prototype.popup;
-        Menu.prototype.popup = function (options) {
-          const labels = this.items.map((item) => item.label);
-          if (!labels.includes("Настройки аккаунта") && !labels.includes("Account settings"))
-            return popup.call(this, options);
-          accountMenu.resolve(labels);
-          options?.callback?.();
-        };
-      });
       await page.evaluate(() => {
         window.location.hash = "/settings/providers?instanceId=codex-release-check";
       });
-      await page
-        .getByRole("button", { name: /^(Select|Выбрать|Выберите) Release fixture account$/ })
-        .click({
-          button: "right",
-          timeout: STEP_TIMEOUT_MS,
-        });
-      const actions = await app.evaluate(
-        ({ Menu }, timeout) =>
-          Promise.race([
-            Reflect.get(Menu, "releaseAccountMenu") as Promise<string[]>,
-            new Promise<string[]>((resolve) => setTimeout(() => resolve([]), timeout).unref()),
-          ]),
+      const russian = await page.evaluate(() => document.documentElement.lang.startsWith("ru"));
+      await checkNativeMenu(
+        app,
+        page.getByRole("button", { name: /^(Select|Выбрать|Выберите) Release fixture account$/ }),
+        russian
+          ? ["Настройки аккаунта", "Скрыть аккаунт", "Удалить вход"]
+          : ["Account settings", "Hide account", "Remove sign-in"],
         STEP_TIMEOUT_MS,
       );
-      const russianMenu = await page.evaluate(() => document.documentElement.lang.startsWith("ru"));
-      const expectedActions = russianMenu
-        ? ["Настройки аккаунта", "Скрыть аккаунт", "Удалить вход"]
-        : ["Account settings", "Hide account", "Remove sign-in"];
-      if (!expectedActions.every((label) => actions.includes(label))) {
-        throw new Error(`The account menu is missing expected actions: ${actions.join(", ")}`);
-      }
       console.log("Desktop account menu check passed.");
     }
     if (values["check-rendering"]) {

@@ -1,8 +1,11 @@
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
+import * as locale from "~/i18n/snapshot";
 import { EnvironmentId, ProjectId } from "@t3tools/contracts";
 
 import {
   buildThreadActionMenuItems,
+  buildDraftActionMenuItems,
+  snoozeMenuLabel,
   planThreadFolderMove,
   threadFolderDestinations,
   type ThreadActionMenuState,
@@ -32,6 +35,43 @@ const baseState: ThreadActionMenuState = {
 };
 
 describe("buildThreadActionMenuItems", () => {
+  it("translates native menus when opened, preserving branch and folder names", () => {
+    const snapshot = locale.getI18nSnapshot();
+    using _language = vi
+      .spyOn(locale, "getI18nSnapshot")
+      .mockReturnValue({ ...snapshot, locale: "ru" });
+    expect(
+      [60, 120, 300].map((minutes) =>
+        snoozeMenuLabel({ ...baseState.snoozePresets[0]!, id: `after:${minutes}` }),
+      ),
+    ).toEqual(["Через 1 час", "Через 2 часа", "Через 5 часов"]);
+    const menu = buildThreadActionMenuItems({
+      ...baseState,
+      canFind: true,
+      branch: "feat/$1",
+      projectFilter: { isActive: false, label: "Archive" },
+      folderDestinations: [{ id: "move-folder:origin", label: "Delete" }],
+    });
+    expect(menu.find((item) => item.id === "rename")?.label).toBe("Переименовать чат");
+    expect(menu.find((item) => item.id === "archive")?.label).toBe("Архивировать чат");
+    expect(menu.find((item) => item.id === "move-folder")?.children?.[0]?.label).toBe("Delete");
+    const more = menu.find((item) => item.id === "more");
+    expect(more?.label).toBe("Ещё");
+    expect(more?.children?.find((item) => item.id === "new-thread-on-branch")?.label).toBe(
+      "Новый чат в ветке feat/$1",
+    );
+    expect(more?.children?.find((item) => item.id === "filter-by-project")?.label).toBe(
+      "Только проект Archive",
+    );
+    expect(more?.children?.find((item) => item.id === "auto-settle")?.children?.[1]?.label).toBe(
+      "Никогда",
+    );
+    expect(
+      buildDraftActionMenuItems({ hasBranch: false, hasProject: false, hasPath: true })[0]?.label,
+    ).toBe("Копировать путь");
+    _language.mockReturnValue({ ...snapshot, locale: "en" });
+    expect(buildThreadActionMenuItems(baseState)[0]?.label).toBe("Rename thread");
+  });
   it("offers live folders in the chat's environment including its original project", () => {
     const environmentId = EnvironmentId.make("local");
     const projectId = ProjectId.make("origin");

@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Packaged desktop end-to-end harness.
+// @effect-diagnostics nodeBuiltinImport:off globalTimers:off -- Playwright runs the menu timeout inside Electron without the test runner's imports.
 import type { ElectronApplication, Locator, Page } from "playwright-core";
 
 // Exercise Chromium's real user-gesture and frame checks. Substitute only
@@ -8,7 +8,9 @@ async function checkPicker(app: ElectronApplication, button: Locator) {
     const saved = desktopCapturer.getSources;
     const popup = Menu.prototype.popup;
     const name = "Synthetic preview source";
+    const opened = Promise.withResolvers<void>();
     const state = {
+      opened: opened.promise,
       requested: false,
       shown: false,
       restore() {
@@ -28,17 +30,34 @@ async function checkPicker(app: ElectronApplication, button: Locator) {
     Menu.prototype.popup = function (options) {
       if (!this.items.some((item) => item.label === "1. " + name)) return popup.call(this, options);
       state.shown = true;
+      opened.resolve();
       options?.callback?.();
     };
     return state;
   });
   try {
     await button.click();
-    await button.waitFor({ timeout: 8000 });
-    const result = await fixture.evaluate(({ requested, shown }) => ({ requested, shown }));
+    // The trigger can still be visible while the renderer dispatches the
+    // request. Wait for the native callback before checking cancellation.
+    const result = await fixture.evaluate(async (state) => {
+      const timeout = Promise.withResolvers<void>();
+      const timer = setTimeout(timeout.resolve, 8000);
+      try {
+        await Promise.race([state.opened, timeout.promise]);
+        return { requested: state.requested, shown: state.shown };
+      } finally {
+        clearTimeout(timer);
+      }
+    });
     if (!result.requested || !result.shown) {
-      throw new Error("Missing native picker " + JSON.stringify(result));
+      const pageState = await button.page().evaluate(() => ({
+        focused: document.hasFocus(),
+        visibility: document.visibilityState,
+        phase: document.querySelector("[data-window-guide]")?.getAttribute("data-window-guide"),
+      }));
+      throw new Error("Missing native picker " + JSON.stringify({ ...result, ...pageState }));
     }
+    await button.waitFor({ timeout: 8000 });
   } finally {
     await fixture.evaluate((state) => state.restore());
     await fixture.dispose();

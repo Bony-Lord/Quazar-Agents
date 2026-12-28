@@ -1,4 +1,5 @@
-import { uiText } from "~/i18n/uiText";
+import { uiFormat, uiText } from "~/i18n/uiText";
+import { getI18nSnapshot } from "~/i18n/snapshot";
 import type { ContextMenuItem, EnvironmentId, ProjectId } from "@t3tools/contracts";
 import type { SnoozePreset } from "@t3tools/client-runtime/state/thread-settled";
 
@@ -49,16 +50,18 @@ export function buildDraftActionMenuItems(options: {
   readonly hasProject: boolean;
 }): ReadonlyArray<ContextMenuItem<DraftActionMenuId>> {
   return [
-    ...(options.hasPath ? [{ id: "copy-path" as const, label: "Copy path", icon: "folder" }] : []),
+    ...(options.hasPath
+      ? [{ id: "copy-path" as const, label: uiText("Copy path"), icon: "folder" }]
+      : []),
     ...(options.hasBranch
-      ? [{ id: "copy-branch" as const, label: "Copy branch", icon: "git-branch" }]
+      ? [{ id: "copy-branch" as const, label: uiText("Copy branch"), icon: "git-branch" }]
       : []),
     ...(options.hasProject
-      ? [{ id: "project-settings" as const, label: "Project settings", icon: "settings" }]
+      ? [{ id: "project-settings" as const, label: uiText("Project settings"), icon: "settings" }]
       : []),
     {
       id: "discard",
-      label: "Discard draft",
+      label: uiText("Discard draft"),
       icon: "trash",
       destructive: true,
       separatorBefore: true,
@@ -181,18 +184,42 @@ export function threadActionRequiresOperate(action: ThreadActionMenuId): boolean
   ].includes(action);
 }
 
+// Keep the preset id, the exact wake time and the configured clock format.
+// RelativeTimeFormat supplies the correct Russian case for e.g. 1, 2 and 5 hours.
+export function snoozeMenuLabel(preset: SnoozePreset) {
+  const { locale } = getI18nSnapshot();
+  if (!locale.startsWith("ru")) return preset.label;
+  const duration = /^after:(\d+)$/.exec(preset.id);
+  if (duration) {
+    const minutes = Number(duration[1]);
+    const unit = minutes % 1440 === 0 ? 1440 : minutes % 60 === 0 ? 60 : 1;
+    const label = new Intl.RelativeTimeFormat(locale).format(
+      minutes / unit,
+      unit === 1440 ? "day" : unit === 60 ? "hour" : "minute",
+    );
+    return label[0]!.toLocaleUpperCase(locale) + label.slice(1);
+  }
+  const label = uiText(preset.label, locale);
+  if (label !== preset.label || !preset.id.startsWith("at:")) return label;
+  return new Date(preset.snoozedUntil).toLocaleDateString(locale, {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+  });
+}
+
 export function buildThreadActionMenuItems(
   state: ThreadActionMenuState,
 ): ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> {
   const items: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> = [
     ...(state.canFind
-      ? [{ id: "find" as const, label: "Find in thread", icon: "text-search" }]
+      ? [{ id: "find" as const, label: uiText("Find in thread"), icon: "text-search" }]
       : []),
     ...(state.branch
       ? [
           {
             id: "new-thread-on-branch" as const,
-            label: `New thread on ${state.branch}`,
+            label: uiFormat("New thread on {0}", [state.branch]),
             icon: "message-square-plus",
           },
         ]
@@ -231,11 +258,12 @@ export function buildThreadActionMenuItems(
     ...(state.supports.pinning
       ? [
           state.isPinned
-            ? { id: "unpin" as const, label: "Unpin thread", icon: "pin-off" }
+            ? { id: "unpin" as const, label: uiText("Unpin thread"), icon: "pin-off" }
             : {
                 id: "pin" as const,
-                label:
-                  state.folderPin === undefined ? "Pin thread" : uiText("Pin above all projects"),
+                label: uiText(
+                  state.folderPin === undefined ? "Pin thread" : "Pin above all projects",
+                ),
                 icon: "pin",
               },
         ]
@@ -243,56 +271,56 @@ export function buildThreadActionMenuItems(
     ...(state.supports.settlement
       ? [
           state.isSettled
-            ? { id: "unsettle" as const, label: "Reopen thread", icon: "circle-check" }
-            : { id: "settle" as const, label: "Mark as done", icon: "circle-check" },
+            ? { id: "unsettle" as const, label: uiText("Reopen thread"), icon: "circle-check" }
+            : { id: "settle" as const, label: uiText("Mark as done"), icon: "circle-check" },
         ]
       : []),
     ...(state.supports.snooze
       ? [
           state.isSnoozed
-            ? { id: "unsnooze" as const, label: "Wake thread", icon: "clock" }
+            ? { id: "unsnooze" as const, label: uiText("Wake thread"), icon: "clock" }
             : {
                 id: "snooze" as const,
-                label: "Snooze",
+                label: uiText("Snooze"),
                 icon: "clock",
                 disabled: !state.canSnoozeNow,
                 children: [
                   ...state.snoozePresets.map((preset) => ({
                     id: `snooze:${preset.id}` as const,
-                    label: preset.label,
+                    label: snoozeMenuLabel(preset),
                     detail: preset.whenLabel,
                   })),
                   {
                     id: "snooze:custom" as const,
-                    label: "Custom…",
+                    label: uiText("Custom…"),
                     separatorBefore: state.snoozePresets.length > 0,
                   },
                 ],
               },
         ]
       : []),
-    { id: "rename", label: "Rename thread", icon: "pencil" },
+    { id: "rename", label: uiText("Rename thread"), icon: "pencil" },
     ...(state.supports.titleRegeneration
       ? [
           {
             id: "regenerate-title" as const,
-            label: state.isRegeneratingTitle ? "Regenerating…" : "Regenerate title",
+            label: uiText(state.isRegeneratingTitle ? "Regenerating…" : "Regenerate title"),
             icon: "refresh-cw",
             disabled: state.isRegeneratingTitle,
           },
         ]
       : []),
-    { id: "mark-unread", label: "Mark unread", icon: "mail-open" },
+    { id: "mark-unread", label: uiText("Mark unread"), icon: "mail-open" },
     ...(state.canShareWithGuest
-      ? [{ id: "share-guest" as const, label: "Share with guest", icon: "user-plus" }]
+      ? [{ id: "share-guest" as const, label: uiText("Share with guest"), icon: "user-plus" }]
       : []),
     ...(state.projectFilter
       ? [
           {
             id: "filter-by-project" as const,
             label: state.projectFilter.isActive
-              ? "Show all projects"
-              : `Filter by ${state.projectFilter.label}`,
+              ? uiText("Show all projects")
+              : uiFormat("Filter by {0}", [state.projectFilter.label]),
             icon: "folder-tree",
           },
         ]
@@ -301,7 +329,7 @@ export function buildThreadActionMenuItems(
       ? [
           {
             id: "turn-into-project" as const,
-            label: "Turn into project",
+            label: uiText("Turn into project"),
             icon: "folder-plus",
             disabled: state.isRunning,
           },
@@ -311,44 +339,44 @@ export function buildThreadActionMenuItems(
       ? [
           {
             id: "auto-settle" as const,
-            label: "Auto-settle behavior",
+            label: uiText("Auto-settle behavior"),
             icon: "timer",
             children: [
               {
                 id: "auto-settle:enabled" as const,
-                label: "Follow settings",
+                label: uiText("Follow settings"),
                 checked: state.autoSettleEnabled,
               },
               {
                 id: "auto-settle:disabled" as const,
-                label: "Never",
+                label: uiText("Never"),
                 checked: !state.autoSettleEnabled,
               },
             ],
           },
         ]
       : []),
-    { id: "copy-thread", label: "Copy thread link", icon: "link" },
+    { id: "copy-thread", label: uiText("Copy thread link"), icon: "link" },
     ...(state.hasWorkspacePath
-      ? [{ id: "copy-path" as const, label: "Copy path", icon: "folder" }]
+      ? [{ id: "copy-path" as const, label: uiText("Copy path"), icon: "folder" }]
       : []),
     ...(state.branch
-      ? [{ id: "copy-branch" as const, label: "Copy branch", icon: "git-branch" }]
+      ? [{ id: "copy-branch" as const, label: uiText("Copy branch"), icon: "git-branch" }]
       : []),
-    { id: "copy-thread-id", label: "Copy thread ID", icon: "hash" },
+    { id: "copy-thread-id", label: uiText("Copy thread ID"), icon: "hash" },
     ...(state.hasProjectSettings
-      ? [{ id: "project-settings" as const, label: "Project settings", icon: "settings" }]
+      ? [{ id: "project-settings" as const, label: uiText("Project settings"), icon: "settings" }]
       : []),
     {
       id: "archive",
-      label: "Archive thread",
+      label: uiText("Archive thread"),
       icon: "archive",
       disabled: state.isRunning,
       separatorBefore: true,
     },
     {
       id: "delete",
-      label: "Delete",
+      label: uiText("Delete"),
       destructive: true,
       icon: "trash",
       separatorBefore: true,
@@ -383,7 +411,7 @@ export function buildThreadActionMenuItems(
     ...visibleActions.flatMap((id) => availableItems.filter((item) => item.id === id)),
     {
       id: "more",
-      label: "More actions",
+      label: uiText("More actions"),
       children: availableItems.filter((item) => !visibleActions.includes(item.id)),
     },
   ];
