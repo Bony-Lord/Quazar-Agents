@@ -509,6 +509,12 @@ export function rankSmartModels(input: SmartRoutingInput) {
   const accounts = usageAccountIndex(input.providers);
   const candidates = input.providers
     .flatMap((provider) => {
+      // Keep other snapshots for shared quota checks, even for a single Codex login.
+      if (
+        input.requested.model === "auto" &&
+        (provider.driver !== "codex" || provider.instanceId !== input.requested.instanceId)
+      )
+        return [];
       const config = input.settings.providerInstances[provider.instanceId];
       const tier = config?.accountTier;
       const web = isWebChatInstance(provider.instanceId) && provider.driver === "acpRegistry";
@@ -806,7 +812,7 @@ export function rankSmartModels(input: SmartRoutingInput) {
 export function selectSmartModel(
   input: SmartRoutingInput,
 ): { selection: ModelSelection; reason: string; alternatives: number } | null {
-  if (!isSmartModel(input.requested.model)) return null;
+  if (!isSmartModel(input.requested.model) && input.requested.model !== "auto") return null;
   const { candidates, task, thinking, trivial, quality, fast, economy, benchmarkSnapshot } =
     rankSmartModels(input);
   const best = candidates[0];

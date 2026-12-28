@@ -594,7 +594,7 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
     }),
   );
 
-  it.effect("builds both MT Linux packages with their shared helper and fork update feed", () =>
+  it.effect("builds both Quazar Agents Linux packages with their shared helper and fork update feed", () =>
     Effect.gen(function* () {
       const distro = resolveDesktopDistroIdentity("munim");
       const config = yield* createBuildConfig(
@@ -611,8 +611,8 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
       );
       assert.deepNestedPropertyVal(config, "linux.target", ["AppImage", "deb"]);
       assert.nestedPropertyVal(config, "linux.executableName", "mtcode");
-      assert.equal(config.productName, "MT Code");
-      assert.equal(config.artifactName, "MT-Code-${version}-${arch}.${ext}");
+      assert.equal(config.productName, "Quazar Agents");
+      assert.equal(config.artifactName, "Quazar-Agents-${version}-${arch}.${ext}");
       assert.notNestedProperty(config, "appImage.artifactName");
       assert.notNestedProperty(config, "deb.artifactName");
       assert.deepInclude(config.extraResources as unknown[], {
@@ -620,7 +620,7 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
         to: "browser-secret",
       });
       assert.nestedPropertyVal(config, "publish[0].owner", "Bony-Lord");
-      assert.nestedPropertyVal(config, "publish[0].repo", "mtcode");
+      assert.nestedPropertyVal(config, "publish[0].repo", "Quazar-Agents");
       const nightly = yield* createBuildConfig(
         "linux",
         "AppImage",
@@ -1992,7 +1992,7 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
     }),
   );
 
-  it("keeps MT Code on the latest updater channel even for nightly versions", () => {
+  it("keeps Quazar Agents on the latest updater channel even for nightly versions", () => {
     assert.equal(resolveDesktopUpdateChannel("0.0.17-nightly.20260413.42", "default"), "nightly");
     assert.equal(resolveDesktopUpdateChannel("0.0.17", "default"), "latest");
     assert.equal(resolveDesktopUpdateChannel("0.0.17-nightly.20260413.42", "munim"), "latest");
@@ -2007,7 +2007,7 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
       assert.deepStrictEqual(config, {
         provider: "github",
         owner: "Bony-Lord",
-        repo: "mtcode",
+        repo: "Quazar-Agents",
         releaseType: "release",
       });
     }),

@@ -3,7 +3,7 @@ import type { MessageId } from "@t3tools/contracts";
 import type { TimelineEntry } from "../../session-logic";
 
 /**
- * Edit the thread's last user message in place (MT Code fork, first shipped as
+ * Edit the thread's last user message in place (Quazar Agents fork, first shipped as
  * PR #7237 on the old engine). On orchestration-v2 it is built from upstream
  * primitives: saving rolls the thread back to before the message
  * (`checkpoint.rollback`, keeping files) and sends the edited text as a new

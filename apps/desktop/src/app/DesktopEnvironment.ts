@@ -13,7 +13,7 @@ import * as Path from "effect/Path";
 
 import * as DesktopAppSettings from "../settings/DesktopAppSettings.ts";
 import * as DesktopConfig from "./DesktopConfig.ts";
-import { resolveRuntimeDesktopDistro } from "./desktopDistro.ts";
+import { type DesktopDistroId, resolveRuntimeDesktopDistro } from "./desktopDistro.ts";
 import { resolveDesktopBaseDir, resolveDesktopStateDir } from "./DesktopStatePaths.ts";
 import { isNightlyDesktopVersion } from "../updates/updateChannels.ts";
 import type { OtlpProtocol } from "@t3tools/shared/observability";
@@ -74,6 +74,7 @@ export class DesktopEnvironment extends Context.Service<
     readonly otlpHeaders: Option.Option<Record<string, string>>;
     readonly otlpProtocol: OtlpProtocol;
     readonly branding: DesktopAppBranding;
+    readonly distroId: DesktopDistroId;
     readonly displayName: string;
     readonly appUserModelId: string;
     readonly linuxDesktopEntryName: string;
@@ -124,8 +125,6 @@ export function resolveDesktopAppBranding(input: {
   return {
     baseName,
     stageLabel,
-    // Munim / personal fork: show the product name in the shell with no
-    // Alpha/Nightly suffix. MT Code is a single release, not a channel.
     displayName: baseName,
   };
 }
@@ -259,6 +258,7 @@ const make = Effect.fn("desktop.environment.make")(function* (
     otlpHeaders: config.otlpHeaders,
     otlpProtocol: config.otlpProtocol,
     branding,
+    distroId: distro.id,
     displayName,
     appUserModelId: Option.getOrElse(config.appUserModelIdOverride, () => distro.appUserModelId),
     linuxDesktopEntryName: distro.linuxDesktopEntryName,

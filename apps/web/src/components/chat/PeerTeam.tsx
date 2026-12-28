@@ -171,8 +171,8 @@ export default function PeerTeam({
         <>
           <p className="break-words text-muted-foreground">
             {ru
-              ? "Чаты используют одну папку и права этого чата. Раздели работу по файлам. Агенты с поддержкой инструментов MT могут писать друг другу. Каждый запуск расходует лимит."
-              : "These chats share this workspace and permissions. Split tasks by file. Agents with MT tools can message one another. Each run uses quota."}
+              ? "Чаты используют одну папку и права этого чата. Раздели работу по файлам. Агенты с поддержкой инструментов Quazar Agents могут писать друг другу. Каждый запуск расходует лимит."
+              : "These chats share this workspace and permissions. Split tasks by file. Agents with Quazar Agents tools can message one another. Each run uses quota."}
           </p>
           <strong className="break-all">
             {thread.modelSelection.instanceId} · {thread.modelSelection.model}

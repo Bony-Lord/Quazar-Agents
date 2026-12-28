@@ -21,10 +21,10 @@ export const SHOWCASE_SCENES = [
 export type ShowcaseScene = (typeof SHOWCASE_SCENES)[number];
 
 const IS_MUNIM_SHOWCASE = process.env.T3CODE_MOBILE_DISTRO === "munim";
-const SHOWCASE_PRODUCT_NAME = IS_MUNIM_SHOWCASE ? "MT Code" : "T3 Code";
+const SHOWCASE_PRODUCT_NAME = IS_MUNIM_SHOWCASE ? "Quazar Agents" : "T3 Code";
 const SHOWCASE_PRODUCT_SLUG = IS_MUNIM_SHOWCASE ? "mtcode" : "t3code";
 const SHOWCASE_REPO_URL = IS_MUNIM_SHOWCASE
-  ? "https://github.com/munimtechnologies/mtcode.git"
+  ? "https://github.com/Bony-Lord/Quazar-Agents.git"
   : "https://github.com/pingdotgg/t3code.git";
 const SHOWCASE_REPO_PATH = IS_MUNIM_SHOWCASE ? "~/Code/mtcode" : "~/Code/t3code";
 

@@ -15,6 +15,7 @@ import * as References from "effect/References";
 import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
+import { onTestFinished, vi } from "vite-plus/test";
 
 import * as ElectronUpdater from "../electron/ElectronUpdater.ts";
 import * as DesktopBackendPool from "../backend/DesktopBackendPool.ts";
@@ -24,6 +25,7 @@ import * as DesktopState from "../app/DesktopState.ts";
 import * as DesktopUpdatePolicy from "./DesktopUpdatePolicy.ts";
 import * as DesktopUpdates from "./DesktopUpdates.ts";
 import { makeHarness } from "./updatesTestHarness.ts";
+import * as ActiveUser from "./activeUser.ts";
 
 const flushCallbacks = Effect.promise(() => Promise.resolve()).pipe(Effect.asVoid);
 
@@ -79,6 +81,35 @@ const stableUpdateInfo = (
 };
 
 describe("DesktopUpdates", () => {
+  it.effect("pins Quazar Agents to the renamed stable feed on upgrades", () => {
+    vi.stubEnv("T3CODE_DESKTOP_DISTRO", "munim");
+    const accountHeaders = vi.spyOn(ActiveUser, "activeUserHeaders").mockReturnValue({});
+    onTestFinished(() => {
+      accountHeaders.mockRestore();
+      vi.unstubAllEnvs();
+    });
+    const harness = makeHarness({
+      platform: "win32",
+      env: { T3CODE_DESKTOP_MOCK_UPDATES: "false" },
+    });
+
+    return Effect.scoped(
+      Effect.gen(function* () {
+        const updates = yield* DesktopUpdates.DesktopUpdates;
+        yield* updates.configure;
+        assert.deepEqual(harness.feedUrls(), [
+          { provider: "github", owner: "Bony-Lord", repo: "Quazar-Agents", releaseType: "release" },
+        ]);
+        assert.equal((yield* updates.getState).channel, "latest");
+        const error = yield* updates.setChannel("nightly").pipe(Effect.flip);
+        assert.equal(error._tag, "DesktopUpdateChannelUnavailableError");
+        assert.equal(harness.checkCount(), 0);
+        assert.isTrue((yield* updates.check("manual")).checked);
+        assert.equal(accountHeaders.mock.calls.length, 0);
+      }),
+    ).pipe(Effect.provide(harness.layer));
+  });
+
   it.effect("updates Linux .deb installs and leaves other non-AppImage installs off", () =>
     Effect.gen(function* () {
       const linuxState = (packageType: string | undefined) =>
@@ -255,7 +286,7 @@ describe("DesktopUpdates", () => {
         const updates = yield* DesktopUpdates.DesktopUpdates;
         yield* updates.configure;
 
-        // MT Code / latest still needs release notes for the update hover.
+        // The stable channel still needs release notes for the update hover.
         assert.equal(harness.fullChangelog(), true);
 
         // Crossing tracks offers builds only at or above the switch's checked release.

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Verify the MT Code fork's custom features are still WIRED, not just present.
+# Verify the Quazar Agents fork's custom features are still WIRED, not just present.
 #
 # Why this exists: upstream merges into this fork have repeatedly kept a
 # feature's modules, types, and tests while dropping the few lines that CALL
@@ -106,8 +106,8 @@ require apps/web/src/components/chat/TimelineUserMessageRow.tsx "<InlineUserMess
 require scripts/build-desktop-artifact.ts "stageMunimComputerUse" "desktop build stages the pinned munim-computer-use release"
 require apps/server/src/desktopControl/desktopMcpLaunch.ts "mtcodeDesktopProfileEnv" "desktop MCP launched under the MT identity profile"
 require apps/desktop/src/computerHistory/ComputerHistoryManager.ts "mtcodeDesktopProfileEnv" "Computer History daemon runs under the MT identity profile"
-require apps/desktop/src/computerUse/nativeHost.ts "install-native-host" "MT Code registers its Chrome native host"
-require apps/desktop/src/app/DesktopApp.ts "scheduleChromeExtensionAutoInstall" "MT Code loads its Chrome extension itself at launch"
+require apps/desktop/src/computerUse/nativeHost.ts "install-native-host" "Quazar Agents registers its Chrome native host"
+require apps/desktop/src/app/DesktopApp.ts "scheduleChromeExtensionAutoInstall" "Quazar Agents loads its Chrome extension itself at launch"
 require apps/desktop/src/computerUse/chromeExtensionDriver.ts "Load unpacked" "Chrome extension setup drives chrome://extensions"
 
 # --- Computer-use desktop MCP auto-injection into agent sessions (b671c08ef lineage, 2026-08-25) ---
@@ -198,7 +198,7 @@ require apps/web/src/components/chat/TimelineUserMessageRow.tsx "filter(isImageA
 require apps/server/src/ws.ts "clientAnalyticsProps," "client analytics props passed into the ws rpc layer"
 
 # --- Update changelog on every channel (5e8467899) ---
-# Upstream gates the release-notes popover/tooltip to nightly; MT Code ships a
+# Upstream gates the release-notes popover/tooltip to nightly; Quazar Agents ships a
 # single latest track with fullChangelog on, so the gate must stay removed.
 require apps/web/src/components/sidebar/SidebarUpdatePill.tsx 'showUpdateDetails && (state?.releaseNotes.length ?? 0) > 0' "release-notes popover not gated to nightly"
 require apps/web/src/components/sidebar/SidebarUpdateReleaseNotes.tsx 'if (state.releaseNotes.length === 0) {' "release-notes body not gated to nightly"

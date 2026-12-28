@@ -85,7 +85,7 @@ export interface AcpRegistryAdapterV2Options {
   readonly selfInvocation: SelfInvocation;
   readonly nativeLogging?: Parameters<typeof makeAcpAdapterV2>[0]["nativeLogging"];
   /**
-   * MT Code: resolves the munim-computer-use (`mt-desktop`) MCP server when
+   * Quazar Agents: resolves the munim-computer-use (`mt-desktop`) MCP server when
    * Computer Use is enabled; re-read per session. Registry agents (Devin and
    * the rest) launch stdio MCP servers from `session/new`.
    */
@@ -503,7 +503,7 @@ export const AcpRegistryAdapterV2Driver = {
       const selfInvocation = yield* resolveSelfInvocation();
       const providerEventLoggers = yield* ProviderEventLoggers.ProviderEventLoggers;
       const makeNativeLogger = yield* makeAcpNativeLoggerFactory();
-      // MT Code: Computer Use comes from the host; narrow hosts omit it.
+      // Quazar Agents: Computer Use comes from the host; narrow hosts omit it.
       const resolveDesktopMcp = (yield* ProviderHost.ProviderHost).desktopMcp?.resolve;
       return yield* makeAcpRegistryAdapterV2({
         instanceId: input.instanceId,

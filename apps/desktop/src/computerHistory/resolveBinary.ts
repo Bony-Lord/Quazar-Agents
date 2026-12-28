@@ -104,8 +104,8 @@ let stableExtensionDir: string | undefined;
  * Keep a copy of the bundled extension at `<stateDir>/chrome-extension` and
  * have Chrome load that one. Chrome remembers an unpacked extension by path,
  * and the bundled path is not stable everywhere (a Linux AppImage mounts at a
- * new /tmp path each launch; moving MT Code.app moves it too). Refreshed on
- * every launch, so an MT Code update reaches Chrome on its next restart.
+ * new /tmp path each launch; moving Quazar Agents.app moves it too). Refreshed on
+ * every launch, so an Quazar Agents update reaches Chrome on its next restart.
  */
 export function syncChromeExtensionCopySync(stateDir: string): string | undefined {
   const source = bundledChromeExtensionDirSync();
@@ -152,7 +152,7 @@ function treeDigest(root: string): string {
   return hash.digest("hex");
 }
 
-/** Delete what an older MT Code shipped in the copy but this one no longer does. */
+/** Delete what an older Quazar Agents shipped in the copy but this one no longer does. */
 function removeExtraEntries(source: string, destination: string) {
   for (const entry of NodeFS.readdirSync(destination, { withFileTypes: true })) {
     const inSource = NodePath.join(source, entry.name);

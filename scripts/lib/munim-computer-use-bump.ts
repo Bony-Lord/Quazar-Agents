@@ -1,5 +1,5 @@
 /**
- * Keep the munim-computer-use pin on the newest release, so an MT Code release
+ * Keep the munim-computer-use pin on the newest release, so an Quazar Agents release
  * never ships an older desktop-control server than the one already published.
  * The fleet release runs `node scripts/bump-munim-computer-use.ts` before it
  * builds anything, and commits the pin when it moved.
@@ -29,7 +29,7 @@ export function parseSha256Sums(text: string): ReadonlyMap<string, string> {
 
 /**
  * The manifest pinned to `version` with that release's checksums, or null when
- * the pin is already there or ahead. Every asset MT Code ships must appear in
+ * the pin is already there or ahead. Every asset Quazar Agents ships must appear in
  * the sums: a release missing a platform must not be pinned half-filled.
  */
 export function bumpedManifest(

@@ -55,11 +55,11 @@ export function mountStudio({ origin, name, roles, saved, expanded }) {
   let action = null;
   const marker = create("div", root, "", "marker");
   marker.hidden = true;
-  const pill = button(root, "MT · Разметка", () => toggle(true), "pill");
+  const pill = button(root, "QAgents · Разметка", () => toggle(true), "pill");
   const panel = create("section", root, "", "panel");
-  panel.setAttribute("aria-label", "Разметка веб-чата MT Code");
+  panel.setAttribute("aria-label", "Разметка веб-чата Quazar Agents");
   const bar = create("div", panel, "", "bar");
-  create("h2", bar, "MT · " + name.replace(" · Веб", ""));
+  create("h2", bar, "QAgents · " + name.replace(" · Веб", ""));
   const move = button(bar, "⇄", () => {
     const right = host.style.right === "14px";
     host.style.setProperty("left", right ? "14px" : "auto", "important");
@@ -109,7 +109,7 @@ export function mountStudio({ origin, name, roles, saved, expanded }) {
   create(
     "div",
     panel,
-    "Сохраните разметку и закройте окно. Для фоновых ответов MT использует этот отдельный вход. Доступ получают только прикреплённые к сообщению файлы.",
+    "Сохраните разметку и закройте окно. Для фоновых ответов Quazar Agents использует этот отдельный вход. Доступ получают только прикреплённые к сообщению файлы.",
     "note",
   );
   const footer = create("div", panel, "", "actions");
@@ -524,7 +524,7 @@ export async function connectStudio(page, site, { expanded = true, root, onSaved
     const reset = request.kind === "reset";
     let message = reset
       ? "Разметка отключена."
-      : "Разметка сохранена. Закройте окно, чтобы продолжить в MT.";
+      : "Разметка сохранена. Закройте окно, чтобы продолжить в Quazar Agents.";
     let failed = false;
     try {
       const layout = reset ? null : validateLayout(request.layout, origin);

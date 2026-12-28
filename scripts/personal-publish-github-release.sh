@@ -95,8 +95,8 @@ LINUX_TIMEOUT_SECONDS="${T3_MUNIM_LINUX_TIMEOUT_SECONDS:-5400}"
 LINUX_JOB_LOG="$LOG_DIR/publish-munim-linux-$$.log"
 LINUX_PID=""
 LINUX_ASSET_NAMES=(
-  "MT-Code-${T3CODE_DESKTOP_VERSION}-x86_64.AppImage"
-  "MT-Code-${T3CODE_DESKTOP_VERSION}-amd64.deb"
+  "Quazar-Agents-${T3CODE_DESKTOP_VERSION}-x86_64.AppImage"
+  "Quazar-Agents-${T3CODE_DESKTOP_VERSION}-amd64.deb"
   "latest-linux.yml"
 )
 build_linux() {
@@ -132,7 +132,7 @@ else
 fi
 
 # --- Mac arm64 ---
-EXPECTED_MAC="$REPO/release/MT-Code-${T3CODE_DESKTOP_VERSION}-arm64.dmg"
+EXPECTED_MAC="$REPO/release/Quazar-Agents-${T3CODE_DESKTOP_VERSION}-arm64.dmg"
 # A failed publish leaves a DMG under the same version; reuse it only if it was built from HEAD.
 MAC_BUILD_COMMIT_FILE="$EXPECTED_MAC.commit"
 MAC_BUILD_COMMIT=$(cat "$MAC_BUILD_COMMIT_FILE" 2>/dev/null || true)
@@ -150,8 +150,8 @@ else
   git rev-parse HEAD >"$MAC_BUILD_COMMIT_FILE"
 fi
 
-MAC_DMG=$(ls -t "$REPO"/release/MT-Code-*-arm64.dmg 2>/dev/null | head -1 || true)
-MAC_ZIP=$(ls -t "$REPO"/release/MT-Code-*-arm64.zip 2>/dev/null | head -1 || true)
+MAC_DMG=$(ls -t "$REPO"/release/Quazar-Agents-*-arm64.dmg 2>/dev/null | head -1 || true)
+MAC_ZIP=$(ls -t "$REPO"/release/Quazar-Agents-*-arm64.zip 2>/dev/null | head -1 || true)
 MAC_YML=""
 for candidate in "$REPO"/release/latest-mac.yml "$REPO"/release/nightly-mac.yml; do
   if [[ -f "$candidate" ]]; then
@@ -196,7 +196,7 @@ if [[ "$WIN_STATUS" -ne 0 ]]; then
   exit "$WIN_STATUS"
 fi
 
-WIN_REMOTE=$(ssh -o BatchMode=yes "$WIN_HOST" "powershell.exe -NoProfile -Command \"Get-ChildItem $WIN_RELEASE_DIR/MT-Code-*-x64.exe | Sort-Object LastWriteTime -Descending | Select-Object -First 1 -ExpandProperty FullName\"")
+WIN_REMOTE=$(ssh -o BatchMode=yes "$WIN_HOST" "powershell.exe -NoProfile -Command \"Get-ChildItem $WIN_RELEASE_DIR/Quazar-Agents-*-x64.exe | Sort-Object LastWriteTime -Descending | Select-Object -First 1 -ExpandProperty FullName\"")
 WIN_REMOTE=$(echo "$WIN_REMOTE" | tr -d '\r' | tail -1 | tr '\\' '/')
 if [[ -z "$WIN_REMOTE" ]]; then
   echo "Windows exe not found on $WIN_HOST" >&2
@@ -328,7 +328,7 @@ NOTES=$(cat <<EOF
 
 ${CHANGELOG}
 
-MT Code — public build from \`munimtechnologies/mtcode@main\`.
+Quazar Agents — public build from \`munimtechnologies/mtcode@main\`.
 
 - App ID: \`com.munim.mtcode\`
 - Downloads: https://munimtech.com/mtcode
@@ -342,11 +342,11 @@ echo "-- publishing $TAG to $RELEASE_REPO --"
 
 if gh release view "$TAG" -R "$RELEASE_REPO" >/dev/null 2>&1; then
   gh release upload "$TAG" "${UNIQUE_ASSETS[@]}" -R "$RELEASE_REPO" --clobber
-  gh release edit "$TAG" -R "$RELEASE_REPO" --title "MT Code ${T3CODE_DESKTOP_VERSION}" --notes "$NOTES"
+  gh release edit "$TAG" -R "$RELEASE_REPO" --title "Quazar Agents ${T3CODE_DESKTOP_VERSION}" --notes "$NOTES"
 else
   gh release create "$TAG" "${UNIQUE_ASSETS[@]}" \
     -R "$RELEASE_REPO" \
-    --title "MT Code ${T3CODE_DESKTOP_VERSION}" \
+    --title "Quazar Agents ${T3CODE_DESKTOP_VERSION}" \
     --notes "$NOTES"
 fi
 # Public download page: keep the newest installer release pinned as Latest so

@@ -1,6 +1,6 @@
 # Thread Deep Links
 
-On macOS and Linux, the desktop app registers its own URL scheme, so other tools can link straight to a thread. The scheme follows the product you installed: `mtcode://` for MT Code, `t3code://` for T3 Code. Both can be installed side by side; each only answers to its own links.
+On macOS and Linux, the desktop app registers its own URL scheme, so other tools can link straight to a thread. The scheme follows the product you installed: `mtcode://` for Quazar Agents, `t3code://` for T3 Code. Both can be installed side by side; each only answers to its own links.
 
 ```
 mtcode://threads/<environmentId>/<threadId>

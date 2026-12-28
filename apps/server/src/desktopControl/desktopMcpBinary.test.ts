@@ -118,13 +118,13 @@ describe("desktopMcpBinary", () => {
 
   it("finds the packaged copy beside the app.asar the macOS server runs from", () => {
     const candidates = packagedDesktopMcpCandidates({
-      moduleDir: "/Applications/MT Code.app/Contents/Resources/app.asar/apps/server/dist",
+      moduleDir: "/Applications/Quazar Agents.app/Contents/Resources/app.asar/apps/server/dist",
       executableName: "munim-computer-use",
       path: NodePath.posix,
     });
     assert.include(
       candidates,
-      "/Applications/MT Code.app/Contents/Resources/munim-computer-use/munim-computer-use",
+      "/Applications/Quazar Agents.app/Contents/Resources/munim-computer-use/munim-computer-use",
     );
   });
 

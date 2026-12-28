@@ -135,7 +135,7 @@ export async function delegate(
       headers: {
         "Content-Type": "application/json",
         ...(key ? { Authorization: `Bearer ${key}` } : {}),
-        ...(credential === "anonymous" ? { "X-KILOCODE-EDITORNAME": "MT Code" } : {}),
+        ...(credential === "anonymous" ? { "X-KILOCODE-EDITORNAME": "Quazar Agents" } : {}),
       },
       signal: AbortSignal.timeout(60_000),
       body: JSON.stringify({

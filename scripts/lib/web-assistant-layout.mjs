@@ -145,7 +145,7 @@ export function browserEngine() {
       if (error.code !== "MODULE_NOT_FOUND") throw error;
     }
   }
-  throw Error("Компонент веб-чатов не установлен. Обновите MT Code.");
+  throw Error("Компонент веб-чатов не установлен. Обновите Quazar Agents.");
 }
 
 export async function openSiteBrowser(

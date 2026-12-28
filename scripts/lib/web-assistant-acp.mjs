@@ -64,7 +64,7 @@ async function withPromptAttachments(blocks, signal, run) {
       signal.throwIfAborted();
       const url = URL.parse(block.uri);
       if (!url || url.protocol !== "file:" || url.host || url.search || url.hash)
-        throw Error("Для веб-чата доступны только файлы, прикреплённые в MT Code.");
+        throw Error("Для веб-чата доступны только файлы, прикреплённые в Quazar Agents.");
       const source = NodeURL.fileURLToPath(url);
       const stat = await NodeFSP.lstat(source);
       if (!stat.isFile() || stat.size !== block.size)
@@ -181,10 +181,10 @@ async function dispatch({ method, params = {} }) {
   if (
     (params.prompt ?? []).some((block) => block.type !== "text" && block.type !== "resource_link")
   )
-    throw Error("Обновите MT Code и прикрепите файл заново для отправки в веб-чат.");
+    throw Error("Обновите Quazar Agents и прикрепите файл заново для отправки в веб-чат.");
   if (plainGateway && files.length > 0) throw Error("Этот шлюз принимает только текст.");
   if (files.length === 0 && /\[Attached [^\r\n]+ is saved at: [^\r\n]+\]/u.test(text))
-    throw Error("Для отправки вложений в веб-чат обновите MT Code и прикрепите файлы заново.");
+    throw Error("Для отправки вложений в веб-чат обновите Quazar Agents и прикрепите файлы заново.");
   if (!text.trim() && files.length === 0) throw Error("Введите запрос или прикрепите файл.");
   const controller = new AbortController();
   session.active = controller;
@@ -195,7 +195,7 @@ async function dispatch({ method, params = {} }) {
       if (command !== "@models") {
         notify(
           sessionId,
-          "Открываю окно сайта. После входа или разметки закройте его, чтобы продолжить в MT.\n\n",
+          "Открываю окно сайта. После входа или разметки закройте его, чтобы продолжить в Quazar Agents.\n\n",
         );
         await openWebStudio(session.site, {
           expanded: command === "@layout",

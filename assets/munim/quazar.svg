@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="sky" x1="0.1" y1="0" x2="0.85" y2="1">
+      <stop stop-color="#33539b"/><stop offset=".4" stop-color="#182353"/><stop offset="1" stop-color="#0a092b"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="1" cy=".87" r=".8">
+      <stop stop-color="#6339db" stop-opacity=".85"/><stop offset="1" stop-color="#6339db" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="arc" x1="0.08" y1="0.08" x2="0.84" y2="0.98">
+      <stop stop-color="#f6feff"/><stop offset=".29" stop-color="#80f6ff"/><stop offset=".62" stop-color="#6baeff"/><stop offset="1" stop-color="#c1a6ff"/>
+    </linearGradient>
+    <linearGradient id="tail">
+      <stop stop-color="#b39cff"/><stop offset="1" stop-color="#ffd6ff"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="29" fill="url(#sky)"/>
+  <rect width="128" height="128" rx="29" fill="url(#glow)"/>
+  <rect x=".6" y=".6" width="126.8" height="126.8" rx="28.4" fill="none" stroke="#ffffff" stroke-opacity=".16" stroke-width="1.2"/>
+  <path fill="url(#arc)" d="M75.8 99.3A41 41 0 1 1 98.2 79.6L86.2 71.2A26.6 26.6 0 1 0 66.7 87.6Z"/>
+  <path fill="url(#tail)" d="M69 70.5C83 81.9 91.9 85.6 108 86.9L110 103.4C91.2 102.2 76.6 94.5 69 70.5Z"/>
+  <path fill="#fff" d="M63.5 39.7C62.6 55.8 65 58.4 81.6 59.4C65 63.5 61.8 67 57.7 83C58.8 67.1 56.2 64.5 39.7 63.5C55.7 59.2 59 55.7 63.5 39.7Z"/>
+</svg>

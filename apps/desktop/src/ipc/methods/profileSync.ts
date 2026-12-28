@@ -113,7 +113,7 @@ export async function syncProfile(
     if (request.action === "write") {
       // Omitting sha can only create. Never re-read and overwrite on a conflict.
       const result = await api("PUT", path, {
-        message: "Update encrypted MT Code profile",
+        message: "Update encrypted Quazar Agents profile",
         content: Buffer.from(request.archive).toString("base64"),
         ...(request.revision ? { sha: request.revision } : {}),
       });

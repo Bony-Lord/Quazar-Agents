@@ -287,7 +287,7 @@ describe("detectComposerTrigger", () => {
     expect(trigger).toBeNull();
   });
 
-  // MT Code's cross-thread `#` chip shares this trigger with upstream's pull
+  // Quazar Agents's cross-thread `#` chip shares this trigger with upstream's pull
   // requests: the composer menu lists thread matches and PR matches together.
   it("detects the # reference trigger for a thread search at cursor", () => {
     const text = "Continue from #auth";

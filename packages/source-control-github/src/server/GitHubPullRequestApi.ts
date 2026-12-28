@@ -985,7 +985,7 @@ function searchQuery(input: {
 }
 
 /**
- * MT Code: the fork parent off the plain repository resource, as `owner/name`, or null where the
+ * Quazar Agents: the fork parent off the plain repository resource, as `owner/name`, or null where the
  * repository is nobody's fork.
  */
 const decodeRepositoryParentResponse = Schema.decodeUnknownResult(
@@ -1002,7 +1002,7 @@ const decodeRestRepositoryParent = (raw: string) =>
   );
 
 /**
- * MT Code: the releases list as REST returns it. Drafts are dropped here — a draft is not
+ * Quazar Agents: the releases list as REST returns it. Drafts are dropped here — a draft is not
  * published, so its tag may not exist to fetch — and the rest are renamed to the fields
  * `decodeReleasesJson` reads, which owns skipping releases without a tag or a date.
  */

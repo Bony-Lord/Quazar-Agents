@@ -2790,8 +2790,8 @@ export default function ChatView(props: ChatViewProps) {
         ? "Проверь разрешения для управления ПК"
         : "Check computer control permissions",
       description: ruDesktop
-        ? `Нужны разрешения «${labels.join("» и «")}». После изменения вернись в MT Code для повторной проверки.`
-        : `Allow ${labels.join(" and ")} and return to MT Code to check again.`,
+        ? `Нужны разрешения «${labels.join("» и «")}». После изменения вернись в Quazar Agents для повторной проверки.`
+        : `Allow ${labels.join(" and ")} and return to Quazar Agents to check again.`,
       actions: (
         <Button size="xs" onClick={() => void open()}>
           {ruDesktop ? "Проверить права" : "Fix permissions"}
@@ -3045,7 +3045,7 @@ export default function ChatView(props: ChatViewProps) {
         : serverConfig === null
           ? "Side chats are not ready yet. Try again in a moment."
           : serverConfig.environment.capabilities.sideChats !== true
-            ? "Update this environment's MT Code server to use side chats."
+            ? "Update this environment's Quazar Agents server to use side chats."
             : sideChatsOffered && !isServerThread
               ? "Side chats start after the first message."
               : sideChat.available &&

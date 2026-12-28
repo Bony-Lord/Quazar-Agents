@@ -13,7 +13,7 @@ export const manageSkills = DesktopIpc.makeIpcMethod({
   handler: Effect.fn("desktop.ipc.skills.manage")(function* (request, event) {
     const main = yield* (yield* ElectronWindow.ElectronWindow).main;
     if (!event || Option.isNone(main) || event.sender.id !== main.value.webContents.id)
-      return { installed: [], error: "Доступно только из главного окна MT Code." };
+      return { installed: [], error: "Доступно только из главного окна Quazar Agents." };
     const environment = yield* DesktopEnvironment.DesktopEnvironment;
     return yield* Effect.promise(() => skillUpdates(environment, request));
   }),

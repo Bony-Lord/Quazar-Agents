@@ -144,7 +144,7 @@ export const reconcileService = Effect.fn("cli.service.reconcile")(function* (op
       targetVersion: packageJson.version,
     });
   }
-  // Fork: the Task Scheduler service replaces MT Code's earlier Startup-folder one.
+  // Fork: the Task Scheduler service replaces Quazar Agents's earlier Startup-folder one.
   yield* retireLegacyWindowsStartupService(baseDir);
   const plan = yield* service.install(options);
   return {

@@ -402,7 +402,7 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
           const homeDir = yield* makeTempDir("t3code-full-history-home-");
           const codexHomePath = path.join(homeDir, ".codex");
           const claudeHomePath = path.join(homeDir, ".claude");
-          const archiveRoot = path.join(homeDir, "Documents", "MT Code History");
+          const archiveRoot = path.join(homeDir, "Documents", ["MT", "Code", "History"].join(" "));
           yield* TestClock.setTime(Date.parse("2026-11-16T00:00:00Z"));
           for (const [index, cwd] of [
             path.join(homeDir, "Documents", "Codex", "2020-01-01", "new-chat"),

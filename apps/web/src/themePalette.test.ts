@@ -66,14 +66,14 @@ function contrastRatio(first: string, second: string): number {
   return (lighter + 0.05) / (darker + 0.05);
 }
 
-it("keeps Nebula optional and separate from the MT palette", () => {
+it("keeps Nebula optional and separate from the Quazar Agents palette", () => {
   const nebula = getThemeDefinition("mt-nebula");
   expect(nebula?.appearance).toBe("dark");
   expect(nebula?.colors.canvas).not.toBe(MT_CODE_THEME.variants?.dark?.canvas);
   expect(getThemeDefinition("mt-code")).toEqual(MT_CODE_THEME);
 });
 
-describe("MT Code surfaces", () => {
+describe("Quazar Agents surfaces", () => {
   it.each(["light", "dark"] as const)("keeps %s text and controls distinct", (mode) => {
     const colors = getThemeColorsForMode(MT_CODE_THEME, mode)!;
     for (const [ink, paper] of [

@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./quazarAgents": "./src/quazarAgents.ts",
     "./modelBenchmarks": "./src/modelBenchmarks.ts",
     "./modelInsights": "./src/modelInsights.ts",
     "./agentWorkProfiles": "./src/agentWorkProfiles.ts",

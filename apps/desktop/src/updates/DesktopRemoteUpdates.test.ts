@@ -101,10 +101,8 @@ describe("DesktopRemoteUpdates", () => {
         assert.equal(terminals.length, 1);
         assert.equal(terminals[0]?.outcome, "ready-to-install");
         assert.equal(terminals[0]?.requestId, "req-1");
-        // Personal fork: update-downloaded auto-installs; the commit is not
-        // what starts the installer.
-        assert.equal(harness.quitAndInstalls(), 1);
-        assert.isTrue(yield* Ref.get(desktopState.quitting));
+        assert.equal(harness.quitAndInstalls(), 0);
+        assert.isFalse(yield* Ref.get(desktopState.quitting));
 
         yield* Queue.offer(requests, request("req-retry"));
         yield* settle;
@@ -135,10 +133,12 @@ describe("DesktopRemoteUpdates", () => {
           requestId: "req-1",
         });
         yield* settle;
-        // The commit joins the auto-install's shutdown: no second installer
-        // and no "failed" marker.
         assert.equal(harness.quitAndInstalls(), 1);
-        assert.equal(terminalReports(reports).length, 1);
+        assert.isTrue(yield* Ref.get(desktopState.quitting));
+        assert.deepEqual(
+          terminalReports(reports).filter((report) => report.requestId === "req-1").map((report) => report.outcome),
+          ["ready-to-install"],
+        );
 
         const statuses = reports
           .filter((report) => report.requestId === "req-1")
@@ -283,26 +283,13 @@ describe("DesktopRemoteUpdates", () => {
           ["up-to-date"],
         );
         assert.equal((yield* updates.getState).channel, "latest");
-        // Personal fork: update-available auto-downloads on its own, outside the request.
-        assert.equal(harness.downloadCount(), 1);
+        assert.equal(harness.downloadCount(), 0);
       }),
     );
   });
 
   it.effect("drops a retained download below the switch's checked release", () => {
-    // Personal fork: update-downloaded auto-installs, so fail those installs to keep
-    // the 1.2.4 download retained on a running host.
-    const harness = makeHarness({
-      beforeSetUpdateChannel: Effect.void,
-      quitAndInstall: Effect.fail(
-        new ElectronUpdater.ElectronUpdaterQuitAndInstallError({
-          channel: "latest",
-          isSilent: true,
-          isForceRunAfter: true,
-          cause: new Error("installer refused"),
-        }),
-      ),
-    });
+    const harness = makeHarness({ beforeSetUpdateChannel: Effect.void });
 
     return runRemoteUpdatesTest(harness, ({ reports, requests }) =>
       Effect.gen(function* () {
@@ -523,18 +510,7 @@ describe("DesktopRemoteUpdates", () => {
   });
 
   it.effect("does not join a normal app quit as an update install", () => {
-    // Personal fork: update-downloaded auto-installs, so fail that install to
-    // reach "downloaded, app still running" before the normal quit.
-    const harness = makeHarness({
-      quitAndInstall: Effect.fail(
-        new ElectronUpdater.ElectronUpdaterQuitAndInstallError({
-          channel: "latest",
-          isSilent: true,
-          isForceRunAfter: true,
-          cause: new Error("installer refused"),
-        }),
-      ),
-    });
+    const harness = makeHarness();
 
     return runRemoteUpdatesTest(harness, ({ reports, requests, commits }) =>
       Effect.gen(function* () {
@@ -547,7 +523,7 @@ describe("DesktopRemoteUpdates", () => {
         yield* settle;
         yield* TestClock.adjust(Duration.millis(300));
         yield* settle;
-        assert.equal(harness.quitAndInstalls(), 1);
+        assert.equal(harness.quitAndInstalls(), 0);
         assert.isFalse(yield* Ref.get(desktopState.quitting));
 
         yield* Ref.set(desktopState.quitting, true);
@@ -562,7 +538,7 @@ describe("DesktopRemoteUpdates", () => {
           terminalReports(reports).map((report) => report.outcome),
           ["ready-to-install", "failed"],
         );
-        assert.equal(harness.quitAndInstalls(), 1);
+        assert.equal(harness.quitAndInstalls(), 0);
       }),
     );
   });
@@ -587,14 +563,14 @@ describe("DesktopRemoteUpdates", () => {
 
     return runRemoteUpdatesTest(harness, ({ reports, requests, commits }) =>
       Effect.gen(function* () {
-        // Personal fork: the failed first attempt is the auto-install that
-        // update-downloaded triggers, outside any remote request.
+        const updates = yield* DesktopUpdates.DesktopUpdates;
         harness.emit("update-available", { version: "1.2.4" });
         yield* settle;
         harness.emit("update-downloaded", { version: "1.2.4" });
         yield* settle;
-        yield* TestClock.adjust(Duration.millis(300));
-        yield* settle;
+        const first = yield* updates.install;
+        assert.isTrue(first.accepted);
+        assert.equal(first.state.errorContext, "install");
         assert.equal(harness.quitAndInstalls(), 1);
         // First attempt failed; state is "downloaded" with a lingering
         // errorContext "install". The retry succeeds and must not report
@@ -685,8 +661,7 @@ describe("DesktopRemoteUpdates", () => {
           terminalReports(reports).map((report) => report.outcome),
           ["ready-to-install"],
         );
-        // Personal fork: update-downloaded auto-installs.
-        assert.equal(harness.quitAndInstalls(), 1);
+        assert.equal(harness.quitAndInstalls(), 0);
       }),
     );
   });
@@ -714,9 +689,7 @@ describe("DesktopRemoteUpdates", () => {
           terminalReports(reports).map((report) => report.outcome),
           ["ready-to-install"],
         );
-        // Personal fork: the auto-install waited for the same reservation and
-        // then ran; the prepared report joins it.
-        assert.equal(harness.quitAndInstalls(), 1);
+        assert.equal(harness.quitAndInstalls(), 0);
       }),
     );
   });
@@ -729,8 +702,8 @@ describe("DesktopRemoteUpdates", () => {
         const desktopState = yield* DesktopState.DesktopState;
         harness.emit("update-downloaded", { version: "1.2.4" });
         yield* settle;
-        // Personal fork: the auto-install already owns the shutdown and keeps
-        // its reservation until the app exits.
+        const updates = yield* DesktopUpdates.DesktopUpdates;
+        assert.isTrue((yield* updates.install).accepted);
         assert.equal(harness.quitAndInstalls(), 1);
         assert.isTrue(yield* Ref.get(desktopState.quitting));
 
@@ -777,28 +750,12 @@ describe("DesktopRemoteUpdates", () => {
     const backgroundCheckStarted = Deferred.makeUnsafe<void>();
     const releaseBackgroundCheck = Deferred.makeUnsafe<void>();
     let checks = 0;
-    let installAttempts = 0;
     const harness = makeHarness({
       checkForUpdates: Effect.suspend(() => {
         checks += 1;
         return checks === 2
           ? Deferred.succeed(backgroundCheckStarted, undefined).pipe(
               Effect.andThen(Deferred.await(releaseBackgroundCheck)),
-            )
-          : Effect.void;
-      }),
-      // Personal fork: fail the auto-install that update-downloaded triggers so
-      // the app is still running when the background check starts.
-      quitAndInstall: Effect.suspend(() => {
-        installAttempts += 1;
-        return installAttempts === 1
-          ? Effect.fail(
-              new ElectronUpdater.ElectronUpdaterQuitAndInstallError({
-                channel: "latest",
-                isSilent: true,
-                isForceRunAfter: true,
-                cause: new Error("first attempt failed"),
-              }),
             )
           : Effect.void;
       }),
@@ -815,7 +772,7 @@ describe("DesktopRemoteUpdates", () => {
         yield* settle;
         yield* TestClock.adjust(Duration.millis(300));
         yield* settle;
-        assert.equal(harness.quitAndInstalls(), 1);
+        assert.equal(harness.quitAndInstalls(), 0);
 
         const backgroundCheck = yield* updates.check("poll").pipe(Effect.forkChild);
         yield* Deferred.await(backgroundCheckStarted);
@@ -827,12 +784,12 @@ describe("DesktopRemoteUpdates", () => {
           requestId: "req-background-check",
         });
         yield* settle;
-        assert.equal(harness.quitAndInstalls(), 1);
+        assert.equal(harness.quitAndInstalls(), 0);
 
         yield* Deferred.succeed(releaseBackgroundCheck, undefined);
         yield* Fiber.join(backgroundCheck);
         yield* settle;
-        assert.equal(harness.quitAndInstalls(), 2);
+        assert.equal(harness.quitAndInstalls(), 1);
       }),
     );
   });
@@ -850,16 +807,6 @@ describe("DesktopRemoteUpdates", () => {
             )
           : Effect.void;
       }),
-      // Personal fork: every update-downloaded auto-installs; keep those
-      // attempts failing so the app stays running throughout.
-      quitAndInstall: Effect.fail(
-        new ElectronUpdater.ElectronUpdaterQuitAndInstallError({
-          channel: "latest",
-          isSilent: true,
-          isForceRunAfter: true,
-          cause: new Error("installer refused"),
-        }),
-      ),
     });
 
     return runRemoteUpdatesTest(harness, ({ reports, requests, commits }) =>
@@ -873,7 +820,7 @@ describe("DesktopRemoteUpdates", () => {
         yield* settle;
         yield* TestClock.adjust(Duration.millis(300));
         yield* settle;
-        assert.equal(harness.quitAndInstalls(), 1);
+        assert.equal(harness.quitAndInstalls(), 0);
 
         const backgroundCheck = yield* updates.check("poll").pipe(Effect.forkChild);
         yield* Deferred.await(backgroundCheckStarted);
@@ -887,7 +834,7 @@ describe("DesktopRemoteUpdates", () => {
         yield* TestClock.adjust(Duration.seconds(91));
         yield* settle;
 
-        assert.equal(harness.quitAndInstalls(), 1);
+        assert.equal(harness.quitAndInstalls(), 0);
         assert.deepEqual(
           terminalReports(reports)
             .filter((report) => report.requestId === "req-blocked-background-check")
@@ -899,8 +846,7 @@ describe("DesktopRemoteUpdates", () => {
         yield* Deferred.succeed(releaseBackgroundCheck, undefined);
         yield* Fiber.join(backgroundCheck);
         yield* settle;
-        // Only the auto-install attempted again; the failed commit did not.
-        assert.equal(harness.quitAndInstalls(), 2);
+        assert.equal(harness.quitAndInstalls(), 0);
 
         yield* Queue.offer(commits, commit);
         yield* settle;
@@ -1061,8 +1007,7 @@ describe("DesktopRemoteUpdates", () => {
           requestId: "req-cancel-before-commit",
         });
         yield* settle;
-        // Personal fork: update-downloaded already auto-installed once.
-        assert.equal(harness.quitAndInstalls(), 1);
+        assert.equal(harness.quitAndInstalls(), 0);
         yield* Queue.offer(commits, {
           version: 1,
           type: "commitDesktopUpdate",
@@ -1070,7 +1015,7 @@ describe("DesktopRemoteUpdates", () => {
         });
         yield* settle;
 
-        assert.equal(harness.quitAndInstalls(), 1);
+        assert.equal(harness.quitAndInstalls(), 0);
         assert.deepEqual(
           terminalReports(reports)
             .filter((report) => report.requestId === "req-cancel-before-commit")

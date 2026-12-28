@@ -689,7 +689,7 @@ async function persistScopedSettingsPlan(
       return [
         {
           ...environment,
-          message: "This environment does not support this setting. Update MT Code on it.",
+          message: "This environment does not support this setting. Update Quazar Agents on it.",
         },
       ];
     }

@@ -63,7 +63,7 @@ import {
 const THREAD_SUBSCRIPTION_RETRY_DELAY = "250 millis";
 
 /**
- * Fork (MT Code): per-thread capability gate for externally backed threads
+ * Fork (Quazar Agents): per-thread capability gate for externally backed threads
  * (Pi external sessions). Orchestration-v2 threads carry no backing, so they
  * allow every action except Pi streaming behaviors.
  * NEEDS PORT: external backings were carried on the deleted v1 thread shell.

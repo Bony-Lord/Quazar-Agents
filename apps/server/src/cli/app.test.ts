@@ -229,7 +229,7 @@ describe("t3 server command safety", () => {
           expect(String(error)).toContain("A T3 Code server is already running");
           expect(yield* Effect.promise(() => NodeFSP.readFile(statePath, "utf8"))).toBe(record);
           expect(yield* pathExists(newDirectory)).toBe(false);
-          // MT Code: a directory argument first tries to open it in the recorded
+          // Quazar Agents: a directory argument first tries to open it in the recorded
           // server, and that probe provisions the home's auth files, so only the
           // runtime record is checked for being left alone.
           expect(yield* Effect.promise(() => NodeFSP.readdir(stateDir))).toContain(

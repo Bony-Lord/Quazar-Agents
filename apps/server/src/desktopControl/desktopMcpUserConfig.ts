@@ -1,5 +1,5 @@
 /**
- * User-config precedence for the bundled desktop MCP server (MT Code fork).
+ * User-config precedence for the bundled desktop MCP server (Quazar Agents fork).
  *
  * Providers auto-inject the bundled `mt-desktop` server into every session
  * (see desktopMcpLaunch.ts). When the user's own Claude config already defines

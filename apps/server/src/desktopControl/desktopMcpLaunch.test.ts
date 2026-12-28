@@ -61,7 +61,7 @@ describe("resolveEnabledDesktopMcp", () => {
 
       assert.isDefined(resolved);
       assert.equal(resolved?.path, binaryPath);
-      // Always under MT Code's identity, plus MT-prefixed tunables for the toggles.
+      // Always under Quazar Agents's identity, plus MT-prefixed tunables for the toggles.
       assert.deepEqual(resolved?.env, [
         { name: "COMPUTER_USE_PROFILE", value: mtcodeDesktopProfileEnv().COMPUTER_USE_PROFILE },
         { name: "MTCODE_DESKTOP_AGENT_CURSOR_TASK_FADE_SECS", value: "1" },

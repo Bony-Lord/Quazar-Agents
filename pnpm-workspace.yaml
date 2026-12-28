@@ -216,7 +216,7 @@ overrides:
   vite: "catalog:"
   vite-plus: "catalog:"
   yaml: "catalog:"
-  # MT Code: transitive runtime advisories (Dependabot). Each stays within the
+  # Quazar Agents: transitive runtime advisories (Dependabot). Each stays within the
   # range its dependents accept; decode-uri-component's fix is ESM-only and
   # image-size has no fixed release, so both stay as they are.
   "path-to-regexp@>=6 <6.3.0": 6.3.0

@@ -192,7 +192,7 @@ function normalizeReplayFrame(value: unknown): unknown {
         clientInfo: {
           ...(params.clientInfo as Record<string, unknown>),
           version: "<ignored>",
-          // MT Code brands the display title; the name (request originator) still matches.
+          // Quazar Agents brands the display title; the name (request originator) still matches.
           title: "<ignored>",
         },
       };

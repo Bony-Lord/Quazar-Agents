@@ -84,7 +84,7 @@ export async function checkViewerZoom(app: ElectronApplication, page: Page) {
       { timeout: 4000 },
     );
     if (Math.abs((await level()) - base) > 0.01)
-      throw new Error("Zooming the image also resized MT Code.");
+      throw new Error("Zooming the image also resized Quazar Agents.");
     await nativeZoom("CmdOrCtrl+0");
     await page.waitForFunction(
       (initial) =>

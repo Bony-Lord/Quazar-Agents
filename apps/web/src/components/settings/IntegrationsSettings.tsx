@@ -898,11 +898,11 @@ export function PullRequestLinksOpenInAppSetting() {
   return (
     <SettingsRow
       {...searchableSetting("pull-request-links-open-in-app")}
-      description="Clicking a pull request link opens it in MT Code. Turn off to open pull request links like any other link, on your git host."
+      description="Clicking a pull request link opens it in Quazar Agents. Turn off to open pull request links like any other link, on your git host."
       resetAction={
         openInApp ? null : (
           <SettingResetButton
-            label="open pull requests in MT Code"
+            label="open pull requests in Quazar Agents"
             onClick={() => updateSettings({ pullRequestLinksOpenInApp: true })}
           />
         )
@@ -913,7 +913,7 @@ export function PullRequestLinksOpenInAppSetting() {
           onCheckedChange={(checked) =>
             updateSettings({ pullRequestLinksOpenInApp: Boolean(checked) })
           }
-          aria-label="Open pull requests in MT Code"
+          aria-label="Open pull requests in Quazar Agents"
         />
       }
     />

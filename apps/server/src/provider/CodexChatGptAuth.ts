@@ -194,7 +194,7 @@ export const makeCodexChatGptAuth = Effect.fn("makeCodexChatGptAuth")(function* 
       Effect.mapError(() => failure("account", "Could not verify the configured ChatGPT account.")),
     );
     if (!Object.hasOwn(current.providerInstances, options.instanceId)) {
-      return yield* failure("account", "This ChatGPT account was removed from MT Code.");
+      return yield* failure("account", "This ChatGPT account was removed from Quazar Agents.");
     }
     const expiresAt = current.providerInstances[options.instanceId]?.expiresAt;
     if (expiresAt !== undefined && Date.parse(expiresAt) <= (yield* Clock.currentTimeMillis)) {

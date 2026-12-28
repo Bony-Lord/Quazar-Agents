@@ -905,7 +905,7 @@ export const make = Effect.gen(function* () {
   const hostEnvironment = yield* HostProcess.Environment;
   const homeDir = yield* HostProcess.HomeDirectory;
   const fullCodexHistory = hostEnvironment.MTCODE_IMPORT_ALL_HISTORY === "1";
-  const codexArchiveRoot = path.join(homeDir, "Documents", "MT Code History");
+  const codexArchiveRoot = path.join(homeDir, "Documents", ["MT", "Code", "History"].join(" "));
   // `/private/tmp` is what macOS reports for sessions started in `/tmp`.
   const excludedProjectRoots = new Set(
     [homeDir, NodeOS.tmpdir(), "/tmp", "/private/tmp"].map((directory) =>

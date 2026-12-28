@@ -1434,7 +1434,7 @@ function OpenCommandPaletteDialog(props: {
       searchTerms: ["triage", "bug", "issue", "report", "broken", "debug", "help", "support"],
       title: "Triage an issue",
       description: uiText(
-        "An agent investigates a MT Code problem and helps file an issue",
+        "An agent investigates a Quazar Agents problem and helps file an issue",
         locale,
       ),
       icon: <BugIcon className={ITEM_ICON_CLASS} />,
@@ -1751,7 +1751,7 @@ function OpenCommandPaletteDialog(props: {
       "openclaw",
       "hermes",
     ],
-    title: "Use MT Code in another app (MCP)",
+    title: "Use Quazar Agents in another app (MCP)",
     icon: <PlugIcon className={ITEM_ICON_CLASS} />,
     run: async () => {
       openUseInAnotherApp(

@@ -351,7 +351,7 @@ const bootstrap = Effect.fn("desktop.bootstrap")(function* (backendStarted: bool
           Effect.logWarning("Computer History daemon bootstrap skipped", { cause }),
       }),
     );
-    // Browser control needs MT Code's Chrome native host registered; do it now
+    // Browser control needs Quazar Agents's Chrome native host registered; do it now
     // (in the background) so it works without a visit to Settings.
     if (
       !environment.isolatedLaunch &&
@@ -443,7 +443,10 @@ const startup = Effect.gen(function* () {
     });
   }
 
-  yield* appIdentity.configure;
+  // Keep the installed keyring identity until Chromium has initialized safeStorage.
+  if (!environment.isPackaged || environment.distroId !== "munim" || environment.platform === "win32") {
+    yield* appIdentity.configure;
+  }
   yield* lifecycle.register;
   yield* clerk.configure;
   // Before whenReady: macOS emits open-url for a cold-start link as soon as

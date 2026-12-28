@@ -1,6 +1,6 @@
 ---
-name: mt-code-output
-description: Present results in MT Code chat as compact tables, diagrams, interactive offline charts or calculators, media, or downloadable files. Use when choosing an output format or presenting work beyond plain text.
+name: qagents-output
+description: Present results in Quazar Agents chat as compact tables, diagrams, interactive offline charts or calculators, media, or downloadable files. Use when choosing an output format or presenting work beyond plain text.
 ---
 
 Choose the smallest format that serves the task. Keep the result and its interpretation readable as text, including for clients that only display the fallback.
@@ -14,4 +14,4 @@ Put units, axis labels, and data sources in the visual. Make the controls keyboa
 
 Use the surrounding chat's visual density and hierarchy. Start with the result, then show only the labels and controls the user needs. Prefer one accent color, readable contrast in light and dark themes, and layouts that fit a phone without horizontal scrolling. Give interactive controls useful defaults. Show values and units in the chart itself or in adjacent text. Add filters and sliders when they answer a real question. Avoid motion that is unrelated to the user's task.
 
-Before handing back an interactive result, try the default state, a changed input, and reset if present. Check keyboard focus and narrow width. Keep a short text fallback with the result so the answer is usable before the widget is opened. A web-only assistant can return the complete fenced HTML and say which checks it could perform. MT Code renders the widget after receipt.
+Before handing back an interactive result, try the default state, a changed input, and reset if present. Check keyboard focus and narrow width. Keep a short text fallback with the result so the answer is usable before the widget is opened. A web-only assistant can return the complete fenced HTML and say which checks it could perform. Quazar Agents renders the widget after receipt.

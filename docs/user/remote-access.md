@@ -141,7 +141,7 @@ folder. The path belongs to the selected machine and applies from every
 connected client, including mobile. Clear the field to restore the default, the
 home directory.
 
-To choose where new worktrees are created, use **Settings → Storage**. MT Code
+To choose where new worktrees are created, use **Settings → Storage**. Quazar Agents
 refuses a worktree location that is your home directory or a directory that
 contains it.
 

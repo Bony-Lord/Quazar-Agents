@@ -802,7 +802,7 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
   let nativeGoalSupport: boolean | undefined;
   const mcpServerNameFor = (threadId: string) =>
     t3McpServerName(threadId).pipe(Effect.provideService(Digest.Digest, crypto));
-  // MT Code: Computer Use (`mt-desktop`) comes from the host; narrow hosts
+  // Quazar Agents: Computer Use (`mt-desktop`) comes from the host; narrow hosts
   // omit it. The instance's server is shared by its sessions, so the
   // directories this instance registered the server in are tracked here.
   const resolveDesktopMcp = host.desktopMcp?.resolve;

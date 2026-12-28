@@ -14,7 +14,7 @@ import {
   resolveDesktopStateDir,
   type JoinPath,
 } from "./DesktopStatePaths.ts";
-import { resolveRuntimeDesktopDistro } from "./desktopDistro.ts";
+import { type DesktopDistroId, resolveRuntimeDesktopDistro } from "./desktopDistro.ts";
 
 interface EarlyDesktopSettingsInput {
   readonly env: NodeJS.ProcessEnv;
@@ -28,6 +28,8 @@ type EarlyLinuxElectronOptionsInput = EarlyDesktopSettingsInput;
 
 export interface EarlyLinuxElectronOptions {
   readonly isDevelopment: boolean;
+  readonly distroId: DesktopDistroId;
+  readonly displayName: string;
   readonly linuxDesktopEntryName: string;
   readonly passwordStore: LinuxPasswordStoreSwitch | null;
 }
@@ -160,6 +162,8 @@ export function resolveEarlyLinuxElectronOptions(
   });
   return {
     isDevelopment,
+    distroId: distro.id,
+    displayName: distro.baseName,
     linuxDesktopEntryName: distro.linuxDesktopEntryName,
     passwordStore: resolveLinuxPasswordStoreSwitch({
       preference,

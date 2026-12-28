@@ -24,8 +24,8 @@ const copy = {
   remote: [
     "На другом компьютере",
     "Remote computer",
-    "Управление и разрешения доступны в настольном MT Code на этом компьютере.",
-    "Open MT Code on the host computer to review access and pause input.",
+    "Управление и разрешения доступны в настольном Quazar Agents на этом компьютере.",
+    "Open Quazar Agents on the host computer to review access and pause input.",
   ],
   unsupported: [
     "Нужно обновление",
@@ -187,8 +187,8 @@ export function ComputerControlSummary({
             <div className="text-sm font-medium">{ru ? "Не беспокоить" : "Do Not Disturb"}</div>
             <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
               {ru
-                ? "На этом компьютере. Останавливает активный ввод и отключает уведомления MT. Доступны названия окон и текст через уже выданные разрешения."
-                : "On this computer. Stops active input and mutes MT notifications. Only window titles and accessible text with existing permissions are available."}
+                ? "На этом компьютере. Останавливает активный ввод и отключает уведомления Quazar Agents. Доступны названия окон и текст через уже выданные разрешения."
+                : "On this computer. Stops active input and mutes Quazar Agents notifications. Only window titles and accessible text with existing permissions are available."}
             </p>
           </div>
           {focus.failure ? (

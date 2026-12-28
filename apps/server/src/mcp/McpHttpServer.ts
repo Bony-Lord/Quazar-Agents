@@ -1313,7 +1313,7 @@ export const layerDeviceToolkit = Layer.mergeAll(
   layerDeviceScreenshotRegistration,
 );
 
-// MT Code: fork-only toolkits register through the same access-checked path.
+// Quazar Agents: fork-only toolkits register through the same access-checked path.
 export const ComputerToolkitRegistrationLive = toolkitRegistration(
   ComputerToolkit,
   ComputerToolkitHandlersLive,

@@ -932,7 +932,7 @@ describe("ServerSettings thread settlement", () => {
 });
 
 describe("ClientSettings retired fork dictation keys", () => {
-  it("ignores the cloud dictation keys older MT Code builds persisted", () => {
+  it("ignores the cloud dictation keys older Quazar Agents builds persisted", () => {
     const settings = decodeClientSettings({
       voiceTranscriptionEnabled: true,
       voiceTranscriptionProvider: "groq",

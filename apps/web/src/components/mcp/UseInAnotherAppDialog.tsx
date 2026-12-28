@@ -76,7 +76,7 @@ export function UseInAnotherAppDialogHost() {
 
 function UseInAnotherAppDialog({ requested }: { readonly requested: EnvironmentId | null }) {
   const { environment, label } = useAccessEnvironment(requested);
-  const title = `Use MT Code in another app (MCP) · ${label ?? "MT Code"}`;
+  const title = `Use Quazar Agents in another app (MCP) · ${label ?? "Quazar Agents"}`;
   return (
     <Dialog open onOpenChange={(open) => (open ? undefined : close())}>
       <WizardPopup>
@@ -411,7 +411,7 @@ function GateScreen({
         </GateMessage>
       );
     case "update":
-      return <GateMessage title={`Update MT Code on ${name}`} />;
+      return <GateMessage title={`Update Quazar Agents on ${name}`} />;
     case "no-relay-read":
       return (
         <GateMessage
@@ -470,7 +470,7 @@ function GateScreen({
           ) : (
             <div className="space-y-2 text-sm">
               <CommandBlock command="t3 connect link" />
-              <p>Restart MT Code on {name}.</p>
+              <p>Restart Quazar Agents on {name}.</p>
               {checkAgain}
             </div>
           )}

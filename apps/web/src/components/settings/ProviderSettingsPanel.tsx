@@ -208,7 +208,7 @@ function ProviderSharedBinaryPath({
   return (
     <SettingsRow
       title="Shared executable path"
-      description="Used by accounts without their own executable path for this provider. Managed Codex uses the shared MT Code binary."
+      description="Used by accounts without their own executable path for this provider. Managed Codex uses the shared Quazar Agents binary."
       control={
         <form
           className="flex min-w-0 flex-wrap items-center justify-end gap-2"
@@ -1065,7 +1065,7 @@ export function EnvironmentProviderSettings({
         const confirmed = await settlePromise(() =>
           ensureLocalApi().dialogs.confirm(
             uiFormat(
-              "Remove the account “{0}” from MT Code? Your chat history will be preserved. Choose another account to continue your chats.",
+              "Remove the account “{0}” from Quazar Agents? Your chat history will be preserved. Choose another account to continue your chats.",
               [providerInstanceName(instance)],
             ),
             { variant: "destructive" },
@@ -1251,7 +1251,7 @@ export function EnvironmentProviderSettings({
     const confirmed = await settlePromise(() =>
       ensureLocalApi().dialogs.confirm(
         uiFormat(
-          "Remove the provider “{0}” from the list? Selected profiles: {1}. MT will remove the additional accounts shown and hide the built-in profile. Other sign-ins, chat history and the installed application will be preserved.",
+          "Remove the provider “{0}” from the list? Selected profiles: {1}. Quazar Agents will remove the additional accounts shown and hide the built-in profile. Other sign-ins, chat history and the installed application will be preserved.",
           [groupLabel(selectedGroupId, selectedRow), selectedAccounts.length],
         ),
         { variant: "destructive" },
@@ -1972,7 +1972,7 @@ export function EnvironmentProviderSettings({
                         {!selectedRow.isDefault && selectedRow.explicitInstance ? (
                           <SettingsRow
                             title="Remove sign-in"
-                            description="Removes the sign-in from MT Code. Your chat history is preserved."
+                            description="Removes the sign-in from Quazar Agents. Your chat history is preserved."
                             control={
                               <Button
                                 size="sm"
@@ -2031,7 +2031,7 @@ export function EnvironmentProviderSettings({
       <SettingsSection title="Automatic model selection">
         <SettingsRow
           title="Task analysis"
-          description="History stays in MT. Kilo receives the task type and anonymized model scores. OmniRoute receives model names and up to 720 characters of the current message."
+          description="History stays in Quazar Agents. Kilo receives the task type and anonymized model scores. OmniRoute receives model names and up to 720 characters of the current message."
           control={
             <select
               aria-label="Task analysis"
@@ -2120,7 +2120,7 @@ export function EnvironmentProviderSettings({
       {isLocalGatewayEnvironment && window.desktopBridge?.webChat ? (
         <SettingsSection title="Web providers">
           <SettingsRow
-            title="Web chats in MT"
+            title="Web chats in Quazar Agents"
             description="Connect the built-in adapter. It uses a separate browser profile for each site. Sign in once, map the controls and close the window to receive background replies."
             control={
               <Button

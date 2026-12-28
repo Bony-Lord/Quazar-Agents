@@ -1092,7 +1092,7 @@ export const make = Effect.gen(function* () {
             title: input.title,
             body,
             maintainer_can_modify: true,
-            // MT Code: the "create pull requests as draft" setting (`gh pr create --draft`).
+            // Quazar Agents: the "create pull requests as draft" setting (`gh pr create --draft`).
             ...(input.draft === true ? { draft: true } : {}),
           },
         });

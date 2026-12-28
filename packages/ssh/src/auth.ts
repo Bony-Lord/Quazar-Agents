@@ -102,7 +102,7 @@ if ($null -ne $env:T3_SSH_AUTH_SECRET) {\r
 exit 1\r
 `;
 
-// MT Code: Git push/pull SSH prompts cache one askpass directory per driver.
+// Quazar Agents: Git push/pull SSH prompts cache one askpass directory per driver.
 export const getDefaultSshAskpassDirectory = Effect.fn("ssh/auth.getDefaultSshAskpassDirectory")(
   function* () {
     const fs = yield* FileSystem.FileSystem;

@@ -62,7 +62,7 @@ it.effect.each(["inserted", "updated", "backfilled", "rebuilt"])(
   (path) =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
-      // MT Code ids: upstream 068/069/073 are fork 77/78/82.
+      // Quazar Agents ids: upstream 068/069/073 are fork 77/78/82.
       yield* runMigrations({ toMigrationInclusive: path === "backfilled" ? 77 : 82 });
       if (path !== "backfilled") {
         // Pre-upgrade triggers indexed user text even when it was an attachment placeholder.

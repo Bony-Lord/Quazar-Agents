@@ -34,7 +34,7 @@ import { type CommandHandler, registerCommands } from "./dispatcher";
 
 const CHAT_ROUTE_ID = "/_chat";
 
-// MT Code: `chat.new` starts a thread on the whole computer. The starter is a React hook, so the
+// Quazar Agents: `chat.new` starts a thread on the whole computer. The starter is a React hook, so the
 // chat layout hands it over while mounted; without it the upstream new-thread flow runs.
 let chatNewThreadStarter: (() => Promise<boolean>) | null = null;
 

@@ -253,7 +253,7 @@
             "t3-iris": "iris",
           };
           const isLegacyT3ChatDark = storedTheme === "t3-chat-dark";
-          // Nothing stored means a fresh install, which wears MT Code rather
+          // Nothing stored means a fresh install, which wears Quazar Agents rather
           // than the unthemed T3 Code palette. Mirrors the runtime's
           // DEFAULT_THEME_SNAPSHOT.
           const themeId =
@@ -491,7 +491,8 @@
          so the same asset reads on both boot backgrounds, like the Motes splash. */
       #boot-shell-wordmark {
         display: none;
-        width: min(13.75rem, 22vw);
+        width: clamp(10rem, 22vw, 15rem);
+        max-width: 76vw;
         height: auto;
         object-fit: contain;
       }
@@ -749,7 +750,7 @@
       if (desktopDisplayName) document.title = desktopDisplayName;
     </script>
     <!-- vite.config.ts stamps the web build's channel into this title. -->
-    <title>T3 Code</title>
+    <title>Quazar Agents</title>
   </head>
   <body>
     <div id="root">

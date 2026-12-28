@@ -40,4 +40,19 @@ describe("mobile branding helpers", () => {
     expect(branding.getBrandMark()).toBe("T3");
     expect(branding.getBrandLabel()).toBe("Code");
   });
+
+  it("uses the full name beside the symbol and preserves installed deep links", async () => {
+    vi.doMock("expo-constants", () => ({
+      default: {
+        expoConfig: {
+          name: "Quazar Agents Preview",
+          extra: { branding: { scheme: "mtcode", productName: "Quazar Agents" } },
+        },
+      },
+    }));
+    const branding = await import("./branding.ts");
+    expect(branding.getBrandLabel()).toBe("Quazar Agents");
+    expect(branding.getConnectName()).toBe("Quazar Connect");
+    expect(branding.getAppSchemePreview()).toBe("mtcode-preview");
+  });
 });

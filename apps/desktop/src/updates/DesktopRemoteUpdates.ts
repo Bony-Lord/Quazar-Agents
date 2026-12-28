@@ -302,15 +302,8 @@ export const listen: Effect.Effect<
               );
               return false;
             case "install": {
-              // The download event fires before its action releases the
-              // updater reservation. Wait until the prepared install can
-              // be committed by the client in a separate RPC.
-              // Personal fork: the updater auto-installs as soon as a download
-              // finishes, and a successful install keeps its reservation until
-              // the app exits. Report that install as prepared instead of
-              // waiting on it: the commit joins the shutdown (or reaches the
-              // relaunched app) and the client proves the handoff on reconnect,
-              // the same way it does for a local install.
+              // Wait for the download reservation to clear. A local install holds its
+              // reservation until exit, so the remote client can join that shutdown.
               if ((yield* updates.isActionActive) && !(yield* updates.isInstallActive)) {
                 yield* retryLater(state);
                 return false;

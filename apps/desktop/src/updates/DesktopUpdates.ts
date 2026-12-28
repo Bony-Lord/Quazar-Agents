@@ -10,6 +10,7 @@ import {
   type DesktopUpdateState,
 } from "@t3tools/contracts";
 import { downloadPercent } from "@t3tools/shared/downloadProgress";
+import { QUAZAR_AGENTS_GITHUB } from "@t3tools/shared/quazarAgents";
 import { errorTag } from "@t3tools/shared/observability";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
@@ -385,7 +386,7 @@ export const make = Effect.gen(function* () {
   const environment = yield* DesktopEnvironment.DesktopEnvironment;
   const fileSystem = yield* FileSystem.FileSystem;
   const desktopSettings = yield* DesktopAppSettings.DesktopAppSettings;
-  const singleReleaseChannel = environment.branding.baseName === "MT Code";
+  const singleReleaseChannel = environment.distroId === "munim";
   const policy = yield* DesktopUpdatePolicy.DesktopUpdatePolicy;
   // Any user can set the mock flag, so it never replaces an administrator's update source.
   const mockUpdates = config.mockUpdates && policy.message === null;
@@ -550,8 +551,7 @@ export const make = Effect.gen(function* () {
   ) {
     yield* Effect.annotateCurrentSpan({ channel });
     const allowsPrerelease = channel === "nightly";
-    // Release-note hover needs fullChangelog on every channel (including latest /
-    // MT Code's single track). Prerelease allowance stays nightly-only.
+    // The release-note hover needs the full changelog on every channel.
     const fullChangelog = true;
     yield* electronUpdater.setChannel(channel);
     yield* electronUpdater.setAllowPrerelease(allowsPrerelease);
@@ -595,16 +595,17 @@ export const make = Effect.gen(function* () {
         yield* setState(reduceDesktopUpdateStateOnCheckStart(state, checkedAt));
       }
       yield* logUpdaterInfo("checking for updates", { reason });
-      // Today's anonymous active-user codes ride along so the update feed can
-      // count people rather than installs; see activeUser.ts for what is sent.
-      const headers = yield* Effect.sync(() =>
-        activeUserHeaders({
-          homeDirectory: environment.homeDirectory,
-          env: process.env,
-          day: checkedAt.slice(0, 10),
-        }),
-      );
-      yield* electronUpdater.setRequestHeaders(headers);
+      // GitHub Releases does not consume account analytics. Do not read provider credentials.
+      if (!singleReleaseChannel && !mockUpdates && policy.feedUrl === undefined) {
+        const headers = yield* Effect.sync(() =>
+          activeUserHeaders({
+            homeDirectory: environment.homeDirectory,
+            env: process.env,
+            day: checkedAt.slice(0, 10),
+          }),
+        );
+        yield* electronUpdater.setRequestHeaders(headers);
+      }
 
       // The flag is shared updater state, so it flips only while this check holds the reservation.
       const restoreDowngrade = yield* electronUpdater.allowDowngrade;
@@ -877,9 +878,7 @@ export const make = Effect.gen(function* () {
               return "refused" as const;
             }
             if (Option.isSome(activeAction)) {
-              // Personal fork: a pinned install also waits out a download. update-downloaded fires
-              // from inside downloadUpdate, so the auto-install it triggers would otherwise be
-              // refused for the reservation the download still holds.
+              // The downloaded event can precede release of the download reservation.
               return activeAction.value === "check" ||
                 (activeAction.value === "download" && expectedVersion !== undefined)
                 ? ("wait-for-check" as const)
@@ -1267,8 +1266,7 @@ export const make = Effect.gen(function* () {
         // This personal build must never install releases from the upstream distribution.
         yield* electronUpdater.setFeedURL({
           provider: "github",
-          owner: "Bony-Lord",
-          repo: "mtcode",
+          ...QUAZAR_AGENTS_GITHUB,
           releaseType: "release",
         } as ElectronUpdater.ElectronUpdaterFeedUrl);
       }
@@ -1331,8 +1329,7 @@ export const make = Effect.gen(function* () {
       options?: { readonly minimumVersion?: string | undefined },
     ) {
       yield* Effect.annotateCurrentSpan({ channel: nextChannel });
-      // MT Code updates only from its own munim-v releases: no nightly track exists, and a fleet
-      // switch's floor names a T3 Code release, so it must not gate MT Code updates.
+      // The upstream nightly channel and its version floor do not apply to this distribution.
       if (singleReleaseChannel) {
         if (nextChannel !== "latest") {
           return yield* new DesktopUpdateChannelUnavailableError({

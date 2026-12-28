@@ -1,14 +1,5 @@
 // @effect-diagnostics extendsNativeError:off - plain parse helper shared with build scripts and Electron main, outside any Effect runtime.
-/**
- * MT Code runs its desktop-control MCP server from the open-source
- * munim-computer-use project (github.com/munimtechnologies/munim-computer-use)
- * instead of carrying its own copy. This module is the one place that names
- * it: the shipped executable, the MT identity the binary is run under, the
- * release pin format, and where a dev checkout finds a binary.
- *
- * Shared by the desktop build (scripts/build-desktop-artifact.ts), the server
- * (MCP injection) and Electron main (Computer History, Chrome native host).
- */
+/** The packager, server and desktop must agree on the pinned helper and native host identity. */
 
 /** Executable name, as published by the munim-computer-use release. */
 const MUNIM_COMPUTER_USE_EXECUTABLE = "munim-computer-use";
@@ -19,7 +10,7 @@ export const MUNIM_COMPUTER_USE_RESOURCE_DIR = "munim-computer-use";
 /** Chrome extension directory inside {@link MUNIM_COMPUTER_USE_RESOURCE_DIR}. */
 export const MUNIM_COMPUTER_USE_EXTENSION_DIR = "chrome-extension";
 
-/** Points MT Code at a specific binary (dev builds, local testing). */
+/** Points Quazar Agents at a specific binary (dev builds, local testing). */
 const MTCODE_DESKTOP_MCP_PATH_ENV = "MTCODE_DESKTOP_MCP_PATH";
 
 /**
@@ -51,7 +42,7 @@ export function desktopMcpPathOverride(
 /** Chrome extension id, pinned by the `key` in the extension's manifest. */
 export const MTCODE_CHROME_EXTENSION_ID = "kgdolgnijopbghhomnblabjkmjhnoage";
 
-/** Native-messaging host MT Code registers for that extension. */
+/** Native-messaging host Quazar Agents registers for that extension. */
 export const MTCODE_CHROME_NATIVE_HOST = "com.munim.mtcode.desktop";
 
 /**
@@ -66,9 +57,9 @@ export const MTCODE_AGENT_CURSOR_BUNDLE_ID = "com.munim.mtcode.agent-cursor";
 export const MTCODE_DESKTOP_ENV_PREFIX = "MTCODE_DESKTOP_";
 
 /**
- * The identity MT Code runs munim-computer-use under (see "Embedding" in the
+ * The identity Quazar Agents runs munim-computer-use under (see "Embedding" in the
  * munim-computer-use README). `name` moves the bridge socket, support dir and
- * Windows pipe under `mtcode-desktop`, so MT Code never shares a browser
+ * Windows pipe under `mtcode-desktop`, so Quazar Agents never shares a browser
  * bridge with a standalone munim-computer-use install on the same machine.
  */
 export const MTCODE_DESKTOP_PROFILE = {
@@ -78,7 +69,7 @@ export const MTCODE_DESKTOP_PROFILE = {
   agentCursorBundleId: MTCODE_AGENT_CURSOR_BUNDLE_ID,
   nativeHostNames: [MTCODE_CHROME_NATIVE_HOST],
   extensionIds: [MTCODE_CHROME_EXTENSION_ID],
-  nativeHostDescription: "MT Code desktop control bridge",
+  nativeHostDescription: "Quazar Agents desktop control bridge",
 } as const;
 
 /** Environment that puts a munim-computer-use process under the MT identity. */

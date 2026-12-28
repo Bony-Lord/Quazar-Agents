@@ -5510,7 +5510,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
         worktreePath = `${basePath}-${suffix}`;
       }
     }
-    // MT Code: git resolves a relative worktree path against its cwd; mirror
+    // Quazar Agents: git resolves a relative worktree path against its cwd; mirror
     // that so the copy step and the returned path point at the real location.
     worktreePath = path.resolve(input.cwd, worktreePath);
     const newRefName = input.newRefName;

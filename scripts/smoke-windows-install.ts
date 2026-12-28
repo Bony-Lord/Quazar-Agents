@@ -36,7 +36,7 @@ const t3Home = NodePath.resolve(profile);
 const data = NodePath.join(t3Home, "userdata");
 const marker = "The release opens and shows this thread.";
 const title = "Release launch check";
-const payload = "MT-Code-" + version + "-x64.exe";
+const payload = "Quazar-Agents-" + version + "-x64.exe";
 const served = new Set<string>();
 
 // Always use the output bytes, including the published checksum. An unknown
@@ -168,7 +168,7 @@ async function update(page: Page, target: string) {
 
 if (
   process.env.RUNNER_ENVIRONMENT !== "github-hosted" ||
-  process.env.GITHUB_REPOSITORY !== "Bony-Lord/mtcode" ||
+  process.env.GITHUB_REPOSITORY !== "Bony-Lord/Quazar-Agents" ||
   Effect.runSync(Effect.service(HostProcess.Platform)) !== "win32" ||
   !process.env.USERPROFILE ||
   NodePath.relative(NodePath.join(process.env.USERPROFILE, ".mt"), t3Home) !== ""

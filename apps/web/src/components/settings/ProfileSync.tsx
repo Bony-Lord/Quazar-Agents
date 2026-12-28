@@ -240,8 +240,8 @@ export function ProfileSyncForm({ ru, settings, sync, apply, environmentId }: Pr
           "The archive contains invalid or duplicate accounts.",
         ),
         archive: t(
-          "Формат архива повреждён или несовместим с этой версией MT Code.",
-          "Damaged archive or incompatible MT Code version.",
+          "Формат архива повреждён или несовместим с этой версией Quazar Agents.",
+          "Damaged archive or incompatible Quazar Agents version.",
         ),
         size: t(
           "Архив слишком большой. Сократи текст или выбери файл меньшего размера.",
@@ -609,7 +609,7 @@ export function ProfileSyncForm({ ru, settings, sync, apply, environmentId }: Pr
                 >
                   {showHistory
                     ? t("Закрыть выбор чата", "Close chat picker")
-                    : t("Выбрать переписку из MT Code", "Choose a chat from MT Code")}
+                    : t("Выбрать переписку из Quazar Agents", "Choose a chat from Quazar Agents")}
                 </Button>
                 {showHistory && (
                   <Suspense

@@ -242,7 +242,7 @@ export function makeApplyDesktopShellEnvironmentSnapshot(
       });
     }
     applyShellEnvironment(environment, message.environment, platform);
-    // MT Code: names the user opted into through the desktop's shell environment settings.
+    // Quazar Agents: names the user opted into through the desktop's shell environment settings.
     if (message.harvested !== undefined) Object.assign(environment, message.harvested);
     if (message.environment.NODE_EXTRA_CA_CERTS !== undefined) {
       yield* Effect.gen(function* () {

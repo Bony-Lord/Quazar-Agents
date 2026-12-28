@@ -8,7 +8,7 @@ import * as NodeFSP from "node:fs/promises";
 const readIdentity = Schema.decodeUnknownSync(
   Schema.fromJsonString(
     Schema.Struct({
-      name: Schema.Literal("MT Code"),
+      name: Schema.Literal("Quazar Agents"),
       scheme: Schema.Literal("mtcode"),
       version: Schema.String,
       android: Schema.Struct({ package: Schema.Literal("dev.toicy.mtcode") }),
@@ -20,7 +20,7 @@ const readIdentity = Schema.decodeUnknownSync(
         appVariant: Schema.Literal("production"),
         branding: Schema.Struct({
           distroId: Schema.Literal("munim"),
-          productName: Schema.Literal("MT Code"),
+          productName: Schema.Literal("Quazar Agents"),
           scheme: Schema.Literal("mtcode"),
         }),
       }),
@@ -51,5 +51,5 @@ if (import.meta.main) {
   const [, , file, version] = process.argv;
   if (!file || !version) throw new Error("Usage: node scripts/verify-mt-apk.ts APK VERSION");
   await verifyMtApk(await NodeFSP.readFile(file), version);
-  console.log("Verified MT Code", version, "Expo configuration and Android runtime files.");
+  console.log("Verified Quazar Agents", version, "Expo configuration and Android runtime files.");
 }

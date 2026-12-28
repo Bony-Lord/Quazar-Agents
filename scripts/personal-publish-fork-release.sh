@@ -2,7 +2,7 @@
 set -euo pipefail
 
 REPO_ROOT="${T3_PERSONAL_REPO:-$(cd "$(dirname "$0")/.." && pwd)}"
-RELEASE_REPO="${T3_PERSONAL_RELEASE_REPO:-Bony-Lord/mtcode}"
+RELEASE_REPO="${T3_PERSONAL_RELEASE_REPO:-Bony-Lord/Quazar-Agents}"
 REMOTE="${T3_PERSONAL_REMOTE:-personal}"
 VERSION="${T3_PERSONAL_RELEASE_VERSION:-}"
 ARTIFACT_DIR="${T3_PERSONAL_ARTIFACT_DIR:-$REPO_ROOT/release}"
@@ -20,7 +20,7 @@ if [[ -z "$VERSION" || ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
   fail "Set T3_PERSONAL_RELEASE_VERSION to an explicit semver such as 0.1.70."
 fi
 cd "$REPO_ROOT"
-[[ "$RELEASE_REPO" == Bony-Lord/mtcode ]] || fail "Use the personal fork Bony-Lord/mtcode."
+[[ "$RELEASE_REPO" == Bony-Lord/Quazar-Agents ]] || fail "Use the personal fork Bony-Lord/Quazar-Agents."
 for remote_url in "$(git remote get-url --all "$REMOTE")" "$(git remote get-url --push --all "$REMOTE")"; do
   case "${remote_url%.git}" in
     "https://github.com/$RELEASE_REPO"|"git@github.com:$RELEASE_REPO"|"ssh://git@github.com/$RELEASE_REPO") ;;
@@ -28,7 +28,7 @@ for remote_url in "$(git remote get-url --all "$REMOTE")" "$(git remote get-url 
   esac
 done
 
-EXE="$ARTIFACT_DIR/MT-Code-$VERSION-x64.exe"
+EXE="$ARTIFACT_DIR/Quazar-Agents-$VERSION-x64.exe"
 BLOCKMAP="$EXE.blockmap"
 FEED="$ARTIFACT_DIR/latest.yml"
 for file in "$EXE" "$BLOCKMAP" "$FEED" "$NOTES_FILE"; do
@@ -83,11 +83,11 @@ case "$(gh repo view "$RELEASE_REPO" --json viewerPermission --jq .viewerPermiss
   ADMIN|MAINTAIN|WRITE) ;;
   *) fail "GitHub access must allow releases in $RELEASE_REPO." ;;
 esac
-git tag -a "$TAG" -m "MT Code $VERSION"
+git tag -a "$TAG" -m "Quazar Agents $VERSION"
 GIT_TERMINAL_PROMPT=0 git -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
   push "$REMOTE" "refs/tags/$TAG"
 gh release create "$TAG" "$EXE" "$BLOCKMAP" "$FEED" "$CHECKSUMS" \
-  --repo "$RELEASE_REPO" --verify-tag --draft --title "MT Code $VERSION" --notes-file "$NOTES_FILE"
+  --repo "$RELEASE_REPO" --verify-tag --draft --title "Quazar Agents $VERSION" --notes-file "$NOTES_FILE"
 
 uploaded="$(gh release view "$TAG" --repo "$RELEASE_REPO" --json assets --jq '.assets[] | [.name, .digest] | @tsv')"
 for file in "$EXE" "$BLOCKMAP" "$FEED" "$CHECKSUMS"; do

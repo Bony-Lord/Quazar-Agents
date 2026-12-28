@@ -1507,7 +1507,7 @@ export interface DesktopBridge {
    */
   openComputerUsePrivacySettings?: (pane: DesktopComputerUsePrivacyPane) => Promise<boolean>;
   /**
-   * Load MT Code's extension into Chrome by driving chrome://extensions with
+   * Load Quazar Agents's extension into Chrome by driving chrome://extensions with
    * desktop control (Developer mode, Load unpacked). Opens a Chrome window.
    */
   installChromeExtension?: () => Promise<DesktopChromeExtensionInstallResult>;

@@ -15,7 +15,8 @@ import {
 import { primaryServerKeybindingsAtom } from "../../state/server";
 import { cn } from "../../lib/utils";
 import { usePullRequestsSupported } from "../../state/environments";
-import { T3Wordmark } from "../T3Wordmark";
+import { AppMark } from "../AppMark";
+import { QUAZAR_AGENTS_NAME } from "@t3tools/shared/quazarAgents";
 import {
   resolveEnvironmentIdentificationPillLabel,
   SidebarStageBackdrop,
@@ -174,7 +175,7 @@ function HistoryNavigationButton({
 function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
   return (
     <Link
-      aria-label={BRAND_MARK === "MT" ? "MT Code, Bony-Lord fork, home" : `${APP_BASE_NAME} home`}
+      aria-label={`${APP_BASE_NAME} home`}
       className={cn(
         "relative z-10 ml-[var(--workspace-titlebar-content-left)] hidden h-7 w-fit min-w-0 shrink-0 items-center overflow-hidden rounded-md outline-hidden ring-ring focus-visible:ring-2 focus-visible:ring-inset md:flex",
         onBackdrop ? "text-white" : "text-foreground",
@@ -186,12 +187,23 @@ function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
   );
 }
 
-// The mark is the first word of the app name and the label is the rest, so a
-// rebranded distro ("MT Code") shows its own wordmark instead of T3's.
 const [BRAND_MARK = "T3", ...BRAND_REST] = APP_BASE_NAME.split(" ");
 const BRAND_LABEL = BRAND_REST.join(" ");
 
 function SidebarBrandMark({ onBackdrop }: { onBackdrop: boolean }) {
+  if (APP_BASE_NAME === QUAZAR_AGENTS_NAME) {
+    return (
+      <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-sm font-semibold tracking-tight">
+        <AppMark className="size-5 shrink-0" aria-hidden />
+        <span>
+          {BRAND_MARK}{" "}
+          <span className={cn("font-medium", onBackdrop ? "text-white/85" : "text-muted-foreground")}>
+            {BRAND_LABEL}
+          </span>
+        </span>
+      </span>
+    );
+  }
   return (
     <span className="inline-flex min-w-0 items-baseline gap-1 text-sm font-medium tracking-tight">
       <BrandWordmark />
@@ -203,24 +215,11 @@ function SidebarBrandMark({ onBackdrop }: { onBackdrop: boolean }) {
       >
         {BRAND_LABEL}
       </span>
-      {BRAND_MARK === "MT" && (
-        <span
-          className={cn(
-            "ml-1 hidden shrink-0 rounded border px-1.5 text-3xs leading-4 font-medium xl:inline",
-            onBackdrop ? "border-white/20 text-white/75" : "border-border text-muted-foreground",
-          )}
-        >
-          Bony-Lord
-        </span>
-      )}
     </span>
   );
 }
 
 function BrandWordmark() {
-  if (BRAND_MARK === "MT") {
-    return <MTWordmark />;
-  }
   if (BRAND_MARK !== "T3") {
     return (
       <span aria-label={BRAND_MARK} className="shrink-0 text-sm font-semibold tracking-tight">
@@ -228,27 +227,7 @@ function BrandWordmark() {
       </span>
     );
   }
-  return <T3Wordmark aria-label="T3" className="h-[1cap] w-auto shrink-0" />;
-}
-
-// The baseline-aligned row rests the 12px mark on the baseline, above the
-// label's 10px caps. Dropping it 2px puts its top on the cap line; the mark is
-// top-heavy, so centring the box alone still reads high. Keep the height, move
-// the mark.
-function MTWordmark() {
-  return (
-    <svg
-      aria-label="MT"
-      className="h-3 w-auto shrink-0 translate-y-[2px]"
-      viewBox="0 0 725 657"
-      xmlns="http://www.w3.org/2000/svg"
-    >
-      <path
-        d="M52.55 87.88L52.71 88.31L51.91 88.23L-0.00 603.93L105.52 614.54L135.85 313.36L180.70 434.81L181.21 439.26L182.29 439.14L184.07 443.91L265.79 413.73L273.57 383.74L293.72 313.04L312.99 481.66L219.10 524.02L180.96 657.00L668.78 436.99L668.19 435.67L631.01 110.43L725.00 105.25L719.20 0.00L419.05 16.55L424.86 121.80L525.04 116.27L554.38 372.82L413.31 436.42L366.62 27.95L262.49 39.87L262.94 43.85L212.90 219.50L150.87 51.56Z"
-        fill="currentColor"
-      />
-    </svg>
-  );
+  return <AppMark aria-label="T3" className="h-[1cap] w-auto shrink-0" />;
 }
 
 function SidebarUtilityItem({

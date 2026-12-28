@@ -222,7 +222,7 @@ function setup(originalStatus: "starting" | "exited" = "exited") {
   return { original, other };
 }
 
-it("zooms the terminal font under the pointer without resizing MT or consuming typed numbers", async () => {
+it("zooms the terminal font under the pointer without resizing Quazar Agents or consuming typed numbers", async () => {
   const { original } = setup("starting");
   await using _screen = await render(<Drawer threadRef={original} onCloseTerminal={() => {}} />);
   await act(async () => fixture.pendingSurfaces.shift()?.());

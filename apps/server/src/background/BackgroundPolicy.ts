@@ -39,7 +39,7 @@ export class BackgroundPolicy extends Context.Service<
       rpcClientId: RpcClientId,
     ) => Effect.Effect<void>;
     readonly snapshot: Effect.Effect<BackgroundPolicySnapshot>;
-    /** MT Code: desktop notifications follow the live policy (subscribeBackgroundPolicy). */
+    /** Quazar Agents: desktop notifications follow the live policy (subscribeBackgroundPolicy). */
     readonly subscribe: Effect.Effect<
       {
         readonly latest: BackgroundPolicySnapshot;

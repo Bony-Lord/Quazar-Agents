@@ -71,7 +71,7 @@ import * as ElectronTheme from "../electron/ElectronTheme.ts";
 import * as ElectronWindow from "../electron/ElectronWindow.ts";
 import * as MacPermissions from "../permissions/MacPermissions.ts";
 import * as PreviewManager from "../preview/Manager.ts";
-// MT Code services the fork's startup also needs.
+// Quazar Agents services the fork's startup also needs.
 import * as ComputerHistoryManager from "../computerHistory/ComputerHistoryManager.ts";
 import * as DesktopDeepLink from "./DesktopDeepLink.ts";
 import * as DesktopTray from "./DesktopTray.ts";
@@ -130,7 +130,7 @@ it.effect.each([false, true])(
             updates: Stream.empty,
           }),
           Effect.provideService(DesktopAppSettings.DesktopAppSettings, {
-            // MT Code: startup reads the shell environment harvest from the loaded settings.
+            // Quazar Agents: startup reads the shell environment harvest from the loaded settings.
             load: Effect.succeed({ shellEnvironmentMode: "default", shellEnvironmentNames: [] }),
             get: Effect.succeed({
               localEnvironmentEnabled: true,
@@ -260,7 +260,7 @@ it.effect.each([false, true])(
                 throw new Error("unexpected browser partition lookup");
               },
             }),
-            // MT Code: bootstrap reads server settings to resume Computer History.
+            // Quazar Agents: bootstrap reads server settings to resume Computer History.
             FileSystem.layerNoop({ readFileString: () => Effect.succeed("{}") }),
             Layer.mock(NetService.NetService, {}),
             Path.layer,

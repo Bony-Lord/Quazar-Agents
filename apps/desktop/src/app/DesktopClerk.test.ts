@@ -720,7 +720,7 @@ it.effect(
       assert.equal(event.preventDefault.mock.calls.length, 1);
     }).pipe(
       Effect.scoped,
-      // Linux: on macOS MT Code claims every desktop-scheme open-url as a deep link.
+      // Linux: on macOS Quazar Agents claims every desktop-scheme open-url as a deep link.
       Effect.provide(layerDesktopClerk(true, [], "linux", undefined, undefined, listeners)),
       Effect.provideService(ElectronApp.ElectronApp, electronApp),
       Effect.provideService(ElectronWindow.ElectronWindow, electronWindow),

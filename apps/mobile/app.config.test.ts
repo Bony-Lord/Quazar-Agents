@@ -24,11 +24,11 @@ it.each([
   ["development", "dev.toicy.mtcode.dev", "mtcode-dev"],
   ["preview", "dev.toicy.mtcode.preview", "mtcode-preview"],
 ])(
-  "separates MT Code %s builds from upstream app data and update channels",
+  "separates Quazar Agents %s builds from upstream app data and update channels",
   async (variant, id, scheme) => {
     vi.stubEnv("MT_CODE_MOBILE", "1");
     const config = await loadConfig(variant);
-    expect(config.name).toMatch(/^MT Code/);
+    expect(config.name).toMatch(/^Quazar Agents/);
     expect(config.scheme).toEqual(scheme);
     expect(config.android?.package).toEqual(id);
     expect(config.android?.versionCode).toBeGreaterThan(1);
@@ -37,8 +37,8 @@ it.each([
     expect(config.android?.adaptiveIcon?.foregroundImage).toContain("munim");
     expect(config.extra?.branding).toMatchObject({
       distroId: "munim",
-      productName: "MT Code",
-      connectProductName: "MT Connect",
+      productName: "Quazar Agents",
+      connectProductName: "Quazar Connect",
       scheme: "mtcode",
     });
     expect(config.updates?.enabled).toBe(false);

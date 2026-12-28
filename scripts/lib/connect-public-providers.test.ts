@@ -10,7 +10,7 @@ describe("buildConnectProviders", () => {
     expect(providers[0]?.clerkPublishableKey).toBe(T3_CONNECT_PUBLISHABLE_KEY);
   });
 
-  it("puts MT Connect first when Munim Clerk keys are present", () => {
+  it("puts Quazar Connect first when Munim Clerk keys are present", () => {
     const providers = buildConnectProviders({
       T3CODE_CLERK_PUBLISHABLE_KEY: "pk_test_munim",
       T3CODE_CLERK_JWT_TEMPLATE: "t3-relay",
@@ -20,7 +20,7 @@ describe("buildConnectProviders", () => {
     expect(providers[0]?.relayUrl).toBe("");
   });
 
-  it("does not treat T3's publishable key as MT Connect", () => {
+  it("does not treat T3's publishable key as Quazar Connect", () => {
     const providers = buildConnectProviders({
       T3CODE_CLERK_PUBLISHABLE_KEY: T3_CONNECT_PUBLISHABLE_KEY,
       T3CODE_CLERK_JWT_TEMPLATE: "t3-relay",

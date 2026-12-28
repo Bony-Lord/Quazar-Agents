@@ -72,7 +72,7 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.serverGetConfig]: AuthOrchestrationReadScope,
   [WS_METHODS.serverGetNpmRelease]: AuthOrchestrationReadScope,
   [WS_METHODS.serverRefreshProviders]: AuthOrchestrationReadScope,
-  // MT Code: in-app provider account sign-in is provider credential management.
+  // Quazar Agents: in-app provider account sign-in is provider credential management.
   [WS_METHODS.serverLoginProviderAccount]: AuthProvidersManageScope,
   [WS_METHODS.serverSubmitProviderLoginCode]: AuthProvidersManageScope,
   [WS_METHODS.serverLogoutProviderAccount]: AuthProvidersManageScope,
@@ -162,7 +162,7 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.pullRequestsReviewerCandidates]: AuthOrchestrationReadScope,
   [WS_METHODS.pullRequestsLabelCandidates]: AuthOrchestrationReadScope,
   [WS_METHODS.sourceControlLookupRepository]: AuthOrchestrationReadScope,
-  // MT Code: the SSH-prompting variants write exactly what their guarded twins do.
+  // Quazar Agents: the SSH-prompting variants write exactly what their guarded twins do.
   [WS_METHODS.sourceControlCloneRepositoryWithPrompts]: AuthSourceControlWriteScope,
   [WS_METHODS.sourceControlPublishRepositoryWithPrompts]: AuthSourceControlWriteScope,
   [WS_METHODS.sourceControlResolveSshPasswordPrompt]: AuthSourceControlWriteScope,
@@ -174,7 +174,7 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.projectsReadFile]: AuthFilesystemReadScope,
   [WS_METHODS.projectsSearchContents]: AuthFilesystemReadScope,
   [WS_METHODS.projectsSearchEntries]: AuthFilesystemReadScope,
-  // MT Code: the broadest step; `requiredScopesForRpcCall` narrows it per operation.
+  // Quazar Agents: the broadest step; `requiredScopesForRpcCall` narrows it per operation.
   [WS_METHODS.projectsTransfer]: AuthFilesystemWriteScope,
   [WS_METHODS.projectsWriteFile]: AuthFilesystemWriteScope,
   [WS_METHODS.projectsEnsureScratch]: AuthOrchestrationOperateScope,
@@ -200,7 +200,7 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.worktreeSetupCancel]: AuthOrchestrationOperateScope,
   [WS_METHODS.subscribeResourceTelemetry]: AuthDiagnosticsReadScope,
   [WS_METHODS.vcsRefreshStatus]: AuthOrchestrationReadScope,
-  // MT Code: the SSH-prompting variants write exactly what their guarded twins do.
+  // Quazar Agents: the SSH-prompting variants write exactly what their guarded twins do.
   [WS_METHODS.vcsPullWithPrompts]: AuthSourceControlWriteScope,
   [WS_METHODS.gitRunStackedActionWithPrompts]: AuthSourceControlWriteScope,
   [WS_METHODS.gitResolvePullRequest]: AuthOrchestrationReadScope,
@@ -225,7 +225,7 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.previewReportProfiles]: AuthPreviewOperateScope,
   [WS_METHODS.previewReportStatus]: AuthPreviewOperateScope,
   [WS_METHODS.previewStopLocalServer]: AuthTerminalOperateScope,
-  // MT Code: a desktop hosting computer tasks starts threads for agents elsewhere.
+  // Quazar Agents: a desktop hosting computer tasks starts threads for agents elsewhere.
   [WS_METHODS.computersConnect]: AuthOrchestrationOperateScope,
   [WS_METHODS.computersSync]: AuthOrchestrationOperateScope,
   [WS_METHODS.computersRespond]: AuthOrchestrationOperateScope,
@@ -298,7 +298,7 @@ const requiredScopesForSettingsUpdate = (payload: unknown) => {
 };
 
 /**
- * MT Code: a project transfer reads on the source environment and writes on the destination;
+ * Quazar Agents: a project transfer reads on the source environment and writes on the destination;
  * finishing one also registers the project there.
  */
 const decodeProjectTransferInput = Schema.decodeUnknownSync(ProjectTransferInput);

@@ -1,4 +1,5 @@
 import Constants from "expo-constants";
+import { QUAZAR_AGENTS_NAME } from "@t3tools/shared/quazarAgents";
 
 type BrandingExtra = {
   readonly distroId?: unknown;
@@ -53,13 +54,15 @@ export function getAppSchemePreview(): string {
   return readString(brandingExtra().schemePreview) ?? `${getAppScheme()}-preview`;
 }
 
-/** First word of the product name for wordmark slots ("MT" / "T3"). */
+/** First word of the product name for wordmark slots. */
 export function getBrandMark(): string {
   return getProductName().split(" ")[0] ?? "T3";
 }
 
-/** Remaining words after the mark ("Code"). */
+/** The Quazar symbol is followed by the full name. Other wordmarks include the first word. */
 export function getBrandLabel(): string {
-  const parts = getProductName().split(" ");
+  const product = getProductName();
+  if (product === QUAZAR_AGENTS_NAME) return product;
+  const parts = product.split(" ");
   return parts.slice(1).join(" ") || "Code";
 }

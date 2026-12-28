@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Provision a Debian/Ubuntu host (Blade's WSL2 Ubuntu by default) to build the
-# MT Code Linux desktop artifacts. Idempotent: every step checks before it
+# Quazar Agents Linux desktop artifacts. Idempotent: every step checks before it
 # installs, so personal-linux-build.sh runs it before each build.
 #
 # Installs what LINUX_DESKTOP_BUILD_PREREQUISITES in

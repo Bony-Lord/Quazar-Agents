@@ -401,7 +401,7 @@ export const webChat = DesktopIpc.makeIpcMethod({
     const fs = yield* FileSystem.FileSystem;
     const script = env.path.join(dir, "web-assistant-acp.mjs");
     if (!(yield* fs.exists(script).pipe(Effect.orElseSucceed(() => false))))
-      return { changed: false, error: "Компонент веб-чатов не найден. Обновите MT Code." };
+      return { changed: false, error: "Компонент веб-чатов не найден. Обновите Quazar Agents." };
     if (input.mode === "setup") return { changed: false, script, runtime: process.execPath };
     if (input.mode === "sites" || input.mode === "addSite" || input.mode === "removeSite") {
       return yield* Effect.promise(() =>

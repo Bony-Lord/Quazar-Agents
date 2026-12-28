@@ -76,7 +76,7 @@ function DesktopUpdateReviewDialog({
     >
       <DialogPopup showCloseButton={!pending} className="sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>{version ? `MT Code ${version}` : "MT Code update"}</DialogTitle>
+          <DialogTitle>{version ? `Quazar Agents ${version}` : "Quazar Agents update"}</DialogTitle>
           <DialogDescription>
             {denial ??
               "Installing the update restarts the app. Wait for active tasks to finish before installing."}

@@ -1835,7 +1835,7 @@ export default function ThreadTerminalDrawer({
       {!hasTerminalSidebar && (
         <div className="pointer-events-none absolute right-2 top-2 z-20">
           <div className="pointer-events-auto inline-flex items-center overflow-hidden rounded-md border border-border/80 bg-background shadow-xs">
-            {/* MT Code: the single terminal's find bar portals into this slot. */}
+            {/* Quazar Agents: the single terminal's find bar portals into this slot. */}
             <div ref={setFindSlot} className="inline-flex items-center" />
             <div className="h-4 w-px bg-border/80" />
             <TerminalActionButton

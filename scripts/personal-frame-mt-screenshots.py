@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compose App Store marketing screenshots for MT Code.
+"""Compose App Store marketing screenshots for Quazar Agents.
 
 Takes raw simulator captures and lays them onto a dark canvas with a benefit
 headline so the product page reads more intentionally than bare UI dumps.
@@ -15,24 +15,24 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 # Benefit-first copy. Slot 1 leads with the brand.
 SCENE_COPY: dict[str, tuple[str, str]] = {
-    "threads": ("MT Code", "Coding agents on every project"),
+    "threads": ("Quazar Agents", "Coding agents on every project"),
     "thread": ("Continue anywhere", "Same thread on phone or desktop"),
     "terminal": ("Real terminal output", "Run commands from your pocket"),
     "review": ("Review and ship", "Read diffs and approve on the go"),
-    "environments": ("Pair in seconds", "Connect MT Code to your Mac or PC"),
+    "environments": ("Pair in seconds", "Connect Quazar Agents to your Mac or PC"),
 }
 
 SCENE_ORDER = ("threads", "thread", "review", "terminal", "environments")
 
 
-# App Store Connect upload sizes we care about for MT Code.
+# App Store Connect upload sizes we care about for Quazar Agents.
 SIZE_PRESETS = {
     "iphone-6.9": (1320, 2868),
     "iphone-6.5": (1284, 2778),
     "ipad-13": (2752, 2064),
 }
 
-# MT Code accent (matches mobile orange).
+# Quazar Agents accent (matches mobile orange).
 ACCENT = (255, 107, 44, 255)
 
 

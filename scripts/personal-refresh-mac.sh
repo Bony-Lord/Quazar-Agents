@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Refresh this Mac to latest MT Code, then push the same build to Blade + Dell.
+# Refresh this Mac to latest Quazar Agents, then push the same build to Blade + Dell.
 # Pulls munimtechnologies/mtcode main via the "fork" remote, builds arm64 DMG,
 # installs, relaunches (verified), then refreshes Windows.
 set -euo pipefail
@@ -37,13 +37,13 @@ if [[ ! -f .env ]]; then
   echo "created .env from .env.example for T3 Connect"
 fi
 
-# Single MT Code version: upstream base without the nightly prerelease.
+# Single Quazar Agents version: upstream base without the nightly prerelease.
 # shellcheck source=lib/personal-mt-version.sh
 source "$REPO/scripts/lib/personal-mt-version.sh"
 personal_mt_export_desktop_version
 echo "T3CODE_DESKTOP_VERSION=$T3CODE_DESKTOP_VERSION"
 
-# The fleet ships MT Code branding on every machine.
+# The fleet ships Quazar Agents branding on every machine.
 export T3CODE_DESKTOP_DISTRO=munim
 
 # Align package versions like upstream's release workflow, so the bundled

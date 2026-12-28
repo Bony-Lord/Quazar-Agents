@@ -22,7 +22,7 @@ class MunimComputerUseManifestError extends Schema.TaggedError<MunimComputerUseM
 
 /**
  * Locate the desktop-control MCP server: the munim-computer-use binary, run by
- * MT Code under its own identity and registered as `mt-desktop`.
+ * Quazar Agents under its own identity and registered as `mt-desktop`.
  *
  * Order: `MTCODE_DESKTOP_MCP_PATH` (then the deprecated `T3CODE_DESKTOP_MCP_PATH`),
  * the copy packaged into the app's Resources, a local munim-computer-use
@@ -100,7 +100,7 @@ export const resolveDesktopMcpPath = Effect.fn("desktopControl.resolveDesktopMcp
  * beside the archive, not beside the module. Looking only next to the module
  * missed it on every installed app: the server never advertised Computer View
  * or the agent desktop tools unless a `~/computer-use` checkout happened to be
- * built on that machine (true on the Mac that builds MT Code, false on the
+ * built on that machine (true on the Mac that builds Quazar Agents, false on the
  * Windows laptop).
  */
 export function packagedDesktopMcpCandidates(input: {

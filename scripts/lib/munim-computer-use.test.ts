@@ -39,7 +39,7 @@ function manifestWith(assets: MunimComputerUseManifest["assets"]): MunimComputer
 }
 
 describe("munim-computer-use pin", () => {
-  it("the checked-in pin parses and names every platform MT Code ships", async () => {
+  it("the checked-in pin parses and names every platform Quazar Agents ships", async () => {
     const manifest = await readManifest(repoRoot);
     for (const key of [
       "darwin-universal",

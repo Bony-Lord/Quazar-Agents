@@ -51,7 +51,7 @@ const builtInThemeModes = [
 );
 
 describe("clerkAppearance", () => {
-  it("shows the app-served MT mark instead of Clerk's dashboard branding", () => {
+  it("shows the app-served Quazar Agents mark instead of Clerk's dashboard branding", () => {
     expect(clerkAppearance.options).toEqual({
       socialButtonsPlacement: "top",
       logoImageUrl: "/apple-touch-icon.png",

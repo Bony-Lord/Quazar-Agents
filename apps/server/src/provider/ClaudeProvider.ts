@@ -848,7 +848,7 @@ export const checkClaudeProviderStatus = Effect.fn("checkClaudeProviderStatus")(
     });
   }
 
-  // MT Code: the platform-aware budget is the floor; the env override only extends it.
+  // Quazar Agents: the platform-aware budget is the floor; the env override only extends it.
   const versionTimeoutMs = resolveProviderProbeTimeoutMs(
     "claude",
     Math.max(yield* providerVersionProbeTimeoutMs, CLAUDE_VERSION_CHECK_TIMEOUT_MS),

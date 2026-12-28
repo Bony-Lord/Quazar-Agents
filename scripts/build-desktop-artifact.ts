@@ -1082,7 +1082,7 @@ export const WINDOWS_SERVER_ASAR_IGNORE_GLOBS = [
   "**/*.map",
 ] as const;
 // A tripwire on payload bloat, not a hard budget: it catches an accidental
-// node_modules tree or a stray source dir landing in the package. MT Code
+// node_modules tree or a stray source dir landing in the package. Quazar Agents
 // ships three alternate app icons on top of upstream's payload (the icon the
 // user picks is applied to the running window), which is a deliberate +3.
 export function resolveWindowsServerAsarIgnoreGlobs(arch: typeof BuildArch.Type) {
@@ -1099,7 +1099,7 @@ export function resolveWindowsServerAsarIgnoreGlobs(arch: typeof BuildArch.Type)
   ];
 }
 
-// MT Code packages fork-only resources and a prepared server bytecode cache.
+// Quazar Agents packages fork-only resources and a prepared server bytecode cache.
 export const WINDOWS_PACKAGED_PAYLOAD_FILE_LIMIT = 125;
 export const WINDOWS_SERVER_RESOURCE_SOURCE_DIR = "apps/desktop/prod-resources/windows-server";
 export const WINDOWS_SERVER_EXTRA_RESOURCES = [
@@ -3081,7 +3081,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
         NSCalendarsFullAccessUsageDescription: `Commands you run in ${productName} may need to read and write your calendar events.`,
         NSCalendarsWriteOnlyAccessUsageDescription: `Commands you run in ${productName} may need to add events to your calendars.`,
         NSScreenCaptureUsageDescription:
-          "T3 Code captures the active window when you use the window capture shortcut.",
+          `${productName} captures the active window when you use the window capture shortcut.`,
         NSCameraUsageDescription: `${productName} lets commands run by terminals and coding agents use the camera.`,
         // macOS lists an app under Default web browser only when it opens web
         // pages as documents as well as http and https links (see protocols).
@@ -3165,7 +3165,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
       },
     };
     // electron-updater replaces an installed AppImage in place only when its name has no x.y.z version.
-    // MT Code's fleet publishes and installs MT-Code-<version>-x86_64.AppImage, so it keeps its name.
+    // Quazar Agents's fleet publishes and installs MT-Code-<version>-x86_64.AppImage, so it keeps its name.
     if (buildConfig.publish && distro.id === "default") {
       buildConfig.appImage = {
         artifactName:
@@ -4262,11 +4262,11 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
     private: true,
     packageManager: rootPackageJson.packageManager,
     description: distro.description,
-    // The repository is Apache-2.0 since the MT Code relicense (LICENSE-MIT
+    // The repository is Apache-2.0 since the Quazar Agents relicense (LICENSE-MIT
     // keeps the original T3 Code notice).
     license: "Apache-2.0",
     // Required by the .deb control file.
-    homepage: "https://github.com/munimtechnologies/mtcode",
+    homepage: "https://github.com/Bony-Lord/Quazar-Agents",
     author: distro.author,
     main: "apps/desktop/dist-electron/boot.cjs",
     build: yield* createBuildConfig(

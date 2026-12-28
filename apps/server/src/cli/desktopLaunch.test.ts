@@ -10,6 +10,8 @@ import {
   windowsDesktopExecutableCandidates,
 } from "./desktopLaunch.ts";
 
+const legacyAppName = ["MT", "Code"].join(" ");
+
 it("lists stable and nightly desktop app names", () => {
   assert.include(DESKTOP_APP_NAMES as ReadonlyArray<string>, "T3 Code (Alpha)");
   assert.include(DESKTOP_APP_NAMES as ReadonlyArray<string>, "T3 Code (Nightly)");
@@ -18,6 +20,14 @@ it("lists stable and nightly desktop app names", () => {
 it("resolves common Windows install paths under Local AppData", () => {
   const localAppData = "/Users/test/AppData/Local";
   const candidates = windowsDesktopExecutableCandidates(localAppData);
+  assert.equal(
+    candidates[0],
+    NodePath.join(localAppData, "Programs", "mtcode", "Quazar Agents.exe"),
+  );
+  assert.include(
+    candidates,
+    NodePath.join(localAppData, "Programs", "mtcode", `${legacyAppName}.exe`),
+  );
   assert.include(
     candidates,
     NodePath.join(localAppData, "Programs", "t3-code", "T3 Code (Alpha).exe"),
@@ -29,6 +39,11 @@ it("resolves common Windows install paths under Local AppData", () => {
 });
 
 it("recognizes AppImage-minted Linux desktop entries for gtk-launch", () => {
+  assert.isTrue(isT3LinuxDesktopEntry(`Name=${legacyAppName}\nExec=/opt/mtcode/mtcode %U`));
+  assert.isTrue(isT3LinuxDesktopEntry("Name=Quazar Agents\nExec=/opt/mtcode/mtcode %U"));
+  assert.isTrue(isT3LinuxDesktopEntry("Exec=/opt/Quazar-Agents-0.2.0-x86_64.AppImage %U"));
+  assert.isFalse(isT3LinuxDesktopEntry("Name=Quazar Agents Manual\nExec=help manual"));
+  assert.isFalse(isT3LinuxDesktopEntry("Name=Editor\nExec=/opt/smartcode-helper"));
   assert.isTrue(
     isT3LinuxDesktopEntry(`[Desktop Entry]
 Name=T3 Code (Alpha)

@@ -178,7 +178,7 @@ function ConnectionForm({
           : choice === "custom"
             ? "Enter comma-separated model IDs. HTTPS and /chat/completions are supported."
             : choice === "gigachat"
-              ? "Personal GigaChat API. MT refreshes the access token automatically."
+              ? "Personal GigaChat API. Quazar Agents refreshes the access token automatically."
               : choice === "openrouter-free"
                 ? "Only text models with a confirmed zero price. Requires your OpenRouter key."
                 : "Enter comma-separated model IDs or leave blank to load the catalog."}
@@ -186,10 +186,10 @@ function ConnectionForm({
       <p className="text-xs text-muted-foreground">
         {uiText(
           choice === "samp"
-            ? "MT reads the remaining budget from SAMP when you refresh limits and after chat requests."
+            ? "Quazar Agents reads the remaining budget from SAMP when you refresh limits and after chat requests."
             : choice === "openrouter"
-              ? "MT shows a spending cap for this key when OpenRouter reports one."
-              : "After a reply, MT shows request and token limits when the API reports them.",
+              ? "Quazar Agents shows a spending cap for this key when OpenRouter reports one."
+              : "After a reply, Quazar Agents shows request and token limits when the API reports them.",
         )}
       </p>
       <Button size="sm" type="submit" disabled={disabled || !draft}>
@@ -373,7 +373,7 @@ export function GatewaySettings({
       <SettingsRow
         title="Free models in one click"
         serverScoped
-        description="MT will request the Kilo and OpenCode Zen catalogs without a key and send “Say OK”. It will connect text models from services that respond. Limits vary. Services may store requests."
+        description="Quazar Agents will request the Kilo and OpenCode Zen catalogs without a key and send “Say OK”. It will connect text models from services that respond. Limits vary. Services may store requests."
         control={
           <div className="flex flex-wrap gap-2">
             <Button size="sm" disabled={disabled} onClick={() => void run("install")}>

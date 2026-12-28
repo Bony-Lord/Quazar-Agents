@@ -80,12 +80,12 @@ export function CodexUsageSignInDialog({
           <DialogDescription>
             Sign in with the same account you use for chats
             {managed.auth.email ? ` (${managed.auth.email})` : ""}. Your sign-in will be saved in a
-            separate profile inside MT Code.
+            separate profile inside Quazar Agents.
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-3 px-6 pb-4 text-sm">
           {linked ? (
-            <p role="status">Usage limits connected. MT Code will fetch them at the next check.</p>
+            <p role="status">Usage limits connected. Quazar Agents will fetch them at the next check.</p>
           ) : wrongEmail ? (
             <p role="status">
               A different account was selected. Sign in again with the address shown above.

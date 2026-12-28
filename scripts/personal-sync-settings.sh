@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sync MT Code preference files from this Mac to Blade + Dell.
+# Sync Quazar Agents preference files from this Mac to Blade + Dell.
 # Source of truth: ~/.mt/userdata on the Mac (the MT distro home — the fleet
 # stopped using ~/.t3 at the 2026-08-18 rebrand; syncing the old home shipped
 # stale settings to a directory no app reads).
@@ -91,7 +91,7 @@ $ErrorActionPreference = "Stop"
 $userdata = Join-Path $env:USERPROFILE ".mt\userdata"
 $secrets = Join-Path $userdata "secrets"
 New-Item -ItemType Directory -Force -Path $secrets | Out-Null
-Get-Process | Where-Object { $_.ProcessName -like "MT Code*" } |
+Get-Process | Where-Object { $_.ProcessName -like "Quazar Agents*" } |
   Stop-Process -Force -ErrorAction SilentlyContinue
 Start-Sleep 1
 Write-Output ("SETTINGS_PREP_OK " + $userdata)
@@ -102,9 +102,9 @@ cat >"$STAGE/relaunch-t3.ps1" <<'EOF'
 # shell lands in session 0 (no desktop) — the launcher registers a scheduled
 # task in the logged-on user's session and verifies a window actually exists.
 $launcher = Join-Path $env:USERPROFILE "dev\personal-launch-gui.ps1"
-$exe = Get-Item (Join-Path $env:LOCALAPPDATA "Programs\mtcode\MT Code.exe") -ErrorAction SilentlyContinue
+$exe = Get-Item (Join-Path $env:LOCALAPPDATA "Programs\mtcode\Quazar Agents.exe") -ErrorAction SilentlyContinue
 if (-not $exe) {
-  Write-Output "no MT Code exe to relaunch"
+  Write-Output "no Quazar Agents exe to relaunch"
 } elseif (Test-Path $launcher) {
   # This script runs locally via -File, so the quoted path survives; passing
   # it skips Find-T3Exe, whose PS 5.1 -Include globbing picks bogus files.

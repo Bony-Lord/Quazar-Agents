@@ -48,6 +48,8 @@ export function autoRouteFailureReason(
   const message = failure.message.toLowerCase();
   if (
     code === "provider.free-limit" ||
+    code.includes("free-limit") ||
+    code.includes("free_limit") ||
     (failure.class === "usage_limit" &&
       (code.includes("free") || message.includes("free-models-per-min")))
   )
@@ -55,7 +57,7 @@ export function autoRouteFailureReason(
   if (
     failure.class === "usage_limit" ||
     code.includes("usage_limit") ||
-    code.includes("rate-limit")
+    /rate[-_]limit/u.test(code)
   )
     return "usage_limit";
   if (
@@ -68,7 +70,7 @@ export function autoRouteFailureReason(
   if (code === "serveroverloaded" || isCodexModelAtCapacity(message)) return "model_capacity";
   if (
     failure.class === "transport_error" &&
-    (code.includes("eof") || code.includes("streamdisconnected") || message.includes(" eof"))
+    (code.includes("eof") || code.includes("streamdisconnected") || /\beof\b/u.test(message))
   )
     return "transient_eof";
   return "provider_error";

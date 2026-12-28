@@ -137,10 +137,10 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
     const httpClient = yield* HttpClient.HttpClient;
     const latestVersions = yield* ProviderLatestVersions.ProviderLatestVersions;
     const resetCreditCoordinator = yield* ResetCreditCoordinator.ResetCreditCoordinator;
-    // MT Code: in-app account login writes provider settings, which the
+    // Quazar Agents: in-app account login writes provider settings, which the
     // narrower ProviderHost cannot do, so it keeps the full settings service.
     const serverSettings = yield* ServerSettings.ServerSettingsService;
-    // MT Code: provider account login drives `claude /login` in a PTY. Optional
+    // Quazar Agents: provider account login drives `claude /login` in a PTY. Optional
     // so runtimes without a terminal layer (tests, narrow hosts) still build.
     const ptyAdapter = yield* Effect.serviceOption(PtyAdapter);
     const catalogService = yield* ModelCatalog.ModelCatalog;
@@ -180,7 +180,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
       accentColor,
       continuationGroupKey,
     });
-    // MT Code advertises the account login modes this driver supports so the
+    // Quazar Agents advertises the account login modes this driver supports so the
     // client can offer sign-in/sign-out per provider instance.
     const stampIdentity = (snapshot: ServerProviderDraft): ServerProvider => ({
       ...stampInstanceIdentity(snapshot),

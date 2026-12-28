@@ -6,7 +6,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-if (!$IsWindows -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:GITHUB_REPOSITORY -cne 'Bony-Lord/mtcode') {
+if (!$IsWindows -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:GITHUB_REPOSITORY -cne 'Bony-Lord/Quazar-Agents') {
     throw 'The installation and upgrade checks require a fresh GitHub-hosted Windows runner.'
 }
 $release = (Resolve-Path -LiteralPath $ReleaseDirectory).Path
@@ -14,11 +14,15 @@ $release = (Resolve-Path -LiteralPath $ReleaseDirectory).Path
 # shell need not inherit the temporary T3CODE_HOME from the old process.
 # Use the disposable account's empty default home for all three launches.
 $homeDir = Join-Path $env:USERPROFILE '.mt'
-$exe = Join-Path $env:LOCALAPPDATA 'Programs/MTCode/MT Code.exe'
-if ((Test-Path -LiteralPath $homeDir) -or (Test-Path -LiteralPath $exe) -or (Get-Process -Name 'MT Code' -ErrorAction SilentlyContinue)) {
-    throw 'Expected a fresh machine with no previous MT installation or test profile.'
+$installDir = Join-Path $env:LOCALAPPDATA 'Programs/MTCode'
+$exe = Join-Path $installDir 'Quazar Agents.exe'
+$legacyAppName = @('MT', 'Code') -join ' '
+$legacyExeName = "$legacyAppName.exe"
+$initialExe = $exe
+if ((Test-Path -LiteralPath $homeDir) -or (Test-Path -LiteralPath $installDir) -or (Get-Process -Name 'Quazar Agents',$legacyAppName -ErrorAction SilentlyContinue)) {
+    throw 'Expected a fresh machine with no previous installation or test profile.'
 }
-$installerName = "MT-Code-$Version-x64.exe"
+$installerName = "Quazar-Agents-$Version-x64.exe"
 $installer = Join-Path $release $installerName
 $digest = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant()
 if ((Get-Content -LiteralPath (Join-Path $release 'SHA256SUMS.txt')) -cnotcontains "$digest  $installerName") {
@@ -26,14 +30,19 @@ if ((Get-Content -LiteralPath (Join-Path $release 'SHA256SUMS.txt')) -cnotcontai
 }
 $initialVersion = $Version
 if ($Scenario -eq 'upgrade') {
-    $previous = gh api repos/Bony-Lord/mtcode/releases/latest | ConvertFrom-Json
+    $previous = gh api repos/Bony-Lord/Quazar-Agents/releases/latest | ConvertFrom-Json
     if ($LASTEXITCODE -ne 0 -or $previous.tag_name -cnotmatch '^v(\d+\.\d+\.\d+)$') { throw 'Missing prior stable release.' }
     $initialVersion = $Matches[1]
     if ([version]$initialVersion -ge [version]$Version) { throw 'Expected an upgrade to a newer version.' }
-    $name = "MT-Code-$initialVersion-x64.exe"
+    # Older releases share the application ID, install folder and user profile.
+    $name = "Quazar-Agents-$initialVersion-x64.exe"
+    if ($name -cnotin $previous.assets.name) {
+        $name = "MT-Code-$initialVersion-x64.exe"
+        $initialExe = Join-Path $installDir $legacyExeName
+    }
     $asset = @($previous.assets | Where-Object name -CEQ $name)
     if ($asset.Count -ne 1 -or $asset[0].digest -cnotmatch '^sha256:[0-9a-f]{64}$') { throw 'Missing previous installer digest.' }
-    gh release download $previous.tag_name --repo Bony-Lord/mtcode --pattern $name --dir $env:RUNNER_TEMP
+    gh release download $previous.tag_name --repo Bony-Lord/Quazar-Agents --pattern $name --dir $env:RUNNER_TEMP
     if ($LASTEXITCODE -ne 0) { throw 'Cannot download the previous installer.' }
     $installer = Join-Path $env:RUNNER_TEMP $name
     if ("sha256:$((Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant())" -cne $asset[0].digest) {
@@ -42,13 +51,13 @@ if ($Scenario -eq 'upgrade') {
 }
 Remove-Item Env:GH_TOKEN -ErrorAction SilentlyContinue
 $setup = Start-Process -FilePath $installer -ArgumentList '/S' -Wait -WindowStyle Hidden -PassThru
-if ($setup.ExitCode -ne 0 -or !(Test-Path -LiteralPath $exe -PathType Leaf)) {
+if ($setup.ExitCode -ne 0 -or !(Test-Path -LiteralPath $initialExe -PathType Leaf)) {
     throw "Silent installation of $initialVersion failed (exit $($setup.ExitCode))."
 }
-Write-Output "Installed MT Code $initialVersion in the Windows Programs directory."
+Write-Output "Installed $initialVersion as $([IO.Path]::GetFileName($initialExe)) in the Windows Programs directory."
 $check = Join-Path $PSScriptRoot 'smoke-windows-install.ts'
-$checkArgs = @('--executable', $exe, '--version', $Version, '--profile', $homeDir)
-node $check @checkArgs --scenario $Scenario --from $initialVersion --feed $release
+$checkArgs = @('--version', $Version, '--profile', $homeDir)
+node $check --executable $initialExe @checkArgs --scenario $Scenario --from $initialVersion --feed $release
 if ($LASTEXITCODE -ne 0) { throw "Installed $initialVersion failed the $Scenario check." }
 if ($Scenario -eq 'clean') {
     Write-Output "Clean install passed for $Version. The app opened twice and retained a changed preference."
@@ -63,7 +72,7 @@ $lastObservation = ''
 $observedWindows = 0
 $ready = $null
 do {
-    $processes = @(Get-Process -Name 'MT Code' -ErrorAction SilentlyContinue)
+    $processes = @(Get-Process -Name 'Quazar Agents',$legacyAppName -ErrorAction SilentlyContinue)
     $product = if (Test-Path -LiteralPath $exe -PathType Leaf) {
         [System.Diagnostics.FileVersionInfo]::GetVersionInfo($exe).ProductVersion
     } else { 'installing' }
@@ -137,6 +146,9 @@ if (!$ready.WaitForExit(30000) -or $ready.ExitCode -ne 0) {
     throw 'The updated app did not exit cleanly via the Quit shortcut.'
 }
 Write-Output 'The automatically relaunched app exited cleanly via Ctrl+Q twice.'
-node $check @checkArgs --scenario reopen
+if ($initialExe -ne $exe -and (Test-Path -LiteralPath $initialExe)) {
+    throw 'The retired executable survived the upgrade.'
+}
+node $check --executable $exe @checkArgs --scenario reopen
 if ($LASTEXITCODE -ne 0) { throw 'Could not reopen the updated app with the original history and preferences.' }
 Write-Output "Update $initialVersion to $Version passed, including automatic relaunch, next launch, chat history and preferences."

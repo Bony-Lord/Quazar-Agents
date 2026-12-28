@@ -10,10 +10,11 @@ import * as Option from "effect/Option";
 
 import * as Electron from "electron";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { QUAZAR_AGENTS_NAME } from "@t3tools/shared/quazarAgents";
 
 import * as DesktopEarlyElectronStartup from "./DesktopEarlyElectronStartup.ts";
 import { trimmedString } from "./DesktopConfig.ts";
-import { resolveDesktopAppBranding } from "./DesktopEnvironment.ts";
+import { resolveRuntimeDesktopDistroId, resolveThreadDeepLinkScheme } from "./desktopDistro.ts";
 import {
   renderUrlHandlerDesktopEntry,
   replacedVersionedAppImagePath,
@@ -60,6 +61,7 @@ export const resolveEarlyLinuxElectronOptionsFromProcess = (
 ): DesktopEarlyElectronStartup.EarlyLinuxElectronOptions =>
   DesktopEarlyElectronStartup.resolveEarlyLinuxElectronOptions({
     env: process.env,
+    ...(Electron.app.isPackaged ? { appPath: Electron.app.getAppPath() } : {}),
     homeDirectory,
     joinPath: NodePath.posix.join,
     readFileString: (path) => NodeFS.readFileSync(path, "utf8"),
@@ -87,10 +89,6 @@ export const make = Effect.gen(function* () {
   const homeDirectory = yield* HostProcess.HomeDirectory;
   const linuxDesktopEntryConfig = yield* LinuxDesktopEntryConfig;
   return yield* Effect.sync((): DesktopPreReadyElectronOptions["Service"] => {
-    // Chromium reads the safeStorage key's name before startup first yields.
-    // MT Code builds always shipped under their packaged productName ("MT Code",
-    // or "T3 Code" for the private fleet), which Electron already uses here, so
-    // a pre-ready rename to "T3 Code (Alpha)" would orphan saved keys.
     const linuxPasswordStoreCommandLine =
       platform === "linux"
         ? readCommandLineSwitchValue(Electron.app.commandLine, "password-store")
@@ -98,9 +96,24 @@ export const make = Effect.gen(function* () {
     const linux =
       platform === "linux" ? resolveEarlyLinuxElectronOptionsFromProcess(homeDirectory) : null;
 
+    // Chromium derives the existing Keychain/keyring entry from the name before ready.
+    if (
+      Electron.app.isPackaged &&
+      (linux?.distroId === "munim" ||
+        (platform === "darwin" &&
+          resolveRuntimeDesktopDistroId({
+            env: process.env,
+            appPath: Electron.app.getAppPath(),
+            isDevelopment: false,
+          }) === "munim"))
+    ) {
+      Electron.app.setName(QUAZAR_AGENTS_NAME);
+    }
+
     if (linux !== null) {
       DesktopEarlyElectronStartup.restoreEarlyLinuxDeviceScaleFactor({
         env: process.env,
+        ...(Electron.app.isPackaged ? { appPath: Electron.app.getAppPath() } : {}),
         homeDirectory,
         joinPath: NodePath.posix.join,
         commandLine: Electron.app.commandLine,
@@ -164,10 +177,7 @@ export const make = Effect.gen(function* () {
         NodeFS.writeFileSync(
           desktopEntryPath,
           renderUrlHandlerDesktopEntry({
-            displayName: resolveDesktopAppBranding({
-              isDevelopment: linux.isDevelopment,
-              appVersion: Electron.app.getVersion(),
-            }).displayName,
+            displayName: linux.displayName,
             execTarget:
               Option.getOrUndefined(
                 Option.orElse(
@@ -175,7 +185,7 @@ export const make = Effect.gen(function* () {
                   () => linuxDesktopEntryConfig.appImagePath,
                 ),
               ) ?? process.execPath,
-            scheme: ElectronProtocol.getDesktopScheme(linux.isDevelopment),
+            scheme: resolveThreadDeepLinkScheme(linux),
             ...(iconPath === undefined ? {} : { iconPath }),
           }),
           "utf8",

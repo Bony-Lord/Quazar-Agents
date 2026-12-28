@@ -278,8 +278,8 @@ export default function AssistantControls({
       : "Dictate";
   const guideLabel = mtAssistantActive
     ? ru
-      ? "Работать в MT Code"
-      : "Work in MT Code"
+      ? "Работать в Quazar Agents"
+      : "Work in Quazar Agents"
     : ru
       ? "Управление ПК"
       : "Desktop control";

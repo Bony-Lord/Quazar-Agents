@@ -15,7 +15,7 @@ import { showBootError } from "./lib/bootError";
 
 const router = startAppServices();
 
-// MT Code keeps the fork's connect-provider Clerk gate (the key may come from an
+// Quazar Agents keeps the fork's connect-provider Clerk gate (the key may come from an
 // embedded provider at runtime), but the Clerk runtime itself is a split chunk
 // like upstream: nothing Clerk-related sits in the startup graph for local-mode
 // users.
@@ -38,7 +38,7 @@ function ClerkGate({ children }: { readonly children: React.ReactNode }) {
       fallback={
         <div id="boot-shell">
           <div id="boot-shell-card" role="status">
-            Connecting to MT Code…
+            Connecting to Quazar Agents…
           </div>
         </div>
       }

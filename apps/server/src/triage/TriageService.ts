@@ -16,8 +16,8 @@ import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import { buildTriageAppPrompt, type TriageSourceClone } from "./triagePrompt.ts";
 import { triageSourceCacheDir, writeTriageSession } from "./triageSession.ts";
 
-// MT Code: release tags live on the fork, so clone its source rather than upstream.
-const T3CODE_REPOSITORY_URL = "https://github.com/munimtechnologies/mtcode";
+// Quazar Agents: release tags live on the fork, so clone its source rather than upstream.
+const T3CODE_REPOSITORY_URL = "https://github.com/Bony-Lord/Quazar-Agents";
 
 // No tty: a credential prompt would hang until the timeout, so git must fail
 // instead. An empty GIT_ASKPASS also skips core.askPass and SSH_ASKPASS helpers.

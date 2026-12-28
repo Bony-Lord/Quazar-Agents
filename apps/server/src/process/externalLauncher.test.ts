@@ -1227,7 +1227,7 @@ it.effect.skipIf(windowsHost)("keeps PATH launchers ahead of an app bundle's CLI
       const launcher = yield* ExternalLauncher.ExternalLauncher;
       return yield* launcher.resolveAvailableEditors();
     });
-    // MT Code counts an installed Cursor.app as available even when its bundled
+    // Quazar Agents counts an installed Cursor.app as available even when its bundled
     // CLI is unusable: the launch falls back to `open -a Cursor`. Discovery
     // therefore stays the same whatever state the bundled CLI is in.
     yield* fs.makeDirectory(executable, { recursive: true });

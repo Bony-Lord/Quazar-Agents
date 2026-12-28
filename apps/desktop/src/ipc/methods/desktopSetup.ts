@@ -65,7 +65,7 @@ export const desktopSetup = DesktopIpc.makeIpcMethod({
       .showMessageBox(
         {
           type: "question",
-          title: "MT Code",
+          title: "Quazar Agents",
           message,
           buttons: [t("Отмена", "Cancel"), t("Продолжить", "Continue")],
           defaultId: 0,

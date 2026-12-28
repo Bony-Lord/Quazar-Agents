@@ -29,8 +29,8 @@ function brief(
       .map((peer) => ({ id: peer.id, title: peer.title })),
   });
   const instructions = ru
-    ? "Работай как равноправный участник команды MT в общей папке. Выполняй только свою задачу. Не создавай агентов и не перезаписывай чужие изменения. Если доступен t3_thread_send, можно отправить участнику из списка необходимое уточнение или результат (mode: auto). Не отвечай на простое подтверждение и не пересылай сообщения по кругу. Не передавай секреты или переписку. Если отправка недоступна, оставь результат здесь."
-    : "Work as an equal MT teammate in a shared workspace. Only do your assignment. Do not start agents or overwrite others’ work. If t3_thread_send is available, you may send a necessary question or finding to a listed peer (mode: auto). Do not acknowledge acknowledgements or relay messages in a loop. Keep secrets and chat history private. If sending is unavailable, leave the result here.";
+    ? "Работай как равноправный участник команды Quazar Agents в общей папке. Выполняй только свою задачу. Не создавай агентов и не перезаписывай чужие изменения. Если доступен t3_thread_send, можно отправить участнику из списка необходимое уточнение или результат (mode: auto). Не отвечай на простое подтверждение и не пересылай сообщения по кругу. Не передавай секреты или переписку. Если отправка недоступна, оставь результат здесь."
+    : "Work as an equal Quazar Agents teammate in a shared workspace. Only do your assignment. Do not start agents or overwrite others’ work. If t3_thread_send is available, you may send a necessary question or finding to a listed peer (mode: auto). Do not acknowledge acknowledgements or relay messages in a loop. Keep secrets and chat history private. If sending is unavailable, leave the result here.";
   const delivery = report
     ? ru
       ? "Один раз передай короткий проверенный итог в основной чат main через t3_thread_send, если доступно."

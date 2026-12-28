@@ -139,7 +139,10 @@ describe("DesktopPreReadyPlatform", () => {
 
     return Effect.gen(function* () {
       yield* DesktopPreReadyPlatform.make;
-      assert.deepEqual(readFileSyncMock.mock.calls, []);
+      assert.deepEqual(
+        readFileSyncMock.mock.calls.map(([path]) => String(path).split(/[\\/]/u).at(-1)),
+        platform === "darwin" ? ["package.json"] : [],
+      );
       assert.deepEqual(writeFileSyncMock.mock.calls, []);
       assert.deepEqual(appendSwitchMock.mock.calls, []);
     }).pipe(Effect.provideService(HostProcess.Platform, platform));
@@ -274,13 +277,34 @@ describe("DesktopPreReadyPlatform", () => {
     ).pipe(Effect.ensuring(Effect.sync(() => vi.unstubAllEnvs())));
   });
 
+  it.effect("uses the packaged Quazar identity for Linux links before startup yields", () => {
+    vi.stubEnv("VITE_DEV_SERVER_URL", "");
+    vi.stubEnv("T3CODE_DESKTOP_DISTRO", "");
+    getSwitchValueMock.mockReturnValue("");
+    readFileSyncMock.mockImplementation((path: string) =>
+      path.endsWith("package.json") ? JSON.stringify({ t3DesktopDistro: "munim" }) : "{}",
+    );
+    return Effect.gen(function* () {
+      const options = yield* DesktopPreReadyPlatform.make;
+      assert.equal(options.linux?.linuxDesktopEntryName, "mtcode.desktop");
+      const entry = writeFileSyncMock.mock.calls.find(
+        ([path]) => path === "/xdg/applications/mtcode.desktop",
+      )?.[1];
+      assert.include(entry, "Name=Quazar Agents\n");
+      assert.include(entry, "MimeType=x-scheme-handler/mtcode;");
+      assert.deepEqual(setNameMock.mock.calls, [["Quazar Agents"]]);
+    }).pipe(
+      Effect.provideService(HostProcess.Platform, "linux"),
+      Effect.provide(DesktopConfig.layerTest({ XDG_DATA_HOME: "/xdg" })),
+      Effect.ensuring(Effect.sync(() => vi.unstubAllEnvs())),
+    );
+  });
+
   it.effect.each(["linux", "darwin", "win32"] as const)(
-    // MT Code builds always shipped under their packaged productName, so the
-    // safeStorage key keeps that name instead of a "T3 Code (Alpha)" pin.
     "keeps the packaged %s encryption identity before startup yields",
     (platform) => {
       getSwitchValueMock.mockReturnValue("");
-      let appName = "MT Code";
+      let appName = "T3 Code";
       setNameMock.mockImplementation((name: string) => {
         appName = name;
       });
@@ -292,7 +316,7 @@ describe("DesktopPreReadyPlatform", () => {
               Layer.provide(Layer.succeed(HostProcess.Platform, platform)),
             ),
           );
-          assert.equal(yield* Effect.promise(() => nameBeforeYield), "MT Code");
+          assert.equal(yield* Effect.promise(() => nameBeforeYield), "T3 Code");
           assert.equal(setNameMock.mock.calls.length, 0);
         }),
       );

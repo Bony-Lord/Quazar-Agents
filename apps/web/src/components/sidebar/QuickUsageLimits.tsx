@@ -352,7 +352,7 @@ export function QuickUsageLimits({ onOpenUsage }: { readonly onOpenUsage: () => 
                       : limits?.unavailable?.message && provider?.driver === "acpRegistry"
                         ? uiText(limits.unavailable.message)
                         : provider?.auth.subscriptionSharing
-                          ? "MT Code has not received numeric limits for this account yet."
+                          ? "Quazar Agents has not received numeric limits for this account yet."
                           : "The provider does not report numeric limits."}
                 </div>
               ) : (

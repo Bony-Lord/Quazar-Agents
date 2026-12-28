@@ -936,7 +936,7 @@ function ConfiguredCloudLinkRow({
       ) : isElectron ? (
         <SettingsRow
           title={searchableSetting("t3-connect").title}
-          description="Run `t3 connect link` on the host, then restart MT Code there."
+          description="Run `t3 connect link` on the host, then restart Quazar Agents there."
         />
       ) : null}
       {signedOut && showSwitch ? null : (
@@ -1098,7 +1098,7 @@ function EmptyRemoteEnvironments({ cloudEnabled = true }: { readonly cloudEnable
         <EmptyTitle>No saved remote environments</EmptyTitle>
         <EmptyDescription>
           {cloudEnabled
-            ? "Click “Add environment” to pair another environment, or connect one from MT Connect or T3 Connect."
+            ? "Click “Add environment” to pair another environment, or connect one from Quazar Connect or T3 Connect."
             : "Click “Add environment” to pair another environment."}
         </EmptyDescription>
       </EmptyHeader>

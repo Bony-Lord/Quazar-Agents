@@ -46,7 +46,7 @@ function presetBackdrop(
  *
  * "auto" defers to the build channel the way upstream does; every other value
  * is a deliberate pick and ignores the channel entirely, which is the point on
- * a single-release build like MT Code.
+ * a single-release build like Quazar Agents.
  */
 export function resolveSidebarArtwork(input: {
   readonly selection: string;

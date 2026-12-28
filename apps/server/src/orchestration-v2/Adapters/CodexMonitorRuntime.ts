@@ -1,6 +1,6 @@
 // @effect-diagnostics nodeBuiltinImport:off
 /**
- * MT Code: the fork's Monitor toolkit (`monitor_start` / `monitor_unsubscribe`)
+ * Quazar Agents: the fork's Monitor toolkit (`monitor_start` / `monitor_unsubscribe`)
  * for Codex sessions under orchestration-v2.
  *
  * `monitor_start` runs a command through the session's app-server

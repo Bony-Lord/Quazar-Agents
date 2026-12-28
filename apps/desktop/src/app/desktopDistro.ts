@@ -1,8 +1,22 @@
 // @effect-diagnostics nodeBuiltinImport:off - pre-ready distro resolution reads the packaged package.json synchronously before app services exist.
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
+import {
+  LEGACY_QUAZAR_APP_ALPHA_NAME,
+  LEGACY_QUAZAR_APP_DEV_NAME,
+  QUAZAR_AGENTS_NAME,
+} from "@t3tools/shared/quazarAgents";
 
 export type DesktopDistroId = "default" | "munim";
+
+// Renderer and OAuth URLs stay on t3code://app. The installed OS handler owns thread links.
+export function resolveThreadDeepLinkScheme(input: {
+  readonly distroId: DesktopDistroId;
+  readonly isDevelopment: boolean;
+}): string {
+  const scheme = input.distroId === "munim" ? "mtcode" : "t3code";
+  return input.isDevelopment ? `${scheme}-dev` : scheme;
+}
 
 export interface RuntimeDesktopDistro {
   readonly id: DesktopDistroId;
@@ -49,9 +63,11 @@ export function resolveRuntimeDesktopDistro(input: {
   if (id === "munim") {
     return {
       id,
-      baseName: "MT Code",
+      baseName: QUAZAR_AGENTS_NAME,
       userDataDirName: input.isDevelopment ? "mt-dev" : "mt",
-      legacyUserDataDirName: input.isDevelopment ? "MT Code (Dev)" : "MT Code (Alpha)",
+      legacyUserDataDirName: input.isDevelopment
+        ? LEGACY_QUAZAR_APP_DEV_NAME
+        : LEGACY_QUAZAR_APP_ALPHA_NAME,
       defaultHomeDirName: ".mt",
       appUserModelId: input.isDevelopment ? "com.munim.mtcode.dev" : "com.munim.mtcode",
       linuxDesktopEntryName: input.isDevelopment ? "mtcode-dev.desktop" : "mtcode.desktop",

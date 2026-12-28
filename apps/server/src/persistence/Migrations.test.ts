@@ -184,7 +184,7 @@ describe("runMigrations", () => {
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );
 
-  it.effect("upgrades an MT Code database at fork id 101 to 103", () =>
+  it.effect("upgrades an Quazar Agents database at fork id 101 to 103", () =>
     Effect.gen(function* () {
       yield* runMigrations({ toMigrationInclusive: 101 });
       assert.deepStrictEqual(

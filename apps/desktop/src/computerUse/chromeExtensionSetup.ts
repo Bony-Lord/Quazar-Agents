@@ -1,16 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off - Chrome launch and a small state file from Electron main, outside any Effect runtime.
 // @effect-diagnostics globalTimers:off - the launch-time attempt waits for the app to settle.
 // @effect-diagnostics globalDate:off - attempt timestamps in a plain JSON state file.
-/**
- * Puts MT Code's Chrome extension into the user's Chrome without asking them
- * to load it by hand: munim-computer-use drives chrome://extensions → Developer
- * mode → Load unpacked (see chromeExtensionDriver.ts).
- *
- * At launch this runs once, only when Chrome is installed and used, the
- * extension is in no profile, and MT Code has never seen it installed (an
- * extension that disappears after being seen was removed by the user, and
- * stays removed). Settings → Computer Use can also run it on demand.
- */
+/** Set up the Chrome extension once. Never reinstall one the user has removed. */
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
@@ -36,8 +27,8 @@ import { ensureChromeNativeHostRegistered } from "./nativeHost.ts";
 import { isChromeExtensionInstalled } from "./permissions.ts";
 
 const STATE_FILE = "chrome-extension-setup.json";
-const MARKER_TITLE = "MT Code is adding its Chrome extension";
-/** Launch-time attempts before MT Code stops trying on its own. */
+const MARKER_TITLE = "Quazar Agents is adding its Chrome extension";
+/** Launch-time attempts before Quazar Agents stops trying on its own. */
 const MAX_AUTOMATIC_ATTEMPTS = 3;
 /** Let the window, backend and the user's own startup settle first. */
 const LAUNCH_DELAY_MS = 20_000;
@@ -45,7 +36,7 @@ const LAUNCH_DELAY_MS = 20_000;
 const AUTOINSTALL_ENV = "MTCODE_CHROME_EXTENSION_AUTOINSTALL";
 
 export interface ChromeExtensionSetupState {
-  /** MT Code has seen the extension installed at least once. */
+  /** Quazar Agents has seen the extension installed at least once. */
   readonly seenInstalled?: boolean;
   readonly automaticAttempts?: number;
   readonly lastAttemptAt?: string;
@@ -102,7 +93,7 @@ function writeState(stateDir: string, state: ChromeExtensionSetupState) {
 
 /** Google Chrome's executable, when it is installed. */
 export function findChromeExecutable(
-  platform: NodeJS.Platform = process.platform,
+  platform: NodeJS.Platform = NodeOS.platform(),
   env: Readonly<Record<string, string | undefined>> = process.env,
   exists: (path: string) => boolean = NodeFS.existsSync,
 ): string | undefined {
@@ -130,14 +121,14 @@ export function findChromeExecutable(
 function chromeHasBeenUsed(): boolean {
   const home = NodeOS.homedir();
   const root =
-    process.platform === "win32"
+    NodeOS.platform() === "win32"
       ? NodePath.join(
           process.env.LOCALAPPDATA ?? NodePath.join(home, "AppData", "Local"),
           "Google",
           "Chrome",
           "User Data",
         )
-      : process.platform === "darwin"
+      : NodeOS.platform() === "darwin"
         ? NodePath.join(home, "Library", "Application Support", "Google", "Chrome")
         : NodePath.join(
             process.env.XDG_CONFIG_HOME ?? NodePath.join(home, ".config"),
@@ -173,33 +164,33 @@ async function runInstall(stateDir: string): Promise<ChromeExtensionInstallResul
   if (!chrome) return { ok: false, detail: "Google Chrome is not installed." };
   const binary = resolveDesktopMcpBinaryPathSync();
   if (!binary)
-    return { ok: false, detail: "MT Code's desktop control is missing from this install." };
+    return { ok: false, detail: "This Quazar Agents installation is missing desktop control." };
   if (
-    process.platform === "darwin" &&
+    NodeOS.platform() === "darwin" &&
     !Electron.systemPreferences.isTrustedAccessibilityClient(false)
   ) {
     return {
       ok: false,
-      detail: "MT Code needs the Accessibility permission to set up the Chrome extension.",
+      detail: "Quazar Agents needs the Accessibility permission to set up the Chrome extension.",
     };
   }
   const extensionDir = syncChromeExtensionCopySync(stateDir);
   if (!extensionDir) return { ok: false, detail: "The bundled Chrome extension is missing." };
 
-  // Without the native host the extension loads but cannot reach MT Code.
+  // Without the native host the extension loads but cannot reach Quazar Agents.
   await ensureChromeNativeHostRegistered();
 
   const helperEnv = {
     ...process.env,
     ...mtcodeDesktopProfileEnv(),
     // This helper only drives Chrome's UI; leave the browser bridge to the
-    // desktop-control servers MT Code runs for agents.
+    // desktop-control servers Quazar Agents runs for agents.
     [`${MTCODE_DESKTOP_ENV_PREFIX}BROWSER`]: "0",
   };
   const client = await startComputerUseClient(binary, helperEnv);
   // The macOS open panel only hears real keyboard input (see the driver).
   const realKeys =
-    process.platform === "darwin"
+    NodeOS.platform() === "darwin"
       ? await startComputerUseClient(binary, {
           ...helperEnv,
           [`${MTCODE_DESKTOP_ENV_PREFIX}REMOTE_CONTROL`]: "1",
@@ -219,7 +210,7 @@ async function runInstall(stateDir: string): Promise<ChromeExtensionInstallResul
 
     await driveLoadUnpacked({
       client,
-      platform: process.platform,
+      platform: NodeOS.platform(),
       extensionDir,
       extensionId: MTCODE_CHROME_EXTENSION_ID,
       markerTitle: MARKER_TITLE,
@@ -231,7 +222,7 @@ async function runInstall(stateDir: string): Promise<ChromeExtensionInstallResul
       seenInstalled: true,
       installedAt: new Date().toISOString(),
     });
-    return { ok: true, detail: "Added the MT Code extension to Chrome." };
+    return { ok: true, detail: "Added the Quazar Agents extension to Chrome." };
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
     writeState(stateDir, { ...readState(stateDir), lastError: detail });
@@ -274,7 +265,7 @@ export function scheduleChromeExtensionAutoInstall(options: {
         }
         if (!findChromeExecutable() || !chromeHasBeenUsed()) return;
         if (
-          process.platform === "darwin" &&
+          NodeOS.platform() === "darwin" &&
           !Electron.systemPreferences.isTrustedAccessibilityClient(false)
         ) {
           return;
@@ -286,8 +277,8 @@ export function scheduleChromeExtensionAutoInstall(options: {
           lastAttemptAt: new Date().toISOString(),
         });
         notify(
-          "Adding the MT Code Chrome extension",
-          "Chrome will open for a moment while MT Code sets it up.",
+          "Adding the Quazar Agents Chrome extension",
+          "Chrome will open for a moment while Quazar Agents sets it up.",
         );
         const result = await installChromeExtensionNow(options.stateDir);
         notify(

@@ -297,11 +297,11 @@ function bootstrapTitlePlugin(): Plugin {
         hostedAppChannel: configuredHostedAppChannel,
         development,
       });
-      // Mirrors branding.ts: MT Code shows no stage label unless rebranded with update tracks.
-      const baseName = process.env.VITE_APP_BASE_NAME?.trim() || "MT Code";
+      // The single-channel distribution omits the upstream stage label.
+      const baseName = process.env.VITE_APP_BASE_NAME?.trim() || "Quazar Agents";
       const title =
         process.env.VITE_APP_DISPLAY_NAME?.trim() ||
-        (baseName === "MT Code" ? baseName : formatAppDisplayName({ baseName, stageLabel }));
+        (baseName === "Quazar Agents" ? baseName : formatAppDisplayName({ baseName, stageLabel }));
       return html.replace(/<title>[^<]*<\/title>/, `<title>${title}</title>`);
     },
   };

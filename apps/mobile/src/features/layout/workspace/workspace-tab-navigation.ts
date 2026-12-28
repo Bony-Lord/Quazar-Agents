@@ -32,7 +32,7 @@ const REMEMBERED_SETTINGS_PAGES: ReadonlySet<string> = new Set(
 );
 
 export function rememberedSettingsPage(selections: WorkspaceSelections): SettingsPageTarget {
-  // SettingsVoiceDictation was MT Code's cloud dictation page, folded into Voice.
+  // SettingsVoiceDictation was Quazar Agents's cloud dictation page, folded into Voice.
   if (
     selections.settings === "SettingsMicrophone" ||
     selections.settings === "SettingsVoiceDictation"

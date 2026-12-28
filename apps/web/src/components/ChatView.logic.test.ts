@@ -1524,7 +1524,7 @@ describe("deriveAvailableRevertTurnCounts", () => {
   });
 });
 
-// MT Code fork-only helpers.
+// Quazar Agents fork-only helpers.
 
 describe("attachment preview handoff", () => {
   it("keeps image and PDF blob previews alive until server assets are ready", () => {

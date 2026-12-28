@@ -18,12 +18,12 @@ try {
 } catch {}
 
 # Both brands: the fleet used to ship the plain T3 Code identity, so its uninstaller
-# lingers on machines that have not been wiped since the MT Code switch.
+# lingers on machines that have not been wiped since the Quazar Agents switch.
 foreach ($entry in @(
   @{ Dir = "t3code"; Name = "Uninstall T3 Code (Nightly).exe" },
   @{ Dir = "t3code"; Name = "Uninstall T3 Code (Alpha).exe" },
   @{ Dir = "t3code"; Name = "Uninstall T3 Code.exe" },
-  @{ Dir = "mtcode"; Name = "Uninstall MT Code.exe" }
+  @{ Dir = "mtcode"; Name = "Uninstall Quazar Agents.exe" }
 )) {
   $u = Join-Path $env:LOCALAPPDATA ("Programs\{0}\{1}" -f $entry.Dir, $entry.Name)
   if (Test-Path $u) {
@@ -31,22 +31,22 @@ foreach ($entry in @(
   }
 }
 
-$src = Join-Path $env:USERPROFILE "dev\MT-Code-x64.exe"
+$src = Join-Path $env:USERPROFILE "dev\Quazar-Agents-x64.exe"
 if (-not (Test-Path $src)) { throw "Missing installer at $src" }
 
 # Copy so Start-Process isn't blocked by a file lock on the scp target
-$installer = Join-Path $env:TEMP ("MT-Code-{0}.exe" -f (Get-Date -Format "yyyyMMddHHmmss"))
+$installer = Join-Path $env:TEMP ("Quazar-Agents-{0}.exe" -f (Get-Date -Format "yyyyMMddHHmmss"))
 Copy-Item -Force $src $installer
 Write-Output "installing $installer"
 Start-Process -FilePath $installer -ArgumentList "/S" -Wait
 Start-Sleep 2
 Remove-Item -Force $installer -ErrorAction SilentlyContinue
 
-$exe = Get-ChildItem (Join-Path $env:LOCALAPPDATA "Programs\mtcode\MT Code*.exe") |
+$exe = Get-ChildItem (Join-Path $env:LOCALAPPDATA "Programs\mtcode\Quazar Agents*.exe") |
   Where-Object { $_.Name -notlike "Uninstall*" } |
   Select-Object -First 1
 
-if (-not $exe) { throw "MT Code exe not found after install" }
+if (-not $exe) { throw "Quazar Agents exe not found after install" }
 
 # Not Start-Process: this runs over SSH, in session 0, which has no desktop -- the app started
 # there and Dell's screen stayed empty. The launcher runs it in the logged-on user's session and

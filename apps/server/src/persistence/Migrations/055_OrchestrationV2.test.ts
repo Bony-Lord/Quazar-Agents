@@ -20,8 +20,8 @@ layer("055_OrchestrationV2", (it) => {
     }),
   );
 
-  // MT Code registers upstream's 055/056 as fork ids 64/65 after the fork's own
-  // migrations; 63 is the last schema MT Code released before the V2 engine.
+  // Quazar Agents registers upstream's 055/056 as fork ids 64/65 after the fork's own
+  // migrations; 63 is the last schema Quazar Agents released before the V2 engine.
   it.effect("upgrades released schema 63 through the latest migrations", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;

@@ -2171,7 +2171,7 @@ effectIt.effect("continues unsupported native resume with a marked system contin
     yield* harness.start;
     expect(harness.startTurn).toHaveBeenCalledOnce();
     expect(harness.startTurn.mock.calls[0]?.[0].message.text).toContain(
-      "MT Code: пользователь нажал",
+      "Quazar Agents: пользователь нажал",
     );
     expect(harness.startRootRun.mock.calls[0]?.[0].resume).toBe(false);
     expect(harness.settledRuns).toEqual([]);

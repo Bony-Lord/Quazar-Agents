@@ -1037,7 +1037,7 @@ export const checkCodexProviderStatus = Effect.fn("checkCodexProviderStatus")(fu
     });
   }
 
-  // MT Code: the platform-aware budget (longer on Windows) is the floor; the env override only extends it.
+  // Quazar Agents: the platform-aware budget (longer on Windows) is the floor; the env override only extends it.
   const probeTimeoutMs = resolveProviderProbeTimeoutMs(
     "codex",
     Math.max(yield* providerAuthProbeTimeoutMs, CODEX_AUTH_PROBE_TIMEOUT_MS),

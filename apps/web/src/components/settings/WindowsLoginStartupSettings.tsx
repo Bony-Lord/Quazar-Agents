@@ -5,7 +5,7 @@ import { Switch } from "../ui/switch";
 import { toastManager } from "../ui/toast";
 
 export function WindowsLoginStartupSettings() {
-  const label = uiText("Launch MT Code when you sign in to Windows");
+  const label = uiText("Launch Quazar Agents when you sign in to Windows");
   const startup = window.desktopBridge?.windowsLoginStartup;
   const [enabled, setEnabled] = useState<boolean | null>(null);
   const [pending, setPending] = useState(false);

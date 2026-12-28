@@ -8,7 +8,7 @@ import {
   type ProviderInstanceMutation,
   type ServerSettings,
 } from "@t3tools/contracts";
-import { orderedBuiltInSkills } from "@t3tools/shared/builtInSkills";
+import { normalizeSkillPreferences, orderedBuiltInSkills } from "@t3tools/shared/builtInSkills";
 import * as Schema from "effect/Schema";
 
 const isArchive = Schema.is(MtProfileArchive);
@@ -127,7 +127,8 @@ export function exportProfile(
     file?: TransferProfile["file"];
   },
 ): TransferProfile {
-  const { agentSkillPreferences: skills, agentWorkModes } = settings;
+  const { agentSkillPreferences: saved, agentWorkModes } = settings;
+  const skills = saved && normalizeSkillPreferences(saved);
   const accounts = selection.accounts
     ? Object.entries(settings.providerInstances).flatMap(([id, entry]) => {
         if (!exportableAccount(id, entry)) return [];
@@ -195,7 +196,8 @@ export function planProfile(data: TransferProfile, settings: Settings) {
       });
     }
   }
-  const { agentSkillPreferences, ...otherPreferences } = data.preferences ?? {};
+  const { agentSkillPreferences: saved, ...otherPreferences } = data.preferences ?? {};
+  const agentSkillPreferences = saved && normalizeSkillPreferences(saved);
   // Keep the entire local order and disabled list together. A foreign skill
   // list must never accidentally re-enable a locally disabled skill.
   const unknownSkills = agentSkillPreferences
@@ -212,7 +214,8 @@ export function planProfile(data: TransferProfile, settings: Settings) {
   return { skipped, changes, patch, unknownSkills };
 }
 
-const context = encoder.encode("MT Code profile v1");
+// Authenticated data is part of the v1 file format, independent of the display name.
+const context = encoder.encode(["MT", "Code", "profile", "v1"].join(" "));
 function toBase64(bytes: Uint8Array) {
   let binary = "";
   for (let i = 0; i < bytes.length; i += 8192)

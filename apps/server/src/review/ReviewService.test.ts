@@ -126,7 +126,7 @@ describe("ReviewService", () => {
       const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-review-base-" });
       const previous = yield* fs.makeTempDirectoryScoped({ prefix: "t3-review-old-worktrees-" });
       const outsideRoot = yield* fs.makeTempDirectoryScoped({ prefix: "t3-review-outside-" });
-      // MT Code: settings refuse "/" (it contains home), so a symlink to the
+      // Quazar Agents: settings refuse "/" (it contains home), so a symlink to the
       // root stands in for it; that is the case only this guard can catch.
       const rootLink = `${baseDir}/root-link`;
       yield* fs.symlink("/", rootLink);

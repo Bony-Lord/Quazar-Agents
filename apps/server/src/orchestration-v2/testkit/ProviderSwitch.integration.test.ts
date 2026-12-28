@@ -78,6 +78,10 @@ function profiledPrompt(text: string) {
     : `${workProfileInstructions([], false)}\n\n${text}`;
 }
 
+function withoutGeneratedContinuity(text: string) {
+  return text.replace(/\n<mt_work_profile name="context">[\s\S]*?<\/mt_work_profile>/u, "");
+}
+
 const threadId = ThreadId.make("thread:provider-switch");
 const projectId = ProjectId.make("project:provider-switch");
 const CODEX_DRIVER = ProviderDriverKind.make("codex");
@@ -1897,19 +1901,20 @@ describe("orchestration v2 provider switching", () => {
           to: sourceOrdinal,
         });
         const delivered = (yield* Ref.get(capturedTurns)).at(-1)!;
+        const deliveredText = withoutGeneratedContinuity(delivered.text);
         const history = yield* Ref.get(injectedHistory);
         const deliveredHistory = native ? yield* encodeJson(history) : delivered.text;
         assert.include(deliveredHistory, originalPrompt);
         assert.include(deliveredHistory, partialResponse);
         assert.include(deliveredHistory, `run-status=${status}`);
         if (native) {
-          assert.equal(delivered.text, profiledPrompt("Continue"));
+          assert.equal(deliveredText, profiledPrompt("Continue"));
           assert.notInclude(deliveredHistory, '"text":"Continue"');
           assert.include(deliveredHistory, '"role":"assistant"');
           assert.include(deliveredHistory, '"role":"user"');
           assert.equal(handoff?.delivery?.status, "injected");
         } else {
-          assert.isTrue(delivered.text.endsWith(`User message:\n${profiledPrompt("Continue")}`));
+          assert.isTrue(deliveredText.endsWith(`User message:\n${profiledPrompt("Continue")}`));
           assert.equal(handoff?.delivery?.status, "inline");
         }
         assert.notInclude(deliveredHistory, "Earlier successful request.");

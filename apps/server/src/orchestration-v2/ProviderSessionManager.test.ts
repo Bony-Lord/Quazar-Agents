@@ -2584,7 +2584,7 @@ it.effect(
         assert.equal(resolved?.thread.threadId, threadId);
         assert.deepEqual(
           resolved?.capabilities,
-          // MT Code: Codex sessions also get the fork's monitor tools.
+          // Quazar Agents: Codex sessions also get the fork's monitor tools.
           new Set(["preview", "orchestration", "worktree", "pull-requests", "monitor"]),
         );
 

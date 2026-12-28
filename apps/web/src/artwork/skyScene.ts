@@ -1,14 +1,7 @@
 import type { SkyConditions } from "./skyConditions";
 import { mixColor, skyPalette, type SkyPalette } from "./skyPalette";
 
-/**
- * A live sky as SVG markup for a 96-unit-tall band, laid out the way the Night
- * sky artwork is: drawn at the header's height and continued sideways for as
- * wide as the sidebar gets, never stretched to fit. The sky, glow and stars
- * span the band; weather is composed on a 640-unit tile that repeats.
- *
- * Ids carry the `__ID__` placeholder so each mounted copy can make its own.
- */
+/** Sky and stars span the band. Weather tiles repeat. Each mount replaces __ID__ with its own ID. */
 
 export const SKY_TILE = 640;
 const HEIGHT = 96;
@@ -72,13 +65,7 @@ const CLOUD_RIGHT =
 /** [shape, x offset, y offset, scale, opacity] */
 type Bank = readonly [string, number, number, number, number];
 
-/**
- * How many of those banks the sky shows, and where. A few percent of cover is
- * one bank; the Night sky's own pair is a partly cloudy sky; beyond that more
- * of the same banks stack in behind, until an overcast sky is a deck of them.
- * The seed nudges each bank's place and size so the hours differ, without
- * ever changing the shapes themselves.
- */
+/** Cloud cover sets the number of banks. Seeded jitter varies their placement by hour. */
 function cloudBanks(rand: () => number, conditions: SkyConditions): Bank[] {
   const cover = Math.max(conditions.low, conditions.mid * 0.9, conditions.high * 0.35);
   if (cover < 0.06) return [];
@@ -176,13 +163,13 @@ function fogBanks(rand: () => number, conditions: SkyConditions, palette: SkyPal
   return `<g filter="url(#__ID__haze)" fill="${palette.haze}" opacity="${n(Math.min(1, conditions.fog * 0.9))}">${banks}</g>`;
 }
 
-export const noise = (seed: number) => {
+const noise = (seed: number) => {
   const value = Math.sin(seed * 127.1 + 311.7) * 43758.5453;
   return value - Math.floor(value);
 };
 
 /** A lightning channel: a wandering filament walked down from the cloud. */
-export function filament(seed: number, x: number, top: number, bottom: number) {
+function filament(seed: number, x: number, top: number, bottom: number) {
   const points: Array<readonly [number, number]> = [[x, top]];
   let cursor = [x, top] as const;
   for (let step = 0; cursor[1] < bottom; step++) {
@@ -195,7 +182,7 @@ export function filament(seed: number, x: number, top: number, bottom: number) {
   return points;
 }
 
-export const trace = (points: ReadonlyArray<readonly [number, number]>) =>
+const trace = (points: ReadonlyArray<readonly [number, number]>) =>
   points.map(([x, y], index) => `${index ? "L" : "M"}${x.toFixed(1)} ${y.toFixed(1)}`).join("");
 
 /**
@@ -225,7 +212,7 @@ function moonPath(cx: number, cy: number, r: number, fraction: number, waxing: b
   return `M${n(cx)} ${n(cy - r)}A${n(r)} ${n(r)} 0 0 ${limb} ${n(cx)} ${n(cy + r)}A${n(terminator)} ${n(r)} 0 0 ${sweep} ${n(cx)} ${n(cy - r)}Z`;
 }
 
-export function skySceneMarkup(conditions: SkyConditions): string {
+export function skySceneMarkup(conditions: SkyConditions, repeats = REPEATS): string {
   const palette = skyPalette(conditions);
   const rand = random(conditions.seed);
   const cover = Math.max(conditions.low, conditions.mid * 0.9);
@@ -284,7 +271,7 @@ export function skySceneMarkup(conditions: SkyConditions): string {
     precipitation(rand, conditions, palette) +
     fogBanks(rand, conditions, palette);
   const copies = tile
-    ? `<g id="__ID__tile">${tile}</g>${Array.from({ length: REPEATS - 1 }, (_, index) => `<use href="#__ID__tile" x="${(index + 1) * SKY_TILE}"/>`).join("")}`
+    ? `<g id="__ID__tile">${tile}</g>${Array.from({ length: repeats - 1 }, (_, index) => `<use href="#__ID__tile" x="${(index + 1) * SKY_TILE}"/>`).join("")}`
     : "";
   const flash = conditions.thunder
     ? lightning(conditions.seed, 150 + noise(conditions.seed) * 110)

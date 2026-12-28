@@ -23,6 +23,8 @@ NodeTest.test(
         if (method === "browser_snapshot") return `  [6] textarea "${composerText}"`;
         if (method === "browser_fill") {
           NodeAssert.equal(args.index, 6);
+          NodeAssert.doesNotMatch(args.text, /\$qagents-output/i);
+          NodeAssert.match(args.text, /keyboard-operable/);
           composerText = args.text;
           return '  [7] button "Отправить"';
         }
@@ -30,7 +32,7 @@ NodeTest.test(
         if (method === "browser_read") return "MT_BEGIN_fixed\nГотово\nMT_END_fixed\n";
         return "";
       },
-      { site: "qwen", input: "Ответь коротко", token: "fixed", wait: async () => {} },
+      { site: "qwen", input: "$qagents-output Ответь коротко", token: "fixed", wait: async () => {} },
     );
     NodeAssert.equal(result.answer, "Готово");
     NodeAssert.equal(calls.filter((method) => method === "browser_press_key").length, 1);
@@ -79,7 +81,7 @@ NodeTest.test("uploads only selected files and waits for send to become availabl
         return "attached";
       }
       if (method === "browser_fill") {
-        NodeAssert.match(args.text, /attached the MT Code output skill/);
+        NodeAssert.match(args.text, /attached the Quazar Agents output skill/);
         NodeAssert.match(args.text, /keyboard-operable/);
         NodeAssert.ok(!paths.some((path) => args.text.includes(path)));
         prepared = true;

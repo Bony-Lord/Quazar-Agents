@@ -3,14 +3,14 @@ import { expect, it } from "vite-plus/test";
 import { verifyMtApk } from "./verify-mt-apk.ts";
 
 const release = {
-  name: "MT Code",
+  name: "Quazar Agents",
   scheme: "mtcode",
   version: "0.2.0",
   android: { package: "dev.toicy.mtcode" },
   updates: { enabled: false },
   extra: {
     appVariant: "production",
-    branding: { distroId: "munim", productName: "MT Code", scheme: "mtcode" },
+    branding: { distroId: "munim", productName: "Quazar Agents", scheme: "mtcode" },
   },
 };
 

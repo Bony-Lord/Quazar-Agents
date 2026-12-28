@@ -9,14 +9,7 @@ import {
   renderSkyAppIcon,
 } from "../artwork/appIconArtwork";
 
-/**
- * Keeps the running app's icon in step with the account's choice.
- *
- * The installed bundle keeps its own icon on disk — rewriting that would break
- * the code signature, and with it every macOS permission grant — so the pick is
- * applied to the live Dock tile (or window icon off macOS) on load and on every
- * change. Browsers have no local API and simply skip this.
- */
+/** Apply the live Dock or window icon without modifying the signed bundle. */
 export function useAppIcon(): void {
   const { selection, custom } = usePrimarySettings((settings) => ({
     selection: settings.appIcon,
@@ -46,6 +39,7 @@ export function useAppIcon(): void {
         ? BLUEPRINT_ICON_BACKGROUND
         : null;
 
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Keep the native window and Dock icon in sync with the selected artwork.
   useEffect(() => {
     if (typeof window === "undefined") return;
     const setIcon = window.desktopBridge?.setAppIcon;
@@ -56,7 +50,6 @@ export function useAppIcon(): void {
       if (current === undefined && background === null) {
         void setIcon({ id: "default" }).catch(() => undefined);
       } else {
-        // A sky recolours the shipped tile; anything else is cropped artwork.
         void (current ? renderSkyAppIcon(current) : renderArtworkAppIcon(background!))
           .then((image) => {
             if (!cancelled) return setIcon({ id: "artwork", image });

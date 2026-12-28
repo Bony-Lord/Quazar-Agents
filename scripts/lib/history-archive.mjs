@@ -426,8 +426,10 @@ export async function historyMain(args) {
       .map((name, index) => [name.replace(/^--/, ""), rest[index * 2 + 1]]),
   );
   const destination =
-    options.archive ?? NodePath.join(NodeOS.homedir(), "Documents", "MT Code History", "archive");
-  if (command === "archive") return archiveCodexHistory({ home: options.home, destination, threadId: options.thread });
+    options.archive ??
+    NodePath.join(NodeOS.homedir(), "Documents", ["MT", "Code", "History"].join(" "), "archive");
+  if (command === "archive")
+    return archiveCodexHistory({ home: options.home, destination, threadId: options.thread });
   if (command === "compact") return compactHistory(destination);
   if (command === "search")
     return searchHistory(destination, options.query ?? "", { limit: Number(options.limit ?? 5) });

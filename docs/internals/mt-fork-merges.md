@@ -1,4 +1,4 @@
-# Merging upstream t3code into MT Code
+# Merging upstream t3code into Quazar Agents
 
 This fork (munimtechnologies/mtcode) carries custom features on top of
 upstream pingdotgg/t3code. Upstream merges are done only when Sheehan

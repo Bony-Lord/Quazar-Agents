@@ -134,7 +134,7 @@ function readManifestVersion(directory: string): string | undefined {
  * Whether one profile's settings entry for the extension is a live install.
  * Chrome keeps entries like `{ has_started_service_worker: true }` after an
  * extension is removed, and an unpacked load from another folder can be an old
- * copy that no longer talks to MT Code; neither counts.
+ * copy that no longer talks to Quazar Agents; neither counts.
  */
 export function chromeExtensionEntryInstalled(
   entry: ChromeExtensionSettingsEntry | undefined,
@@ -182,8 +182,8 @@ function bundledChromeExtensionVersion(): string | undefined {
 }
 
 /**
- * MT Code writes this manifest itself (see nativeHost.ts). Older manifests from
- * the pre-munim-computer-use installer point at a relay for a bridge MT Code no
+ * Quazar Agents writes this manifest itself (see nativeHost.ts). Older manifests from
+ * the pre-munim-computer-use installer point at a relay for a bridge Quazar Agents no
  * longer binds, so they do not count.
  */
 const NATIVE_HOST_MANIFEST_NAMES = [`${MTCODE_CHROME_NATIVE_HOST}.json`] as const;
@@ -209,7 +209,7 @@ function nativeHostRegisteredWindows(): boolean {
   return anyHostManifest(NodePath.join(local, MTCODE_DESKTOP_PROFILE.name));
 }
 
-/** Whether any Chrome/Chromium profile on this machine has MT Code's extension enabled. */
+/** Whether any Chrome/Chromium profile on this machine has Quazar Agents's extension enabled. */
 export function isChromeExtensionInstalled(): boolean {
   const bundledVersion = bundledChromeExtensionVersion();
   for (const root of chromeProfileRoots()) {

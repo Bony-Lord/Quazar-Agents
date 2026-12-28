@@ -37,7 +37,7 @@ export function PreviewEmptyState({
 
   const russian = useUiLocale().startsWith("ru");
   const chatGptShortcuts =
-    APP_BASE_NAME === "MT Code" ? (
+    APP_BASE_NAME === "Quazar Agents" ? (
       <DiscoveryList>
         <DiscoveryListRow
           icon={<ImageIcon className="size-4 shrink-0 text-muted-foreground" />}

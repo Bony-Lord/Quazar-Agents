@@ -5,8 +5,8 @@ monitor button. It opens a live view of that computer's screen, like a lightweig
 and `mod+alt+v` toggles it from the keyboard. Threads on the computer you are sitting at never show
 it: its screen is the one already in front of you.
 
-"Another machine" means any computer other than the one this MT Code window runs on: a paired
-backend, a T3 Connect environment, an SSH host picked in **Run on**, or, when you use MT Code in a
+"Another machine" means any computer other than the one this Quazar Agents window runs on: a paired
+backend, a T3 Connect environment, an SSH host picked in **Run on**, or, when you use Quazar Agents in a
 browser pointed at a remote server, that server itself. A WSL backend on this computer counts as
 this computer.
 
@@ -23,7 +23,7 @@ While the view is open:
   and keystrokes go to whatever that machine has focused. Anyone sitting at it will see it happen.
 
 The button only appears for other computers that have the desktop control helper, and the remote
-machine must have Computer Use enabled in its Settings. An installed MT Code app ships the helper.
+machine must have Computer Use enabled in its Settings. An installed Quazar Agents app ships the helper.
 An SSH host runs a bare server with no app bundle, so it uses a copy that host already has: a
 `~/computer-use` checkout build, the release `npx munim-computer-use` cached (0.4.1 or newer), or the
 binary named by `MTCODE_DESKTOP_MCP_PATH`. On macOS the helper also needs the Screen

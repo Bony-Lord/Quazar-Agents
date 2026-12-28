@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the MT Code Linux x64 desktop artifacts on a Linux host: by default
+# Build the Quazar Agents Linux x64 desktop artifacts on a Linux host: by default
 # Blade's WSL2 Ubuntu, driven over ssh by personal-publish-github-release.sh.
 #
 #   personal-linux-build.sh --version 0.0.97 [--ref <sha|branch>] [--out <dir>]
@@ -18,10 +18,10 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 VERSION=""
 REF="main"
 OUT=""
-REPO_URL="${MTCODE_LINUX_REPO_URL:-https://github.com/munimtechnologies/mtcode.git}"
+REPO_URL="${MTCODE_LINUX_REPO_URL:-https://github.com/Bony-Lord/Quazar-Agents.git}"
 WORKDIR="${MTCODE_LINUX_WORKDIR:-$HOME/dev/mtcode-linux}"
-UPDATE_REPOSITORY="${MTCODE_LINUX_UPDATE_REPOSITORY:-munimtechnologies/mtcode}"
-UPDATE_URL="${MTCODE_LINUX_UPDATE_URL:-https://updates.mtcode.munimtech.com}"
+UPDATE_REPOSITORY="${MTCODE_LINUX_UPDATE_REPOSITORY:-Bony-Lord/Quazar-Agents}"
+UPDATE_URL="${MTCODE_LINUX_UPDATE_URL:-}"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -45,7 +45,7 @@ fi
 
 log() { printf '[linux-build %s] %s\n' "$(date -u +%H:%M:%S)" "$*"; }
 STARTED=$(date +%s)
-log "MT Code $VERSION from $REF on $(hostname) ($(nproc) cpus, $(free -g | awk '/^Mem:/ { print $2 }') GB)"
+log "Quazar Agents $VERSION from $REF on $(hostname) ($(nproc) cpus, $(free -g | awk '/^Mem:/ { print $2 }') GB)"
 
 # WSL appends the Windows PATH; a Windows node/pnpm must never win.
 PATH="$(printf '%s' "$PATH" | tr ':' '\n' | grep -v '^/mnt/' | paste -sd: -)"
@@ -114,8 +114,8 @@ node scripts/build-desktop-artifact.ts --platform linux --target AppImage --arch
 # --- Verify before anything leaves this host ---
 # A release without a matching feed is invisible to installed updaters, and a
 # feed naming another build is worse.
-APPIMAGE="release/MT-Code-${VERSION}-x86_64.AppImage"
-DEB="release/MT-Code-${VERSION}-amd64.deb"
+APPIMAGE="release/Quazar-Agents-${VERSION}-x86_64.AppImage"
+DEB="release/Quazar-Agents-${VERSION}-amd64.deb"
 FEED="release/latest-linux.yml"
 for file in "$APPIMAGE" "$DEB" "$FEED"; do
   [[ -f "$file" ]] || { echo "missing $file" >&2; ls -la release >&2; exit 1; }
@@ -151,7 +151,7 @@ log "AppImage server --version: $server_version"
 
 if [[ -n "$OUT" ]]; then
   mkdir -p "$OUT"
-  rm -f "$OUT"/MT-Code-*.AppImage "$OUT"/MT-Code-*.deb "$OUT"/latest-linux.yml
+  rm -f "$OUT"/Quazar-Agents-*.AppImage "$OUT"/Quazar-Agents-*.deb "$OUT"/latest-linux.yml
   cp "$APPIMAGE" "$DEB" "$FEED" "$OUT"/
   log "copied to $OUT"
 fi

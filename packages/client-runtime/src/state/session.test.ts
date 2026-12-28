@@ -173,7 +173,7 @@ describe("environment session state", () => {
   );
 
   // "Cannot control" must reflect the host's answer, not a lookup still pending or lost on the network.
-  // MT Code: a network failure is only reported before a grant is confirmed (later ones retry).
+  // Quazar Agents: a network failure is only reported before a grant is confirmed (later ones retry).
   it.effect("denies a scope only once the host has answered without it", () =>
     Effect.gen(function* () {
       const harness = yield* makeHarness((requestNumber) => {

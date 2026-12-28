@@ -55,13 +55,13 @@ const STANDARD_THEME_PREVIEW_COLORS: Record<
   },
 };
 
-// The unthemed app wears T3 Code's stock palette, so its card is named for
-// what it paints rather than for the distro. MT Code's own pair ships as a
+// The unthemed app wears the stock palette, so its card is named for
+// what it paints rather than for the distro. Quazar Agents's own pair ships as a
 // built-in theme (MT_CODE_THEME), which is what a fresh install selects.
 export const STANDARD_THEME_CARDS: ReadonlyArray<ThemeCardDefinition> = [
   {
     id: "default",
-    label: "T3 Code",
+    label: "Quazar Agents",
     previews: (["light", "dark"] as const).map((mode) => ({
       mode,
       colors: STANDARD_THEME_PREVIEW_COLORS[mode],

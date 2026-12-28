@@ -1,5 +1,5 @@
 /**
- * MT Code fork-only orchestration RPC contracts that have no upstream
+ * Quazar Agents fork-only orchestration RPC contracts that have no upstream
  * equivalent in the orchestration-v2 rewrite: on-demand provider agent
  * history (take #11138). These schemas lived in the old `orchestration.ts`,
  * which upstream deleted with the new orchestrator (de34391427). The fork's

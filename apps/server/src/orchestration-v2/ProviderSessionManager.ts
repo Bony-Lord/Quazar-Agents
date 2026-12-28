@@ -581,7 +581,7 @@ export const layerWithOptions = (
                 >(["orchestration", "worktree", "pull-requests"]);
                 if (browserToolsAvailable) capabilities.add("preview");
                 if (deviceToolsAvailable) capabilities.add("device");
-                // MT Code: Codex sessions get the fork's monitor tools
+                // Quazar Agents: Codex sessions get the fork's monitor tools
                 // (monitor_start / monitor_unsubscribe), as the V1 ProviderService did.
                 const driver = yield* registry.get(providerInstanceId).pipe(
                   Effect.map((adapter) => adapter.driver),

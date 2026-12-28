@@ -556,7 +556,7 @@ describe("pull request detail decoding", () => {
     ]);
   });
 
-  /** MT Code: the core read carries the immutable diff endpoints. */
+  /** Quazar Agents: the core read carries the immutable diff endpoints. */
   it("carries the immutable diff endpoints", () => {
     expect(detailOf([]).diffRevision).toEqual({ baseOid: "def456", headOid: "abc123" });
   });

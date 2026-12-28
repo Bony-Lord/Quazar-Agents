@@ -201,7 +201,7 @@ describe("DesktopAppIdentity", () => {
 
         const runtimeName = calls.setName[0];
         assert.isDefined(runtimeName);
-        // MT Code shows the bare product name on every stage.
+        // Quazar Agents shows the bare product name on every stage.
         assert.equal(runtimeName, "T3 Code", stage);
         // RFC 9110's token grammar, after Electron removes ASCII spaces.
         assert.match(runtimeName.replaceAll(" ", ""), /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/);

@@ -1,16 +1,13 @@
 import type { ColorValue } from "react-native";
 
-import { getBrandMark } from "../lib/branding";
-import { T3Wordmark } from "./T3Wordmark";
+import { QUAZAR_AGENTS_NAME } from "@t3tools/shared/quazarAgents";
+import { getBrandMark, getProductName } from "../lib/branding";
+import { AppMark } from "./AppMark";
 import { AppText as Text } from "./ui/AppText";
 
-/**
- * Wordmark for navigation headers: the T3 SVG, or plain text for any other
- * first-word mark.
- */
 export function BrandWordmark(props: { readonly height: number; readonly color: ColorValue }) {
   const mark = getBrandMark();
-  if (mark !== "T3") {
+  if (mark !== "T3" && getProductName() !== QUAZAR_AGENTS_NAME) {
     return (
       <Text
         accessibilityLabel={mark}
@@ -26,5 +23,5 @@ export function BrandWordmark(props: { readonly height: number; readonly color: 
       </Text>
     );
   }
-  return <T3Wordmark color={props.color} height={props.height} />;
+  return <AppMark color={props.color} height={props.height} />;
 }

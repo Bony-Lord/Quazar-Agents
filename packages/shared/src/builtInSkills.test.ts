@@ -4,6 +4,17 @@ import { builtInSkillInstructions, selectBuiltInSkills } from "./builtInSkills.t
 const names = (text: string, delegated = false) =>
   selectBuiltInSkills(text, undefined, false, delegated).map((skill) => skill.name);
 
+it("recognizes the product name and old requests without turning generic QA into a skill", () => {
+  for (const text of ["Configure Quazar Agents", "Как в QAgents?", "Настрой Квазар", "Как в QA подключить модель?", "Open settings in QA", "В Квазаре поменять профиль", "$mt-guide", "$qagents-guide", "in Quazar Agents"]) {
+    expect(names(text)).toEqual(["qagents-guide"]);
+  }
+  expect(names("Use QA testing")).toEqual([]);
+  expect(names("Проверь регрессию в QA и передай в отдел QA")).toEqual([]);
+  expect(names("Configure QA automation for a browser")).toEqual([]);
+  expect(selectBuiltInSkills("$qagents-guide", { order: [], disabled: ["mt-guide"] })).toEqual([]);
+  expect(selectBuiltInSkills("$mt-guide", { order: [], disabled: ["qagents-guide"] })).toEqual([]);
+});
+
 it("uses direct requests first, applies local priorities and caps a prompt at three groups", () => {
   const request =
     "Проверь навык. Найди бесплатный ИИ и покажи ($DEEP-DIVE), $context-mode: затем $workspace-care.";
@@ -81,7 +92,7 @@ it("applies compact navigation and verification guidance only to matching reques
     "project-map",
     "token-budget",
   ]);
-  expect(names("Как в MT Code подключить модель?")).toEqual(["mt-guide"]);
+  expect(names("Как в Quazar Agents подключить модель?")).toEqual(["qagents-guide"]);
   expect(names("Compare model benchmarks for local models")).toEqual(["model-comparison"]);
   expect(names("Проверь сборку перед релизом")).toEqual(["release-check"]);
   expect(names("Do a code review of the diff")).toEqual(["change-review"]);

@@ -1,18 +1,20 @@
-# MT Code
+<img src="./assets/munim/quazar.svg" alt="" width="90" height="90" />
 
-[Download for Windows and Linux](https://github.com/Bony-Lord/mtcode/releases/latest) · [Инструкция на русском](./docs/user/mt-code.ru.md) · [Documentation](#documentation) · [Apache 2.0](./LICENSE)
+# Quazar Agents
 
-MT Code brings coding agents, local models and web chats into one desktop workspace. Open a project, choose an account and a model, and keep track of the work in the conversation. The desktop app and server run on your computer. Each provider sets its own prices, availability and quota.
+[Download for Windows and Linux](https://github.com/Bony-Lord/Quazar-Agents/releases/latest) · [Инструкция на русском](./docs/user/mt-code.ru.md) · [Documentation](#documentation) · [Apache 2.0](./LICENSE)
+
+Quazar Agents brings coding agents, local models and web chats into one desktop workspace. Open a project, choose an account and a model, and keep track of the work in the conversation. The desktop app and server run on your computer. Each provider sets its own prices, availability and quota.
 
 ## Download
 
-Choose one package from [Bony-Lord/mtcode releases](https://github.com/Bony-Lord/mtcode/releases/latest). These builds use the update feed from this repository.
+Choose one package from [Bony-Lord/Quazar-Agents releases](https://github.com/Bony-Lord/Quazar-Agents/releases/latest). These builds use the update feed from this repository.
 
 | Platform                      | File                                | Installation                                                             |
 | ----------------------------- | ----------------------------------- | ------------------------------------------------------------------------ |
-| Windows x64                   | `MT-Code-<version>-x64.exe`         | Run the installer. Existing users can also check for updates in the app. |
-| Debian or Ubuntu x64          | `MT-Code-<version>-amd64.deb`       | Install the downloaded package with your package manager.                |
-| Other Linux x64 distributions | `MT-Code-<version>-x86_64.AppImage` | Make the file executable and run it.                                     |
+| Windows x64                   | `Quazar-Agents-<version>-x64.exe`         | Run the installer. Existing users can also check for updates in the app. |
+| Debian or Ubuntu x64          | `Quazar-Agents-<version>-amd64.deb`       | Install the downloaded package with your package manager.                |
+| Other Linux x64 distributions | `Quazar-Agents-<version>-x86_64.AppImage` | Make the file executable and run it.                                     |
 
 The Windows installer is unsigned. To check a download, compare the hash from `Get-FileHash -Algorithm SHA256` on Windows or `sha256sum` on Linux with the entry in `SHA256SUMS.txt`. The update manifests and blockmap are for the updater. This release covers the desktop platforms in the table.
 
@@ -25,7 +27,7 @@ Start the desktop app and follow [remote access](./docs/user/remote-access.md) t
 1. Open a project folder. Go to **Settings → Providers**. Connect an account, choose the free model setup, or enter an OpenAI-compatible endpoint. Check the discovered models and price before using a new service.
 2. Start a thread. Pick a model or use Auto. **Usage** separates account quotas from model-specific limits. Estimates can change between provider updates.
 3. Enable **Persistent** in work modes to track unfinished requests. Open **Goal registry** to review, edit or pause the list. A missing permission, a blocked goal or repeated attempts without progress can stop automatic continuation.
-4. For help configuring the app, select **MT Code Assistant**. Review proposed changes and confirm the ones you want.
+4. For help configuring the app, select **Quazar Assistant**. Review proposed changes and confirm the ones you want.
 
 ### Get a local hint about a window
 
@@ -58,7 +60,7 @@ For agents that use a command-line client, install and sign in to the one you ne
 
 ## Documentation
 
-- [Руководство по MT Code](./docs/user/mt-code.ru.md)
+- [Руководство по Quazar Agents](./docs/user/mt-code.ru.md)
 - [Install and first run](#download)
 - [Usage and limits](./docs/user/usage.md)
 - [Terminal](./docs/user/terminal.md)
@@ -84,4 +86,4 @@ The [documentation index](./docs/README.md) includes inherited guides. For this 
 
 ## Acknowledgements
 
-This repository builds on [MT Code by Munim Technologies](https://github.com/munimtechnologies/mtcode) and [T3 Code](https://github.com/pingdotgg/t3code). Thanks to both teams and their contributors. Some package names, commands and protocol identifiers retain upstream names for compatibility.
+This repository builds on [Quazar Agents by Munim Technologies](https://github.com/munimtechnologies/mtcode) and [T3 Code](https://github.com/pingdotgg/t3code). Thanks to both teams and their contributors. Some package names, commands and protocol identifiers retain upstream names for compatibility.

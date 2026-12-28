@@ -21,7 +21,7 @@ import {
 
 const decodePatch = Schema.decodeSync(ServerSettingsPatch);
 
-describe("MT Code Assistant", () => {
+describe("Quazar Assistant", () => {
   it("is opt-in and may be combined with every project work mode", () => {
     const all = AGENT_WORK_PROFILES.map(({ id }) => id);
     const patch = decodePatch({ agentWorkModes: all });
@@ -70,7 +70,7 @@ describe("MT Code Assistant", () => {
     for (const key of Object.keys(assistantToggles))
       expect(parseAssistantSuggestion(JSON.stringify({ changes: { [key]: true } }))).not.toBeNull();
   });
-  it("describes MT Code as the target app without granting an unbounded bypass", () => {
+  it("describes Quazar Agents as the target app without granting an unbounded bypass", () => {
     const guide = mtAssistantInstructions(
       {
         ...DEFAULT_SERVER_SETTINGS,
@@ -79,7 +79,7 @@ describe("MT Code Assistant", () => {
       "windows",
       false,
     );
-    expect(guide).toContain("Do not refuse only because entering MT Code is needed");
+    expect(guide).toContain("Do not refuse only because entering Quazar Agents is needed");
     expect(guide).toContain("Never bypass OS permissions");
     expect(guide).toContain("computer-use");
   });

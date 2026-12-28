@@ -120,7 +120,7 @@ const makeClaudeConfig = (overrides: Partial<ClaudeSettings>): ClaudeSettings =>
   ...overrides,
 });
 
-// Claude's driver yields PtyAdapter at construction (MT Code account sign-in runs
+// Claude's driver yields PtyAdapter at construction (Quazar Agents account sign-in runs
 // `claude setup-token` in a PTY). Nothing in these suites spawns one.
 const testPtyAdapterLayer = Layer.succeed(PtyAdapter.PtyAdapter, {
   spawn: () => Effect.fail(new PtyAdapter.PtySpawnError({ adapter: "test", shell: "none" })),
@@ -622,7 +622,7 @@ describe("ProviderInstanceRegistry — multi-instance codex slice", () => {
       );
       const claudeId = ProviderInstanceId.make("claude_probe_recovery");
       let probeCount = 0;
-      // MT Code: every refresh re-probes (ClaudeDriver `beforeRefresh`), and the
+      // Quazar Agents: every refresh re-probes (ClaudeDriver `beforeRefresh`), and the
       // initial background check may land first, so the account follows the
       // test's phase rather than the probe count.
       let signedInAs: "a" | "b" = "a";

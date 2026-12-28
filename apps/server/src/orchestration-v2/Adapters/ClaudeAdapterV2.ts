@@ -2156,7 +2156,7 @@ export function makeClaudeQueryOptions(input: {
   readonly sdkSettings?: string | ClaudeSdkSettings;
   readonly environment?: NodeJS.ProcessEnv;
   readonly mcpServers?: ClaudeQueryOptions["mcpServers"];
-  /** MT Code: Computer History block appended to the session system prompt. */
+  /** Quazar Agents: Computer History block appended to the session system prompt. */
   readonly computerHistoryContext?: string;
   /** The thread's T3 MCP session holds the `device` capability. */
   readonly deviceToolsAvailable?: boolean;
@@ -2311,7 +2311,7 @@ export function makeClaudeQueryOptions(input: {
       preset: "claude_code" as const,
       append: [
         buildRuntimeInstructions({ harness: "Claude Code" }) +
-          // MT Code: `mt-desktop` can be attached without the t3-code server.
+          // Quazar Agents: `mt-desktop` can be attached without the t3-code server.
           (input.mcpServers?.["t3-code"] === undefined
             ? ""
             : T3_CODE_ORCHESTRATION_INSTRUCTIONS +
@@ -5479,17 +5479,17 @@ export interface ClaudeAdapterV2Options {
   readonly scopedLimitNames?: Ref.Ref<ClaudeScopedLimitNames>;
   readonly onUsageLimits?: ManagedServerProvider["applyUsageLimits"];
   /**
-   * MT Code: resolves the munim-computer-use (`mt-desktop`) MCP server when
+   * Quazar Agents: resolves the munim-computer-use (`mt-desktop`) MCP server when
    * Computer Use is enabled; re-read whenever a query opens so Settings
    * toggles apply without restarting the app.
    */
   readonly resolveDesktopMcp?: () => Effect.Effect<DesktopMcpLaunch | undefined>;
-  /** MT Code: the user's own Claude config defining `mt-desktop` wins over injection. */
+  /** Quazar Agents: the user's own Claude config defining `mt-desktop` wins over injection. */
   readonly userDefinesDesktopMcp?: (input: {
     readonly cwd?: string;
     readonly environment: NodeJS.ProcessEnv;
   }) => Effect.Effect<boolean>;
-  /** MT Code: Computer History block for the session prompt, when enabled. */
+  /** Quazar Agents: Computer History block for the session prompt, when enabled. */
   readonly loadComputerHistoryContext?: Effect.Effect<string | undefined>;
   /**
    * Applies Claude Code's reported model ids for a turn's cwd, so turns send ids its backend
@@ -5584,7 +5584,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
   );
   const routeModelCatalog = adapterOptions.routeModelCatalog ?? Effect.succeed;
 
-  // MT Code: Computer Use (`mt-desktop`) rides next to the t3-code server. The
+  // Quazar Agents: Computer Use (`mt-desktop`) rides next to the t3-code server. The
   // user's own Claude config defining that name wins, so the SDK entry cannot
   // shadow theirs.
   const withClaudeDesktopMcp = Effect.fnUntraced(function* (
@@ -12617,7 +12617,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               ? {}
               : { allowedTools: queryPolicy.allowedTools }),
           });
-          // MT Code: attach Computer Use (`mt-desktop`) as a stdio MCP server,
+          // Quazar Agents: attach Computer Use (`mt-desktop`) as a stdio MCP server,
           // as the V1 adapter did. Part of the policy key, so a Settings toggle
           // reopens the query with or without it.
           const mcpOverrides = yield* withClaudeDesktopMcp(
@@ -14483,7 +14483,7 @@ export const createClaudeAdapterV2 = Effect.fn("ClaudeAdapterV2Driver.create")(
     const claudeEnvironment = yield* makeClaudeEnvironment(config, baseEnvironment);
     const path = yield* Path.Path;
     const random = yield* SecureRandom.SecureRandom;
-    // MT Code: Computer Use + Computer History need server settings; narrow
+    // Quazar Agents: Computer Use + Computer History need server settings; narrow
     // layers that omit them run without the fork extras.
     const serverSettings = yield* Effect.serviceOption(ServerSettings.ServerSettingsService);
     const mtCodeHooks = Option.isSome(serverSettings)

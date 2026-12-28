@@ -88,7 +88,7 @@ describe("DesktopEnvironment", () => {
     }),
   );
 
-  it.effect("keeps MT Code on a single latest channel without a Nightly stage", () => {
+  it.effect("keeps Quazar Agents on a single latest channel without a Nightly stage", () => {
     process.env.T3CODE_DESKTOP_DISTRO = "munim";
     return Effect.gen(function* () {
       const environment = yield* makeEnvironment({
@@ -96,8 +96,8 @@ describe("DesktopEnvironment", () => {
         isPackaged: true,
       });
 
-      assert.equal(environment.branding.baseName, "MT Code");
-      assert.equal(environment.branding.displayName, "MT Code");
+      assert.equal(environment.branding.baseName, "Quazar Agents");
+      assert.equal(environment.branding.displayName, "Quazar Agents");
       assert.equal(environment.branding.stageLabel, "Beta");
       assert.equal(environment.defaultDesktopSettings.updateChannel, "latest");
     });

@@ -203,7 +203,7 @@ describe("DesktopSettings", () => {
     );
   });
 
-  it.effect("ignores a persisted nightly track on MT Code", () => {
+  it.effect("ignores a persisted nightly track on Quazar Agents", () => {
     process.env.T3CODE_DESKTOP_DISTRO = "munim";
     return withSettings(
       Effect.gen(function* () {

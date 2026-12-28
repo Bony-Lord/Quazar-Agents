@@ -3350,13 +3350,13 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           onAttachOutputSkill={
             canAddPromptContext
               ? () => {
-                  const installed = selectedProviderSkills.some(
-                    (skill) => skill.enabled && skill.name === "mt-code-output",
+                  const outputSkill = ["qagents-output", "mt-code-output"].find((name) =>
+                    selectedProviderSkills.some((skill) => skill.enabled && skill.name === name),
                   );
                   insertComposerTextAtEndStable(
-                    installed || isWebChatInstance(selectedInstanceId)
-                      ? "$mt-code-output "
-                      : "Оформи результат для чата MT Code. Для интерактивного ответа добавь один блок mt-html с полным HTML, встроенными CSS и JS, доступными с клавиатуры элементами и без внешних запросов. Краткое пояснение оставь снаружи блока. ",
+                    outputSkill || isWebChatInstance(selectedInstanceId)
+                      ? "$" + (outputSkill ?? "qagents-output") + " "
+                      : "Оформи результат для чата Quazar Agents. Для интерактивного ответа добавь один блок mt-html с полным HTML, встроенными CSS и JS, доступными с клавиатуры элементами и без внешних запросов. Краткое пояснение оставь снаружи блока. ",
                     { ensureLeadingBoundary: true },
                   );
                 }

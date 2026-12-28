@@ -445,7 +445,7 @@ export const make = Effect.gen(function* () {
     `,
   });
 
-  // MT Code in-chat search: every finished matching message of one thread,
+  // Quazar Agents in-chat search: every finished matching message of one thread,
   // newest first, carrying the message id so the client can reveal it.
   const searchThreadMessageRows = SqlSchema.findAll({
     Request: ThreadMessageSearchRequest,
@@ -647,7 +647,7 @@ export const make = Effect.gen(function* () {
     };
   });
 
-  // MT Code in-chat search: LIKE matches the raw text, so the snippet starts at
+  // Quazar Agents in-chat search: LIKE matches the raw text, so the snippet starts at
   // the word match when there is one, else at the plain substring.
   const searchThreadMessages = Effect.fn("ThreadSearch.searchThreadMessages")(function* (
     input: OrchestrationSearchThreadsInput & { readonly threadId: ThreadId },

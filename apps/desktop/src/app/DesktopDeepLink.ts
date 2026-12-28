@@ -18,22 +18,13 @@ import {
   DEEP_LINK_UNSUBSCRIBE_CHANNEL,
 } from "../ipc/channels.ts";
 import * as DesktopEnvironment from "./DesktopEnvironment.ts";
+import { resolveThreadDeepLinkScheme } from "./desktopDistro.ts";
 import { makeComponentLogger } from "./DesktopObservability.ts";
 
 const { logInfo, logWarning } = makeComponentLogger("desktop-deep-link");
 
 const UUID_SEGMENT = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 const THREAD_ID_SEGMENT = "[^/?#]+";
-
-// Keep OS link schemes aligned with protocolSchemes in scripts/lib/desktop-distro.ts.
-// The internal renderer and OAuth callback keep using t3code://app in both products.
-export function resolveThreadDeepLinkScheme(input: {
-  readonly baseName: string;
-  readonly isDevelopment: boolean;
-}): string {
-  const scheme = input.baseName === "MT Code" ? "mtcode" : "t3code";
-  return input.isDevelopment ? `${scheme}-dev` : scheme;
-}
 
 // Thread IDs may be URI-encoded imports. Only accept the exact thread path so
 // OAuth callbacks reach their own listeners and links cannot navigate elsewhere.
@@ -145,7 +136,7 @@ export const make = Effect.gen(function* () {
   const environment = yield* DesktopEnvironment.DesktopEnvironment;
   const earlyCapture = yield* EarlyOpenUrlCapture;
   const scheme = resolveThreadDeepLinkScheme({
-    baseName: environment.branding.baseName,
+    distroId: environment.distroId,
     isDevelopment: environment.isDevelopment,
   });
 

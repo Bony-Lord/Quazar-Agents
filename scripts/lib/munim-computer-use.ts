@@ -1,14 +1,5 @@
 // @effect-diagnostics nodeBuiltinImport:off globalDate:off globalFetch:off extendsNativeError:off - release fetch/verify/extract is plain file work, run outside any Effect runtime.
-/**
- * Fetch, verify and stage munim-computer-use, the desktop-control MCP server
- * MT Code ships (github.com/munimtechnologies/munim-computer-use).
- *
- * MT Code does not build it. The desktop build downloads the release pinned
- * by version + sha256 in `native/munim-computer-use.json`, unpacks it into a
- * cache shared by every checkout, and copies the platform binary plus the
- * Chrome extension into the app's Resources. `node scripts/fetch-munim-computer-use.ts`
- * does the fetch alone so a dev checkout can run Computer Use too.
- */
+/** Verify the pinned munim-computer-use archive before staging its server and Chrome extension. */
 import * as NodeChildProcess from "node:child_process";
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
@@ -231,13 +222,7 @@ export async function stageMunimComputerUse(options: StageOptions): Promise<stri
   return stagedBinary;
 }
 
-/**
- * The agent pointer needs a real .app for AppKit to put its window up. The MCP
- * server stays a bare executable so it inherits MT Code's TCC grants; only the
- * overlay gets a bundle, named by MT's identity (the server looks for
- * `<agentCursorName>.app` beside itself and would otherwise materialise one
- * under Application Support). Same binary, different launch path.
- */
+/** Only the AppKit pointer overlay needs a bundle. The bare server inherits desktop permissions. */
 async function stageAgentCursorApp(binary: string, destination: string) {
   const contents = NodePath.join(destination, `${MTCODE_AGENT_CURSOR_NAME}.app`, "Contents");
   const macOS = NodePath.join(contents, "MacOS");
@@ -262,7 +247,7 @@ function agentCursorInfoPlist(): string {
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>MT Code Agent Cursor</string>
+	<string>Quazar Agents Agent Cursor</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>

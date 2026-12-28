@@ -1,7 +1,7 @@
-# Single MT Code version. Source this file from a repo-root cwd, then call
+# Single Quazar Agents version. Source this file from a repo-root cwd, then call
 # personal_mt_export_desktop_version.
 #
-# MT Code has one release channel. We still follow upstream T3's current base
+# Quazar Agents has one release channel. We still follow upstream T3's current base
 # version (0.0.34 from v0.0.34-nightly.…) so rebuilds can move forward, but we
 # never stamp the "-nightly.YYYYMMDD.N" prerelease that would put the updater
 # on T3's nightly feed.
@@ -53,7 +53,7 @@ personal_mt_resolve_version() {
     # under launchd at night, or no network). The fallback is the stale
     # package.json version: on 2026-10-04 that built and installed 0.0.46 on
     # every machine. Refuse instead.
-    echo "could not read the published MT Code version from GitHub; refusing to fall back to apps/desktop/package.json ($pkg). Set T3_MT_ALLOW_OFFLINE_VERSION=1 to override." >&2
+    echo "could not read the published Quazar Agents version from GitHub; refusing to fall back to apps/desktop/package.json ($pkg). Set T3_MT_ALLOW_OFFLINE_VERSION=1 to override." >&2
     return 1
   fi
 

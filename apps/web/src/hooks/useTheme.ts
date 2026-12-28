@@ -43,7 +43,7 @@ type DesktopThemeBridge = Pick<DesktopBridge, "setTheme">;
 
 const STORAGE_KEY = "t3code:theme";
 const MEDIA_QUERY = "(prefers-color-scheme: dark)";
-// A fresh install wears MT Code, which carries both halves. The stock T3 Code
+// A fresh install wears Quazar Agents, which carries both halves. The stock T3 Code
 // palette stays one click away in the theme library.
 const DEFAULT_THEME_SNAPSHOT: ThemeSnapshot = {
   theme: MT_CODE_THEME_ID,

@@ -101,14 +101,14 @@ if (values["check-direct-chat"]) {
 }
 const directModel = "mt-loopback-test";
 const question = "Return the local test marker";
-const answer = "MT loopback reply verified";
+const answer = "Quazar Agents loopback reply verified";
 const measureWorkload =
   values["measure-tree"] && platform === "win32" && values["check-direct-chat"];
 const requestCount = measureWorkload ? 3 : 1;
 if (values["check-team"] && !values["check-direct-chat"])
   throw new Error("Team checks require a loopback provider.");
 if (values["check-mt-assistant"] && !values["check-direct-chat"])
-  throw new Error("MT setup checks require a loopback provider.");
+  throw new Error("Quazar Agents setup checks require a loopback provider.");
 const setupCard = '\n\n```mt-settings\n{"changes":{"wordWrap":false},"open":"appearance"}\n```';
 const expectedTotal = values["check-direct-chat"]
   ? requestCount + (values["check-team"] ? 2 : 0)
@@ -920,13 +920,13 @@ try {
       await menu.waitFor({ state: "hidden", timeout: 5000 });
       const editor = page.getByTestId("composer-editor").filter({ visible: true }).last();
       const selectAssistant = async (enabled: boolean) => {
-        step = "switching MT Code Assistant " + (enabled ? "on" : "off");
+        step = "switching Quazar Assistant " + (enabled ? "on" : "off");
         await page
           .getByRole("button", { name: /^(Work modes|Режимы работы)$/ })
           .last()
           .click();
         const option = page
-          .getByRole("button", { name: /^MT Code Assistant/ })
+          .getByRole("button", { name: /^Quazar Assistant/ })
           .filter({ visible: true })
           .last();
         await option.waitFor({ timeout: 5000 });
@@ -935,7 +935,7 @@ try {
         await option.click();
         await page
           .locator('button[aria-pressed="' + String(enabled) + '"]:enabled')
-          .filter({ hasText: "MT Code Assistant" })
+          .filter({ hasText: "Quazar Assistant" })
           .last()
           .waitFor({ timeout: 6000 });
         await page.keyboard.press("Escape");
@@ -969,7 +969,7 @@ try {
       if (values["check-mt-assistant"]) {
         step = "checking the settings proposal and undo after reloading the packaged app";
         const prompt = received[0]?.messages?.map((message) => message.content).join("\n") ?? "";
-        if (!prompt.includes("MT Code settings at turn start") || !prompt.includes("mt-settings"))
+        if (!prompt.includes("Quazar Agents settings at turn start") || !prompt.includes("mt-settings"))
           throw new Error("The selected setup mode did not reach the provider.");
         const card = page.locator("[data-mt-settings]").last();
         const apply = card.getByRole("button", { name: /^(Apply|Применить)$/ });
@@ -986,7 +986,7 @@ try {
         if (received.length !== requestCount)
           throw new Error("An assistant setting sent a new message.");
         console.log(
-          "MT Code Assistant verified with preview, explicit save, undo and mode isolation.",
+          "Quazar Assistant verified with preview, explicit save, undo and mode isolation.",
         );
       }
       if (measureWorkload) {
@@ -1258,7 +1258,7 @@ try {
       const machine = section.locator("details").first();
       await machine.locator("summary").click();
       await machine
-        .getByRole("button", { name: /Choose a chat from MT Code|Выбрать переписку/ })
+        .getByRole("button", { name: /Choose a chat from Quazar Agents|Выбрать переписку/ })
         .click();
       await machine.getByRole("searchbox").fill(THREAD_TITLE);
       const chat = machine.getByRole("combobox", { name: /Conversation|Диалог/ });
@@ -1272,7 +1272,7 @@ try {
       const review = machine.getByRole("textbox", { name: /Review and remove|Проверь и убери/ });
       if (!(await review.inputValue()).includes(THREAD_MESSAGE))
         throw new Error("The history preview is missing the selected conversation.");
-      const edited = "Reviewed MT history: " + THREAD_MESSAGE;
+      const edited = "Reviewed Quazar Agents history: " + THREAD_MESSAGE;
       await review.fill(edited);
       await machine.getByRole("button", { name: /Append to context|Добавить к контексту/ }).click();
       step = "saving the reviewed history to a local archive";

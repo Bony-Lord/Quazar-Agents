@@ -1,24 +1,29 @@
 // @effect-diagnostics nodeBuiltinImport:off - resolves installed app paths before any Effect runtime exists.
 /**
- * Best-effort activate-or-launch of the installed T3 Code desktop app so
+ * Best-effort activate-or-launch of the installed desktop app so
  * `t3 .` can attach a project to it instead of starting a headless server.
  */
 import * as NodePath from "node:path";
 
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import {
+  LEGACY_QUAZAR_APP_ALPHA_NAME,
+  LEGACY_QUAZAR_APP_BASE_NAME,
+  LEGACY_QUAZAR_APP_DEV_NAME,
+  QUAZAR_AGENTS_NAME,
+} from "@t3tools/shared/quazarAgents";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
-/** Bundle / window names electron-builder ships for stable and nightly. */
-// MT names come first so a Munim install is found before any legacy T3 bundle
-// left on the same machine; the T3 entries stay for official installs.
+/** Prefer this build and its predecessors if an upstream install is also present. */
 export const DESKTOP_APP_NAMES = [
-  "MT Code",
-  "MT Code (Alpha)",
-  "MT Code (Dev)",
+  QUAZAR_AGENTS_NAME,
+  LEGACY_QUAZAR_APP_BASE_NAME,
+  LEGACY_QUAZAR_APP_ALPHA_NAME,
+  LEGACY_QUAZAR_APP_DEV_NAME,
   "T3 Code (Alpha)",
   "T3 Code (Nightly)",
   "T3 Code",
@@ -47,7 +52,11 @@ const WAIT_IGNORE_STDIO_OPTIONS = {
 
 export function windowsDesktopExecutableCandidates(localAppData: string): ReadonlyArray<string> {
   const programs = NodePath.join(localAppData, "Programs");
-  const out: Array<string> = [];
+  // NSIS keeps the install directory when it replaces the 0.1.x executable.
+  const out = [
+    NodePath.join(programs, "mtcode", QUAZAR_AGENTS_NAME + ".exe"),
+    NodePath.join(programs, "mtcode", `${LEGACY_QUAZAR_APP_BASE_NAME}.exe`),
+  ];
   for (const name of DESKTOP_APP_NAMES) {
     out.push(NodePath.join(programs, "t3-code", `${name}.exe`));
     out.push(NodePath.join(programs, name, `${name}.exe`));
@@ -55,12 +64,15 @@ export function windowsDesktopExecutableCandidates(localAppData: string): Readon
   return out;
 }
 
-/** True when a FreeDesktop entry looks like an installed T3 Code desktop app. */
+/** Match desktop entries, including renamed AppImages and legacy installations. */
 export function isT3LinuxDesktopEntry(contents: string): boolean {
+  const appNames = [QUAZAR_AGENTS_NAME, LEGACY_QUAZAR_APP_BASE_NAME, "T3 Code"].join("|");
   return (
-    /(?:^|\n)\s*Name\s*=\s*T3 Code(?:\s|\(|$)/im.test(contents) ||
-    /com\.t3tools\.t3code/i.test(contents) ||
-    /(?:^|\n)\s*Exec\s*=.*(?:[Tt]3[ -]?[Cc]ode|t3-code|t3code)/m.test(contents)
+    new RegExp(`^Name\\s*=\\s*(?:${appNames})(?: \\([^)]+\\))?\\s*$`, "im").test(contents) ||
+    /\bcom\.(?:munim\.mtcode|t3tools\.t3code)\b/i.test(contents) ||
+    /^Exec\s*=\s*"?([^"\n]*\/)?(?:mtcode|T3[ -]?Code|MT-Code|Quazar-Agents)(?:[.-][^"\s/]*\.AppImage|\.AppImage)?(?=["\s]|$)/im.test(
+      contents,
+    )
   );
 }
 

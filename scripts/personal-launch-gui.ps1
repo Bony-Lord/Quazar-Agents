@@ -32,7 +32,7 @@ function Find-T3Exe {
       # Windows PowerShell 5.1 ignores -Include under -LiteralPath and returns every file, so the
       # newest file anywhere (an updater log, once) got "launched". Filter the names explicitly.
       Get-ChildItem -LiteralPath $_ -File -Recurse -Depth 3 -ErrorAction SilentlyContinue |
-        Where-Object { $_.Name -like "T3 Code*.exe" -or $_.Name -like "MT Code*.exe" }
+        Where-Object { $_.Name -like "T3 Code*.exe" -or $_.Name -like "Quazar Agents*.exe" }
     } |
     Sort-Object LastWriteTime -Descending |
     Select-Object -First 1

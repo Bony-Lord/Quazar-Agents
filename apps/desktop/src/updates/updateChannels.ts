@@ -8,7 +8,6 @@ export function isNightlyDesktopVersion(version: string): boolean {
   return PRERELEASE_VERSION_PATTERN.test(version);
 }
 
-// MT Code publishes a single track (munim-v releases), so it always reads as latest.
 export function resolveDefaultDesktopUpdateChannel(
   appVersion: string,
   options?: { readonly singleReleaseChannel?: boolean },

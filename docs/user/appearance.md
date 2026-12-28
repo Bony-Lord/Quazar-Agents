@@ -1,6 +1,6 @@
 # Appearance and themes
 
-MT Code ships wearing its own theme, first in the library: the stock light palette paired with a
+Quazar Agents ships wearing its own theme, first in the library: the stock light palette paired with a
 charcoal-and-blue dark one. The card next to it, **T3 Code**, is the palette the app wears with no
 theme installed — T3's own light and dark pair — so the original look is one click away.
 
@@ -41,7 +41,7 @@ is visible. If location or weather is unavailable, the app keeps the last sky or
 until it can update. **Clear location** removes the saved coordinates.
 
 For the running desktop app, set **App icon → Match sidebar artwork** to put the same sky behind
-the white MT mark. You can also choose a fixed sky or a separate local day/night/weather mode
+the white Quazar symbol. You can also choose a fixed sky or a separate local day/night/weather mode
 for the icon. This changes the running Dock or window icon, not the installed app bundle or the
 mobile launcher icon. With no sidebar artwork, Match sidebar artwork uses the default app icon.
 

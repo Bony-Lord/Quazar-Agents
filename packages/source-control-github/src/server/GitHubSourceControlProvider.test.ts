@@ -586,7 +586,7 @@ describe("GitHubSourceControlProvider writes", () => {
     }).pipe(Effect.provide(Layer.merge(layer, NodeServices.layer)));
   });
 
-  // MT Code: the "create pull requests as draft" setting rides on the REST body.
+  // Quazar Agents: the "create pull requests as draft" setting rides on the REST body.
   for (const draft of [undefined, false, true]) {
     it.effect(`creates GitHub pull requests with draft=${draft}`, () => {
       const requests: Array<GitHubRest.GitHubRestInput> = [];

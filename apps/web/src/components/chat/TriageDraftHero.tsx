@@ -31,7 +31,7 @@ export function TriageDraftHero(props: {
             )}
           </TooltipTrigger>
           <TooltipPopup side="bottom">
-            The agent reads MT Code's logs and source here, and asks before it applies a fix or
+            The agent reads the Quazar Agents logs and source here, and asks before it applies a fix or
             posts anything.
           </TooltipPopup>
         </Tooltip>

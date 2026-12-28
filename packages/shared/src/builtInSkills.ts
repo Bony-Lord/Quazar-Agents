@@ -2,6 +2,10 @@ import type { ServerSettings } from "@t3tools/contracts";
 
 import { stripWorkProfile } from "./workGoals.ts";
 
+// QA also means quality assurance. Only treat it as the app alongside a product action.
+const qaAppRequest =
+  /(?:^|[\s,])(?:в|через|in|through|use)\s+qa\s+(?=[^.!?\n]{0,40}(?:модел|провайдер|настройк|профил|аккаунт|чат|навык|model|provider|settings|profile|account|chat|skill))|(?:настройк[а-яё]*|модел[а-яё]*|провайдер[а-яё]*|аккаунт[а-яё]*|settings|models?|providers?|accounts?)\s+(?:в|in)\s+qa(?=[\s,.!?:;]|$)/iu;
+
 const BUILT_IN_SKILLS = [
   {
     name: "skill-vetter",
@@ -21,7 +25,7 @@ const BUILT_IN_SKILLS = [
     match:
       /бесплатн.{0,30}(?:модел|нейрон|ии(?!\p{L})|api|апи)|\bfree(?:[\s-]+[a-z]+){0,2}[\s-]+(?:llms?|models?|apis?)\b/iu,
     instructions:
-      "Use the current MT provider catalog first. Consider local Ollama, OpenCode Zen free models, Kilo free, OpenRouter :free, and supported free quotas at Gemini, Groq, Cerebras, Cloudflare Workers AI, GitHub Models, Hugging Face and Mistral. Confirm current price, account requirements, context, reset, privacy and regional limits from official sources. Separate configured and tested from candidates. Never expose a key, enable paid fallback, sign up, or send private data to a new route on your own.",
+      "Use the current Quazar Agents provider catalog first. Consider local Ollama, OpenCode Zen free models, Kilo free, OpenRouter :free, and supported free quotas at Gemini, Groq, Cerebras, Cloudflare Workers AI, GitHub Models, Hugging Face and Mistral. Confirm current price, account requirements, context, reset, privacy and regional limits from official sources. Separate configured and tested from candidates. Never expose a key, enable paid fallback, sign up, or send private data to a new route on your own.",
   },
   {
     name: "agent-work",
@@ -98,14 +102,14 @@ const BUILT_IN_SKILLS = [
       "Reuse verified results keyed by file and revision. Check working tree changes too. Read only missing ranges. Filter large output at the source, retain full evidence locally when needed and pass small excerpts. Keep decisions, blockers and next check in one checkpoint. Do not truncate required user deliverables.",
   },
   {
-    name: "mt-guide",
-    label: "Работа в MT Code",
+    name: "qagents-guide",
+    label: "Работа в Quazar Agents",
     group: "product",
     description: "Уточняет доступные инструменты, профили и разрешения перед действием.",
     match:
-      /(?:в|через|настро.{0,8})\s+(?:mt|мт)(?:\s+(?:code|код))?(?=\s|[,.?!]|$)|\b(?:use|in|configure|through) mt code\b/iu,
+      /(?:^|[\s,])(?:в|через|настро[а-яё]{0,8}|use|in|configure|through|set up)\s+(?:quazar(?:\s+agents?)?|qagents|квазар(?:е|а|ом)?(?:\s+агент[а-яё]*)?|(?:mt|мт)(?:\s+(?:code|код))?)(?=[\s,.!?:;]|$)/iu,
     instructions:
-      "Inspect the connected MT tools and current project settings before choosing a route. Use accounts and providers for setup, model picker for chat, preview tools for MT web profiles and authorized desktop browser tools for personal Chrome. Check the target profile and privacy mode. Use only supported actions, keep login in the user's browser, and never move cookies or secrets between profiles. Verify changes in the intended environment.",
+      "Inspect the connected Quazar Agents tools and current project settings before choosing a route. Use accounts and providers for setup, model picker for chat, preview tools for Quazar Agents web profiles and authorized desktop browser tools for personal Chrome. Check the target profile and privacy mode. Use only supported actions, keep login in the user's browser, and never move cookies or secrets between profiles. Verify changes in the intended environment.",
   },
   {
     name: "model-comparison",
@@ -153,8 +157,20 @@ export function personalizationInstructions(value: ServerSettings["agentPersonal
         JSON.stringify(parts).replaceAll("<", "\\u003c").replaceAll(">", "\\u003e")
     : "";
 }
+const skillName = (name: string) => name === "mt-guide" ? "qagents-guide" : name;
+
+/** Profiles and queued requests can still contain the pre-rename skill ID. */
+export function normalizeSkillPreferences(preferences: NonNullable<SkillPreferences>): NonNullable<SkillPreferences> {
+  const normalize = (names: readonly string[]) => [...new Set(names.map(skillName))];
+  if (!preferences.order.includes("mt-guide") && !preferences.disabled.includes("mt-guide")) {
+    return preferences;
+  }
+  return { order: normalize(preferences.order), disabled: normalize(preferences.disabled) };
+}
+
 export function orderedBuiltInSkills(preferences: SkillPreferences) {
-  const ranks = new Map(preferences?.order.map((name, index) => [name, index]));
+  const order = preferences && normalizeSkillPreferences(preferences).order;
+  const ranks = new Map(order?.map((name, index) => [name, index]));
   return [...BUILT_IN_SKILLS].sort(
     (a, b) => (ranks.get(a.name) ?? 100) - (ranks.get(b.name) ?? 100),
   );
@@ -206,10 +222,11 @@ export function selectBuiltInSkills(
   if (!prose.trim()) return [];
   const requested = new Set<string>();
   for (const match of prose.matchAll(/(?:^|[\s([{"'«])\$([a-z0-9-]+)(?=$|[\s.,!?;:)\]}"'»])/giu)) {
-    requested.add(match[1]!.toLowerCase());
+    requested.add(skillName(match[1]!.toLowerCase()));
   }
-  const available = orderedBuiltInSkills(preferences).filter(
-    (entry) => !preferences?.disabled.includes(entry.name),
+  const normalized = preferences && normalizeSkillPreferences(preferences);
+  const available = orderedBuiltInSkills(normalized).filter(
+    (entry) => !normalized?.disabled.includes(entry.name),
   );
   // A helper gets only skills explicitly named in its own brief. Coordination,
   // discovery and the live project board belong to the parent thread.
@@ -225,6 +242,7 @@ export function selectBuiltInSkills(
     (entry) =>
       !requested.has(entry.name) &&
       (entry.match.test(tail) ||
+        (entry.name === "qagents-guide" && qaAppRequest.test(tail)) ||
         (discover && entry.name === "skill-search") ||
         (entry.name === "project-board" && needsProjectBoard(tail))),
   );
@@ -253,7 +271,7 @@ export function builtInSkillInstructions(
   return [
     ...(selected.length
       ? [
-          "Use applicable MT skills in priority order. Higher entries settle conflicts within their scope. User instructions and permissions remain authoritative.",
+          "Use applicable Quazar Agents skills in priority order. Higher entries settle conflicts within their scope. User instructions and permissions remain authoritative.",
           ...selected.map((entry) => "$" + entry.name + " · " + entry.instructions),
         ]
       : []),

@@ -6,7 +6,7 @@
 #   T3_BLADE_SSH_HOST / T3_DELL_SSH_HOST override them (e.g. blade-ts over Tailscale
 #   when the Cloudflare tunnel is down)
 # Optional env:
-#   T3CODE_DESKTOP_VERSION  single MT Code version (resolved from upstream base if unset)
+#   T3CODE_DESKTOP_VERSION  single Quazar Agents version (resolved from upstream base if unset)
 #   T3_PERSONAL_REPO       default $HOME/dev/t3code
 #   T3_FORCE_REBUILD=1     force Blade rebuild even when SHA unchanged (default 1 here)
 #   T3_WIN_INSTALLER       path ON BLADE of an installer the publish already built
@@ -61,7 +61,7 @@ ssh -o BatchMode=yes "$BLADE" powershell.exe -NoProfile -ExecutionPolicy Bypass 
 # body). Read the version back rather than trusting the exit code.
 installed_version() {
   local host="$1"
-  local cmd='Write-Output ("VER=" + (Get-Item "$env:LOCALAPPDATA\Programs\mtcode\MT Code.exe").VersionInfo.ProductVersion)'
+  local cmd='Write-Output ("VER=" + (Get-Item "$env:LOCALAPPDATA\Programs\mtcode\Quazar Agents.exe").VersionInfo.ProductVersion)'
   ssh -o BatchMode=yes -o ConnectTimeout=30 "$host" powershell.exe -NoProfile \
     -EncodedCommand "$(ps_encoded_command "$cmd")" 2>/dev/null | tr -d '\r' | sed -n 's/^VER=//p' | tail -1
 }
@@ -71,7 +71,7 @@ verify_installed() {
   # Windows reports four parts (0.1.0.0); stripping ".0" blindly would turn a
   # three-part 0.1.0 into 0.1, so compare both spellings exactly.
   if [[ "$got" != "$T3CODE_DESKTOP_VERSION" && "$got" != "$T3CODE_DESKTOP_VERSION.0" ]]; then
-    echo "$host reports MT Code ${got:-<none>} after the install, expected $T3CODE_DESKTOP_VERSION" >&2
+    echo "$host reports Quazar Agents ${got:-<none>} after the install, expected $T3CODE_DESKTOP_VERSION" >&2
     return 1
   fi
   echo "$host is on $T3CODE_DESKTOP_VERSION"
@@ -83,10 +83,10 @@ verify_installed "$BLADE"
 # the others: reaching Dell used to be the last thing that could kill the run outright.
 refresh_dell() {
   mkdir -p /tmp/t3-personal-installer || return 1
-  scp -o BatchMode=yes -o ConnectTimeout=30 "$BLADE":dev/MT-Code-x64.exe \
-    /tmp/t3-personal-installer/MT-Code-x64.exe || return 1
-  scp -o BatchMode=yes -o ConnectTimeout=30 /tmp/t3-personal-installer/MT-Code-x64.exe \
-    "$DELL":dev/MT-Code-x64.exe || return 1
+  scp -o BatchMode=yes -o ConnectTimeout=30 "$BLADE":dev/Quazar-Agents-x64.exe \
+    /tmp/t3-personal-installer/Quazar-Agents-x64.exe || return 1
+  scp -o BatchMode=yes -o ConnectTimeout=30 /tmp/t3-personal-installer/Quazar-Agents-x64.exe \
+    "$DELL":dev/Quazar-Agents-x64.exe || return 1
   scp -o BatchMode=yes -o ConnectTimeout=30 "$REPO/scripts/personal-refresh-dell.ps1" \
     "$DELL":dev/personal-refresh-dell.ps1 || return 1
   scp -o BatchMode=yes -o ConnectTimeout=30 "$REPO/scripts/personal-launch-gui.ps1" \

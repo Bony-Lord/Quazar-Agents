@@ -52,20 +52,20 @@ export function MtAssistantSwitch({
     );
   };
   const example = ru
-    ? "Помоги настроить MT Code. Оставь звук основного чата, отключи звуки субагентов и покажи, где менять тему."
-    : "Help me set up MT Code. Keep main chat sounds, mute subagents and show me where to change themes.";
+    ? "Помоги настроить Quazar Agents. Оставь звук основного чата, отключи звуки субагентов и покажи, где менять тему."
+    : "Help me set up Quazar Agents. Keep main chat sounds, mute subagents and show me where to change themes.";
   return (
     <div className="space-y-1.5 rounded-lg border border-border/75 bg-muted/30 px-2.5 py-2 text-xs">
       <div className="flex items-center justify-between gap-2">
         <span className="inline-flex items-center gap-1.5 font-medium">
           <BotIcon size={15} />
-          MT Code Assistant
+          Quazar Assistant
         </span>
         <button
           type="button"
           className="rounded-full border border-border bg-background px-2 py-1 font-medium aria-checked:border-primary/40 aria-checked:bg-primary/10 aria-checked:text-primary disabled:opacity-60"
           role="switch"
-          aria-label="MT Code Assistant"
+          aria-label="Quazar Assistant"
           aria-checked={active}
           disabled={!canEdit || saving}
           onClick={toggle}
@@ -82,8 +82,8 @@ export function MtAssistantSwitch({
             ? "Для этой среды. "
             : "For this environment. "}
         {ru
-          ? "Помогает настроить MT Code. Управление ПК включается отдельно."
-          : "Guides setup in MT Code. Computer Use is enabled separately."}
+          ? "Помогает настроить Quazar Agents. Управление ПК включается отдельно."
+          : "Guides setup in Quazar Agents. Computer Use is enabled separately."}
       </div>
       {failed ? (
         <span role="alert">{ru ? "Не удалось сохранить режим." : "Could not save this mode."}</span>

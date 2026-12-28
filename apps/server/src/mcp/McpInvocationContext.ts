@@ -21,7 +21,7 @@ const ALL_MCP_CAPABILITIES = [
   "worktree",
   "device",
   "pull-requests",
-  // MT Code: Codex monitor tools.
+  // Quazar Agents: Codex monitor tools.
   "monitor",
 ] as const;
 export type McpCapability = (typeof ALL_MCP_CAPABILITIES)[number];

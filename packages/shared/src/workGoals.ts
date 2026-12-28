@@ -362,7 +362,7 @@ export function workGoalInstructions(board: WorkGoals | undefined, runId: RunId)
       : {}),
   }));
   return [
-    "MT Code goal registry. Keep working on all authorized unfinished requests, including earlier ones. Check the latest evidence before repeating anything. A final message alone does not close goals.",
+    "Quazar Agents goal registry. Keep working on all authorized unfinished requests, including earlier ones. Check the latest evidence before repeating anything. A final message alone does not close goals.",
     "Before ending the turn include one complete fenced mt-panel JSON block. Reuse user IDs exactly. Add small in-scope steps under stable IDs like test1. No new scope. Preserve finished goals. A done row needs specific evidence of the result or check. Use blocked with a concrete reason for missing authority, unanswered questions, inaccessible resources or an explicit stop. Never retry a denial. Continue other independent work. Never use percentages as evidence.",
     'Format (replace examples): {"id":"goals","revision":' +
       board.revision +

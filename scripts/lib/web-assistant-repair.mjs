@@ -38,7 +38,7 @@ export async function runRepairThread(
           status: thread.status,
           reply:
             thread.pendingRequestCount > 0
-              ? "Помощнику нужен ответ. Открой его чат в MT Code, чтобы продолжить."
+              ? "Помощнику нужен ответ. Открой его чат в Quazar Agents, чтобы продолжить."
               : messages.findLast((item) => item.role === "assistant")?.text,
         };
       }
@@ -79,7 +79,7 @@ export async function repairWebAssistant({ site, cwd, report = "", signal }) {
     throw error;
   });
   const prompt = [
-    `Исправь адаптер веб-помощника MT Code для сайта ${site}.`,
+    `Исправь адаптер веб-помощника Quazar Agents для сайта ${site}.`,
     `Пользователь сообщил: ${report || "Автоматически обнаружен сбой адаптера."}`,
     `Диагностика локального вызова: ${diagnostic}`,
     `Нерешённая проблема из прошлого запуска: ${JSON.stringify(await readWebIssue(NodePath.join(tools, "web-ai"), site))}`,
@@ -92,7 +92,7 @@ export async function repairWebAssistant({ site, cwd, report = "", signal }) {
   ].join("\n\n");
   const cli = async (args) => {
     const output = await NodeUtil.promisify(NodeChildProcess.execFile)(
-      NodePath.join(install, "MT Code.exe"),
+      NodePath.join(install, "Quazar Agents.exe"),
       [
         NodePath.join(install, "resources", "server.asar", "apps", "server", "dist", "bin.mjs"),
         ...args,

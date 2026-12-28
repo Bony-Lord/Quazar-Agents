@@ -41,8 +41,8 @@ export function GitHubSetup({
     } catch {
       setNotice(
         t(
-          "Проверьте установку GitHub CLI, вход и соединение. После установки может потребоваться перезапуск MT.",
-          "Check GitHub CLI, your login and connection. After installation, you may need to restart MT.",
+          "Проверьте установку GitHub CLI, вход и соединение. После установки может потребоваться перезапуск Quazar Agents.",
+          "Check GitHub CLI, your login and connection. After installation, you may need to restart Quazar Agents.",
         ),
       );
     } finally {

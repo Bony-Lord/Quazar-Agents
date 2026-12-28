@@ -221,7 +221,7 @@ const DEFAULT_TERMINAL_FONT_SIZE: TerminalFontSize = 12;
 /**
  * Sidebar header artwork.
  *
- * Upstream ties the artwork to the Dev/Nightly channel; MT Code ships one
+ * Upstream ties the artwork to the Dev/Nightly channel; Quazar Agents ships one
  * release, so the artwork is a plain choice: a named scene, one of your own,
  * or none.
  */
@@ -428,7 +428,7 @@ export const BrowserLinkTarget = Schema.Literals(["system", "app"]);
 export type BrowserLinkTarget = typeof BrowserLinkTarget.Type;
 export const DEFAULT_BROWSER_LINK_TARGET: BrowserLinkTarget = "system";
 /**
- * Which external browser MT Code hands website links and sign-in pages to.
+ * Which external browser Quazar Agents hands website links and sign-in pages to.
  * "system" uses the OS default; the others name a supported installed browser.
  * Only the desktop app can honour this; the in-app preview browser is separate.
  */

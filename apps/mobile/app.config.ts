@@ -12,7 +12,7 @@ process.env.EXPO_NO_TYPESCRIPT_SETUP = "1";
 
 const APP_VARIANT = resolveAppVariant(repoEnv.APP_VARIANT);
 const mtCode = process.env.MT_CODE_MOBILE === "1";
-const brandName = mtCode ? "MT Code" : "T3 Code";
+const brandName = mtCode ? "Quazar Agents" : "T3 Code";
 const easProjectId = repoEnv.T3CODE_EAS_PROJECT_ID ?? "d763fcb8-d37c-41ea-a773-b54a0ab4a454";
 const isIosPersonalTeamBuild = repoEnv.T3CODE_IOS_PERSONAL_TEAM === "1";
 const runtimeVersionPolicy =
@@ -128,7 +128,6 @@ const mtSuffix =
   APP_VARIANT === "production" ? "" : APP_VARIANT === "development" ? "dev" : "preview";
 const mtPackage = "dev.toicy.mtcode" + (mtSuffix ? "." + mtSuffix : "");
 const mtIcon = fromRepoRoot(BRAND_ASSET_PATHS.munimIosIconPng);
-const mtMark = fromRepoRoot("assets/munim/munim-universal-1024.png");
 const variant = mtCode
   ? {
       ...baseVariant,
@@ -141,12 +140,12 @@ const variant = mtCode
         iosIcon: fromRepoRoot(BRAND_ASSET_PATHS.munimIconComposerProject),
         splashIcon: fromRepoRoot(BRAND_ASSET_PATHS.munimIosIconLightPng),
         splashIconDark: mtIcon,
-        androidAdaptiveForeground: mtMark,
+        androidAdaptiveForeground: fromRepoRoot(BRAND_ASSET_PATHS.munimAndroidForeground),
         androidAdaptiveBackgroundImage: undefined,
-        androidAdaptiveBackgroundColor: "#111827",
-        androidSplashIcon: mtMark,
-        androidMonochromeIcon: undefined,
-        androidNotificationIcon: mtMark,
+        androidAdaptiveBackgroundColor: "#121735",
+        androidSplashIcon: fromRepoRoot(BRAND_ASSET_PATHS.munimSplash),
+        androidMonochromeIcon: fromRepoRoot(BRAND_ASSET_PATHS.munimAndroidMonochrome),
+        androidNotificationIcon: fromRepoRoot(BRAND_ASSET_PATHS.munimNotification),
       },
     }
   : baseVariant;
@@ -468,7 +467,11 @@ const config: ExpoConfig = {
           // Android 12+ masks the central two thirds of the 288dp canvas; adaptive layers avoid clipped corners.
           image: variant.assets.androidSplashIcon,
           imageWidth: 288,
-          dark: { image: variant.assets.androidSplashIcon },
+          ...(mtCode ? { backgroundColor: "#121735" } : {}),
+          dark: {
+            image: variant.assets.androidSplashIcon,
+            ...(mtCode ? { backgroundColor: "#121735" } : {}),
+          },
         },
       },
     ],
@@ -518,7 +521,7 @@ const config: ExpoConfig = {
     branding: {
       distroId: mtCode ? "munim" : "default",
       productName: brandName,
-      connectProductName: mtCode ? "MT Connect" : "T3 Connect",
+      connectProductName: mtCode ? "Quazar Connect" : "T3 Connect",
       scheme: mtCode ? "mtcode" : "t3code",
       schemeDev: mtCode ? "mtcode-dev" : "t3code-dev",
       schemePreview: mtCode ? "mtcode-preview" : "t3code-preview",

@@ -4,7 +4,7 @@ import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
-/** User-facing choice for links and sign-in pages opened outside MT Code. */
+/** User-facing choice for links and sign-in pages opened outside Quazar Agents. */
 export interface ExternalBrowserPreference {
   readonly browser: ExternalBrowserId;
   readonly private: boolean;

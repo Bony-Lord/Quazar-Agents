@@ -177,7 +177,7 @@ function SwitchPlan({
           ? ["This app's updates are off here, so reinstall it yourself to switch."]
           : []),
         ...(switchesLocal && isMacPlatform(navigator.platform)
-          ? ["If MT Code does not reopen after it restarts, open it again."]
+          ? ["If Quazar Agents does not reopen after it restarts, open it again."]
           : []),
       ]}
       restarts={everything.restarts}

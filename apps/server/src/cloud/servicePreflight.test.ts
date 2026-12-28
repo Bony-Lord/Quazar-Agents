@@ -101,7 +101,7 @@ it.layer(NodeServices.layer)("service preflight database", (it) => {
           .status,
       ).toBe("ready");
 
-      // Fork: an MT Code database at fork id 89 (fork-only ids interleaved) must upgrade.
+      // Fork: an Quazar Agents database at fork id 89 (fork-only ids interleaved) must upgrade.
       const fork = path.join(path.dirname(databasePath), "fork.sqlite");
       const forkDb = new NodeSqlite.DatabaseSync(fork);
       forkDb.exec(

@@ -276,7 +276,7 @@ export function WelcomePage({
             className="relative isolate mx-auto flex min-h-full w-full max-w-3xl flex-col px-6 pt-12 pb-8 sm:pt-20"
           >
             <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-              Welcome to MT Code
+              Welcome to Quazar Agents
             </h1>
             <p className="mt-1.5 text-sm text-muted-foreground">
               Setting up <span className="text-foreground">{label}</span>.
@@ -927,7 +927,7 @@ function PhoneSection({ environmentId }: { readonly environmentId: EnvironmentId
             <SmartphoneIcon className="size-4" />
           </RowIcon>
           <span className="min-w-0 flex-1 text-sm font-medium text-foreground">
-            Use MT Code on your phone
+            Use Quazar Agents on your phone
           </span>
           <CollapsibleTrigger render={<Button variant="ghost-muted" size="xs" />}>
             {open ? "Hide" : "Set up"}
@@ -950,7 +950,7 @@ function PhoneSection({ environmentId }: { readonly environmentId: EnvironmentId
                 size={124}
                 level="M"
                 marginSize={2}
-                title="MT Code releases on GitHub"
+                title="Quazar Agents releases on GitHub"
               />
             </div>
           </div>
@@ -1444,7 +1444,7 @@ function useProjectImport({
       })),
     ),
   );
-  // Projects already in MT Code stay in the list, but reopening the page does not import their
+  // Projects already in Quazar Agents stay in the list, but reopening the page does not import their
   // history again unless the user picks them. The scan can be 30 s old, so the live list decides.
   const projects = useProjects();
   const isNewProject = isNewOnboardingProject(projects);

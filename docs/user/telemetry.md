@@ -34,17 +34,13 @@ The web app in a browser, including one the `t3` CLI opens, does not read these 
 variables. When its build has relay tracing configured, it sends its own connection traces even
 if the server has opted out. The browser app has no relay tracing toggle.
 
-## MT Code update check
+## Quazar Agents update check
 
-The desktop app checks `updates.mtcode.munimtech.com` for a new version every few minutes. That
-check is also how MT Code counts downloads and daily active users.
-
-To count people rather than devices, each check carries a short code for every Claude or ChatGPT
-account the app finds signed in on that machine. The code is a one-way hash of the provider's
-opaque account ID and the date, made on your machine. No email, name, token, or GitHub account
-leaves it, and the code cannot be turned back into the account. Devices on the same account send
-the same code, so they count as one user. The code changes every day, so no day can be linked to
-another. The update server keeps each code for two days, then deletes it.
+Quazar Agents checks [GitHub Releases](https://github.com/Bony-Lord/Quazar-Agents/releases)
+for stable desktop updates. GitHub receives the network request and records asset downloads.
+Checking for updates does not read your Claude or ChatGPT accounts or send account identifiers.
+You choose when to download and install an update. A managed installation may use the update
+address set by your administrator.
 
 ## Mobile app diagnostics
 

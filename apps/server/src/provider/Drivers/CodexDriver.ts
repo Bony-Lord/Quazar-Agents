@@ -251,7 +251,7 @@ export const CodexDriver: ProviderDriver<
       accentColor,
       continuationGroupKey: continuationIdentity.continuationKey,
     });
-    // MT Code advertises the account login modes this driver supports so the
+    // Quazar Agents advertises the account login modes this driver supports so the
     // client can offer sign-in/sign-out per provider instance.
     const stampIdentity = (snapshot: ServerProviderDraft): ServerProvider => ({
       ...stampInstanceIdentity(snapshot),

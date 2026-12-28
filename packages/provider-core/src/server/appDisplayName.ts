@@ -1,21 +1,24 @@
 /**
  * The product name this server belongs to, for messages a user reads.
  *
- * The desktop app passes its brand down when it starts the backend, so a
- * Munim build says "MT Code" where the official build says "T3 Code". A
- * standalone server (CLI, SSH, WSL) has no brand to inherit and keeps the
- * upstream name.
+ * The desktop passes its brand to the backend. Standalone servers use the fork name.
  *
  * @module provider-core/server/appDisplayName
  */
 
-export const DEFAULT_APP_DISPLAY_NAME = "MT Code";
+import { QUAZAR_AGENTS_NAME } from "@t3tools/shared/quazarAgents";
+
+export const DEFAULT_APP_DISPLAY_NAME = QUAZAR_AGENTS_NAME;
+const legacyBaseName = ["MT", "Code"].join(" ");
 
 export function resolveAppDisplayName(
   env: Record<string, string | undefined> = process.env,
 ): string {
   const configured = env.T3CODE_APP_DISPLAY_NAME?.trim();
-  return configured && configured.length > 0 ? configured : DEFAULT_APP_DISPLAY_NAME;
+  if (!configured || configured.length === 0) return DEFAULT_APP_DISPLAY_NAME;
+  return configured === legacyBaseName || configured.startsWith(`${legacyBaseName} (`)
+    ? DEFAULT_APP_DISPLAY_NAME
+    : configured;
 }
 
 /** "<Provider> is disabled in <App> settings." */

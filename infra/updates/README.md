@@ -1,4 +1,4 @@
-# MT Code update feed
+# Quazar Agents update feed
 
 A Cloudflare Worker at `updates.mtcode.munimtech.com` that sits between the desktop
 updater and GitHub Releases, so updates can be counted.

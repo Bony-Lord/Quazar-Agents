@@ -3,7 +3,7 @@ name: web-ai-assistant
 description: Use signed-in AI websites as bounded agent helpers without paid APIs, for drafts, extraction, translation and second opinions verified by the primary agent. Uses existing browser tools and user sessions.
 ---
 
-Start with `node "$HOME/.mt/tools/workspace/web-assistant-runner.mjs" SITE INPUT_FILE OUTPUT_FILE`. Use the shell's home syntax. `SITE` is `chatgpt`, `qwen`, `deepseek`, `glm`, `gemini`, or `grok`. The runner uses a dedicated background tab in Chrome and closes it when it finishes. Chrome needs an open window and its MT Code extension enabled. The first connection can take up to a minute. Read the result JSON and verify the answer.
+Start with `node "$HOME/.mt/tools/workspace/web-assistant-runner.mjs" SITE INPUT_FILE OUTPUT_FILE`. Use the shell's home syntax. `SITE` is `chatgpt`, `qwen`, `deepseek`, `glm`, `gemini`, or `grok`. The runner uses a dedicated background tab in Chrome and closes it when it finishes. Chrome needs an open window and its Quazar Agents extension enabled. The first connection can take up to a minute. Read the result JSON and verify the answer.
 
 If the result is `needs_help`, inspect `stage`, `reason`, and `submitMayHaveHappened`. For a changed prompt field or send button, confirm the current controls with a fresh DOM observation. Save corrected `composer` and `submit` arrays of control-label fragments or `readySelector` under the site ID in `~/.mt/tools/workspace/web-assistant-recipes.json`. Keep recipes scoped to that site. If submission may have happened, inspect chat history before retrying. The user handles sign-in and CAPTCHA.
 

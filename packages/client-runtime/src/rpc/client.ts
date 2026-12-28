@@ -508,7 +508,7 @@ export function subscribe<TTag extends EnvironmentSubscriptionRpcTag>(
   return subscribeDynamic(tag, () => Effect.succeed(input), options);
 }
 
-/** MT Code: the fork's vcs/sourceControl atoms read the session's initial config. */
+/** Quazar Agents: the fork's vcs/sourceControl atoms read the session's initial config. */
 export const config = Effect.gen(function* () {
   const session = yield* currentSession();
   return yield* session.initialConfig;

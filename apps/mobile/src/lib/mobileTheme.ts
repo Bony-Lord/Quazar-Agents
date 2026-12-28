@@ -27,9 +27,9 @@ export const MOBILE_THEME_OPTIONS: ReadonlyArray<{
   readonly id: MobileThemeId;
   readonly label: string;
 }> = [
-  { id: DEFAULT_MOBILE_THEME_ID, label: "T3 Code" },
+  { id: DEFAULT_MOBILE_THEME_ID, label: "Quazar Agents" },
   { id: "material-you", label: "Material You" },
-  // The MT Code palette ships to web and desktop only: mobile has no theme
+  // The Quazar Agents palette ships to web and desktop only: mobile has no theme
   // classes for it, and normalizeMobileThemeId would discard the choice.
   ...BUILT_IN_THEMES.filter((theme) => theme.id !== MT_CODE_THEME_ID).map((theme) => ({
     id: theme.id as MobileThemeId,

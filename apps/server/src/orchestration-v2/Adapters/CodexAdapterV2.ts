@@ -827,11 +827,11 @@ export const buildCodexTurnStartParams = Effect.fn("CodexAdapterV2.buildCodexTur
     readonly hasT3Mcp?: boolean;
     readonly browserToolsAvailable?: boolean;
     readonly deviceToolsAvailable?: boolean;
-    /** MT Code: the session launched the `mt-desktop` Computer Use MCP server. */
+    /** Quazar Agents: the session launched the `mt-desktop` Computer Use MCP server. */
     readonly desktopToolsAvailable?: boolean;
-    /** MT Code: the thread runs in the home folder (a computer-wide thread). */
+    /** Quazar Agents: the thread runs in the home folder (a computer-wide thread). */
     readonly computerHomeWorkspace?: boolean;
-    /** MT Code: Computer History block for this turn, when enabled. */
+    /** Quazar Agents: Computer History block for this turn, when enabled. */
     readonly computerHistoryContext?: string;
     /** ChatGPT token sharing does not accept service tiers. */
     readonly omitServiceTier?: boolean;
@@ -1543,7 +1543,7 @@ export interface CodexAppServerClientFactoryShape {
     readonly runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy;
     readonly settings: CodexSettings;
     readonly environment: NodeJS.ProcessEnv;
-    /** MT Code: extra `app-server` args, e.g. `-c mcp_servers.mt-desktop.*`. */
+    /** Quazar Agents: extra `app-server` args, e.g. `-c mcp_servers.mt-desktop.*`. */
     readonly extraAppServerArgs?: ReadonlyArray<string>;
   }) => Effect.Effect<
     CodexClient.CodexAppServerClient["Service"],
@@ -1566,7 +1566,7 @@ export const CODEX_THREAD_CONFIG = {
   "features.concurrent_reasoning_summaries": true,
 } as const;
 
-/** MT Code: a thread whose cwd is the home folder is a computer-wide thread. */
+/** Quazar Agents: a thread whose cwd is the home folder is a computer-wide thread. */
 export function isComputerHomeCwd(cwd: string, homeDirectory: string = NodeOS.homedir()): boolean {
   const normalizedCwd = normalizeProjectPathForComparison(cwd);
   const normalizedHome = normalizeProjectPathForComparison(homeDirectory);
@@ -1574,7 +1574,7 @@ export function isComputerHomeCwd(cwd: string, homeDirectory: string = NodeOS.ho
 }
 
 /**
- * MT Code: `-c` overrides that register the munim-computer-use server as the
+ * Quazar Agents: `-c` overrides that register the munim-computer-use server as the
  * stdio MCP server `mt-desktop`. TOML literal strings keep Windows backslashes;
  * values containing `'` fall back to escaped basic strings.
  */
@@ -1992,10 +1992,10 @@ export const createCodexAdapterV2 = Effect.fn("CodexAdapterV2.createCodexAdapter
     homePath: homeLayout.effectiveHomePath ?? "",
   } satisfies CodexSettings;
 
-  // MT Code: Computer Use + Computer History need server settings; tests and
+  // Quazar Agents: Computer Use + Computer History need server settings; tests and
   // narrow layers that omit them simply run without the fork extras.
   const serverSettings = yield* Effect.serviceOption(ServerSettings.ServerSettingsService);
-  // MT Code: monitor_start / monitor_unsubscribe route to the session's monitor runtime.
+  // Quazar Agents: monitor_start / monitor_unsubscribe route to the session's monitor runtime.
   const monitorSessions = yield* Effect.serviceOption(MonitorSession.MonitorSessions);
   const mtCodeHooks = Option.isSome(serverSettings)
     ? {
@@ -2050,14 +2050,14 @@ export interface CodexAdapterV2Options {
   readonly idAllocator: IdAllocator.IdAllocatorV2["Service"];
   readonly serverConfig: ServerConfig["Service"];
   /**
-   * MT Code: resolves the munim-computer-use (`mt-desktop`) MCP server when
+   * Quazar Agents: resolves the munim-computer-use (`mt-desktop`) MCP server when
    * Computer Use is enabled. Re-read per session so Settings toggles apply to
    * the next session without restarting the app.
    */
   readonly resolveDesktopMcp?: () => Effect.Effect<DesktopMcpLaunch | undefined>;
-  /** MT Code: Computer History block injected into every turn, when enabled. */
+  /** Quazar Agents: Computer History block injected into every turn, when enabled. */
   readonly loadComputerHistoryContext?: Effect.Effect<string | undefined>;
-  /** MT Code: registry the Monitor MCP toolkit resolves provider sessions through. */
+  /** Quazar Agents: registry the Monitor MCP toolkit resolves provider sessions through. */
   readonly monitorSessions?: MonitorSession.MonitorSessions["Service"];
   /**
    * Sink for post-settle background command completions so the orchestrator
@@ -2134,7 +2134,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 }),
               );
         };
-        // MT Code: offer Computer Use (`mt-desktop`) whenever the desktop MCP
+        // Quazar Agents: offer Computer Use (`mt-desktop`) whenever the desktop MCP
         // resolves and is enabled, wired via Codex `-c mcp_servers.*` like the
         // V1 adapter. Launch args that already configure the server win.
         const desktopMcp =
@@ -2268,7 +2268,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             yield* Ref.set(initialized, true);
           }),
         );
-        // MT Code: background monitors started through the Monitor MCP toolkit.
+        // Quazar Agents: background monitors started through the Monitor MCP toolkit.
         const monitors = yield* makeCodexMonitorRuntime({
           driver: CODEX_PROVIDER,
           client: {
@@ -8753,7 +8753,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           ),
           interruptTurn: Effect.fn("CodexAdapterV2.interruptTurn")(
             function* (requestedInput) {
-              // MT Code: Stop also ends the thread's background monitors.
+              // Quazar Agents: Stop also ends the thread's background monitors.
               yield* monitors.stopThread(requestedInput.providerThread.id);
               const nativeThreadId = requestedInput.providerThread.nativeThreadRef?.nativeId;
               const pendingContinuation =

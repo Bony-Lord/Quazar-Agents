@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 
-// MT Code registers this migration as fork id 57.
+// Quazar Agents registers this migration as fork id 57.
 import { runMigrations } from "../Migrations.ts";
 import migrateAutoSettleDisabledAt from "./054_ProjectionThreadsAutoSettleDisabledAt.ts";
 

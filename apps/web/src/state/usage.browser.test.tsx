@@ -195,7 +195,7 @@ describe("usage environment selection", () => {
     ];
     await screen.select("a");
     expect(screen.latest.merged.costUsd).toBe(10);
-    // MT Code: a retained SWR summary is not an answer for the current request, so the
+    // Quazar Agents: a retained SWR summary is not an answer for the current request, so the
     // selection reads as pending until the refresh reports (usageEnvironmentScope rule).
     expect(screen.latest.isPending).toBe(true);
     expect(screen.latest.isPartial).toBe(false);

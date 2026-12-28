@@ -1,5 +1,6 @@
 import type { DesktopUpdateState } from "@t3tools/contracts";
 import { downloadPercent } from "@t3tools/shared/downloadProgress";
+import { QUAZAR_AGENTS_REPOSITORY } from "@t3tools/shared/quazarAgents";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
@@ -164,8 +165,8 @@ export const listen: Effect.Effect<
   const environment = yield* DesktopEnvironment.DesktopEnvironment;
   const appName = environment.branding.baseName;
   const releasesUrl =
-    appName === "MT Code"
-      ? "https://github.com/Bony-Lord/mtcode/releases"
+    environment.distroId === "munim"
+      ? `https://github.com/${QUAZAR_AGENTS_REPOSITORY}/releases`
       : "https://github.com/pingdotgg/t3code/releases";
   const electronApp = yield* ElectronApp.ElectronApp;
   const electronShell = yield* ElectronShell.ElectronShell;

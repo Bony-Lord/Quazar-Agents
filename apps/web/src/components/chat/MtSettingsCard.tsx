@@ -99,7 +99,7 @@ function SettingsPreview({ proposal: { changes, open } }: { proposal: AssistantS
     >
       <div className="flex items-center gap-2 font-medium">
         <SlidersHorizontalIcon className="size-4" />
-        MT Code Assistant
+        Quazar Assistant
       </div>
       {keys.length ? (
         <>

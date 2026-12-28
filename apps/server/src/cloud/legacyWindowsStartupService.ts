@@ -1,5 +1,5 @@
 /**
- * Fork: before upstream's Task Scheduler service, MT Code ran `t3 service` on
+ * Fork: before upstream's Task Scheduler service, Quazar Agents ran `t3 service` on
  * Windows from a Startup folder shortcut whose launcher supervised itself and
  * stopped on a request file. Upstream's task replaces it; this retires the old
  * entry so two launchers never serve one T3 home.

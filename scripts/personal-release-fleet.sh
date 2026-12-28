@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# One command: publish MT Code and install it on the Mac, Blade and Dell.
+# One command: publish Quazar Agents and install it on the Mac, Blade and Dell.
 #
 # Order is chosen for wall-clock time, not simplicity:
 #   1. publish builds Windows on Blade, Linux in Blade's WSL Ubuntu, and the
 #      Mac DMG at the same time (Linux is published, not installed anywhere)
 #   2. Blade and Dell install the exe the publish just built (no second rebuild)
 #   3. the Mac installs last, because installing quits the app — and when this
-#      runs from an agent shell inside MT Code, that quit would kill the run,
+#      runs from an agent shell inside Quazar Agents, that quit would kill the run,
 #      so the Mac step is handed to launchd with a short delay instead.
 #
 # Env:
@@ -36,7 +36,7 @@ if [[ -n "$(git rev-list fork/main..HEAD 2>/dev/null)" ]]; then
   exit 1
 fi
 
-# Ship the newest munim-computer-use. MT Code bundles the pinned release at
+# Ship the newest munim-computer-use. Quazar Agents bundles the pinned release at
 # build time, so a computer-use release only reaches users through here: pin
 # its latest release if it is newer, verify every asset, and commit + push
 # before anything builds (Blade builds from fork/main). T3_FLEET_SKIP_CU_BUMP=1
@@ -62,7 +62,7 @@ T3_MT_VERSION_NEXT=1 personal_mt_export_desktop_version
 VERSION="$T3CODE_DESKTOP_VERSION"
 unset T3CODE_DESKTOP_VERSION
 SHA=$(git rev-parse HEAD)
-stamp "releasing MT Code $VERSION from ${SHA:0:10}"
+stamp "releasing Quazar Agents $VERSION from ${SHA:0:10}"
 
 # The 3-hourly refresh would otherwise fire on the new commit and race this run.
 REFRESH_LABEL="codes.t3.personal.refresh"
@@ -86,29 +86,29 @@ fi
 stamp "published munim-v$VERSION"
 
 WIN_USER="${T3_MUNIM_WIN_USER:-muhha}"
-WIN_INSTALLER="C:/Users/$WIN_USER/dev/t3code-personal/release/MT-Code-$VERSION-x64.exe"
+WIN_INSTALLER="C:/Users/$WIN_USER/dev/t3code-personal/release/Quazar-Agents-$VERSION-x64.exe"
 stamp "installing on Blade + Dell from $WIN_INSTALLER"
 T3CODE_DESKTOP_VERSION="$VERSION" T3_WIN_INSTALLER="$WIN_INSTALLER" T3_BUILT_SHA="$SHA" \
   bash "$REPO/scripts/personal-refresh-windows.sh"
 stamp "Windows fleet done"
 
-DMG="$REPO/release/MT-Code-$VERSION-arm64.dmg"
+DMG="$REPO/release/Quazar-Agents-$VERSION-arm64.dmg"
 if [[ "${T3_FLEET_SKIP_MAC_INSTALL:-}" == "1" ]]; then
   stamp "skipping Mac install (T3_FLEET_SKIP_MAC_INSTALL=1); DMG at $DMG"
   exit 0
 fi
 [[ -f "$DMG" ]] || { echo "Mac DMG missing: $DMG" >&2; exit 1; }
 
-# Inside MT Code the install must outlive this shell: MT Code kills its whole
+# Inside Quazar Agents the install must outlive this shell: Quazar Agents kills its whole
 # descendant tree on quit, nohup included. launchd is the only parent that
 # survives, so hand the install over with a delay long enough to report back.
 DELAY="${T3_FLEET_MAC_DELAY_SECONDS:-60}"
-if [[ -n "${T3CODE_APP_DISPLAY_NAME:-}" ]] || pgrep -qx "MT Code" 2>/dev/null; then
+if [[ -n "${T3CODE_APP_DISPLAY_NAME:-}" ]] || pgrep -qx "Quazar Agents" 2>/dev/null; then
   MAC_LOG="$LOG_DIR/mac-install-$VERSION.log"
   launchctl remove codes.t3.personal.macinstall.once 2>/dev/null || true
   launchctl submit -l codes.t3.personal.macinstall.once -- /bin/bash -c \
     "sleep $DELAY; env -u T3CODE_DESKTOP_VERSION -u T3_MAC_INSTALL_WORKER bash '$REPO/scripts/personal-install-relaunch-mac.sh' '$DMG' > '$MAC_LOG' 2>&1; launchctl remove codes.t3.personal.macinstall.once"
-  stamp "Mac install scheduled in ${DELAY}s via launchd (log $MAC_LOG); MT Code will quit and relaunch"
+  stamp "Mac install scheduled in ${DELAY}s via launchd (log $MAC_LOG); Quazar Agents will quit and relaunch"
 else
   stamp "installing on this Mac"
   env -u T3CODE_DESKTOP_VERSION -u T3_MAC_INSTALL_WORKER bash "$REPO/scripts/personal-install-relaunch-mac.sh" "$DMG"

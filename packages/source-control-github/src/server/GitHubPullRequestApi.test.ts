@@ -3718,7 +3718,7 @@ layer("GitHubPullRequestApi.layer", (it) => {
     }),
   );
 
-  // MT Code: the upstream-take section reads the fork parent and its releases over REST.
+  // Quazar Agents: the upstream-take section reads the fork parent and its releases over REST.
   it.effect("reads a fork's parent and its published releases from the REST resources", () =>
     Effect.gen(function* () {
       mockedExecute.mockReturnValueOnce(

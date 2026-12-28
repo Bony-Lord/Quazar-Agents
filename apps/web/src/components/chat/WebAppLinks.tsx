@@ -66,8 +66,8 @@ export function WebAppLinks({
       </summary>
       <p className="my-2 text-xs text-muted-foreground">
         {ru
-          ? "Обычное окно использует сохранённый вход в браузере. Окна инкогнито могут делить сеанс до закрытия всех таких окон. Профиль веб-чата MT остаётся отдельным."
-          : "Regular windows use your browser login. Private windows may share a session until all are closed. MT web chat profiles stay separate."}
+          ? "Обычное окно использует сохранённый вход в браузере. Окна инкогнито могут делить сеанс до закрытия всех таких окон. Профиль веб-чата Quazar Agents остаётся отдельным."
+          : "Regular windows use your browser login. Private windows may share a session until all are closed. Quazar Agents web chat profiles stay separate."}
       </p>
       <div className="grid gap-2">{webApps.map(links)}</div>
     </details>

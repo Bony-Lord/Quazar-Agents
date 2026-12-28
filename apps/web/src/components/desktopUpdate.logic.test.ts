@@ -85,10 +85,10 @@ describe("desktop update UI helpers", () => {
     "falls back to upstream for an invalid configured repository: %s",
     (repository) => {
       expect(getDesktopUpdateReleaseHistoryUrl(repository)).toBe(
-        "https://github.com/Bony-Lord/mtcode/releases",
+        "https://github.com/Bony-Lord/Quazar-Agents/releases",
       );
       expect(getDesktopUpdateReleaseUrl("1.2.3", repository)).toBe(
-        "https://github.com/Bony-Lord/mtcode/releases/tag/v1.2.3",
+        "https://github.com/Bony-Lord/Quazar-Agents/releases/tag/v1.2.3",
       );
     },
   );

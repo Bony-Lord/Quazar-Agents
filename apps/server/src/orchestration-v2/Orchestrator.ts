@@ -1635,12 +1635,17 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     escalate = false,
   ) {
     const settings = yield* serverSettings.getSettings.pipe(Effect.orDie);
+    // Older Codex threads store "auto" on a real login. Only the app's Auto picker
+    // authorizes cross-provider routing. Keep that distinction when queueing a turn.
+    const requestedDriver = settings.providerInstances[requestedSelection.instanceId]?.driver;
+    const codexAuto =
+      requestedSelection.model === "auto" &&
+      (requestedDriver === "codex" || requestedSelection.instanceId === "codex");
     const automaticModel =
-      requestedSelection.model === "auto" ? "mt-auto" : requestedSelection.model;
+      requestedSelection.model === "auto" && !codexAuto ? "mt-auto" : requestedSelection.model;
     const automatic =
       isSmartModel(requestedSelection.model) ||
-      (requestedSelection.model === "auto" &&
-        settings.providerInstances[requestedSelection.instanceId]?.driver !== "cursor");
+      (requestedSelection.model === "auto" && requestedDriver !== "cursor");
     if (!automatic && Option.isSome(routingProviders)) {
       const providers = yield* routingProviders.value.getProviders;
       const blocked = accountUsageBudgetBlock(
@@ -1702,10 +1707,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       previous: latestExecutedRun(projection.runs)?.modelSelection,
       observations: routingObservations(projection, nowMs, providers),
     };
+    const onlineAdvisor =
+      !codexAuto &&
+      (settings.autoRoutingAdvisor === "online" || settings.autoRoutingAdvisor === "online-free");
     const advice =
       // Only local ranking may use a previous message to understand "continue".
-      taskText === text &&
-      (settings.autoRoutingAdvisor === "online" || settings.autoRoutingAdvisor === "online-free")
+      taskText === text && onlineAdvisor
         ? yield* adviseAutoRouting({
             ...routingInput,
             messageId,
@@ -1715,7 +1722,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             Effect.provideService(HostProcess.HomeDirectory, routingHome),
           )
         : undefined;
-    if (settings.autoRoutingAdvisor === "online" || settings.autoRoutingAdvisor === "online-free")
+    if (onlineAdvisor)
       yield* ensureModelBenchmarks().pipe(
         Effect.provideService(ServerSettings.ServerSettingsService, serverSettings),
         Effect.forkDetach,
@@ -1727,8 +1734,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       return yield* new OrchestratorDispatchError({
         commandId: CommandId.make(`command:system:auto-route:${projection.thread.id}`),
         commandType: "message.dispatch",
-        cause:
-          "Авто: нет доступных бесплатных моделей или подключённых подписок. Проверьте вход и лимиты в настройках провайдеров.",
+        cause: codexAuto
+          ? "В выбранном аккаунте Codex нет доступных моделей. Проверьте доступ в проекте, вход и лимиты."
+          : "Авто: нет доступных бесплатных моделей или подключённых подписок. Проверьте вход и лимиты в настройках провайдеров.",
       });
     return { modelSelection: route.selection, automatic, automaticModel, route };
   });
@@ -16337,13 +16345,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       .withLock(threadId, checkWorkGoals(threadId, runId))
       .pipe(
         Effect.catchCause((cause) =>
-          Effect.logWarning("Failed to reconcile MT goals", { threadId, cause }),
+          Effect.logWarning("Failed to reconcile Quazar Agents goals", { threadId, cause }),
         ),
       );
   const recoverWorkGoals = Effect.gen(function* () {
     const ids = yield* projectionStore.getRecoveryThreadIds("work-goals");
     for (const id of ids) yield* reconcileGoals(id);
-  }).pipe(Effect.catchCause((cause) => Effect.logWarning("Failed to recover MT goals", { cause })));
+  }).pipe(Effect.catchCause((cause) => Effect.logWarning("Failed to recover Quazar Agents goals", { cause })));
 
   const handleRunUpdate = Effect.fn("Orchestrator.handleRunUpdate")(
     function* (stored: OrchestrationV2StoredEvent) {

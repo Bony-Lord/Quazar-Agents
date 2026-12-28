@@ -154,7 +154,7 @@ export const isFilesystemRoot = (directory: string, path: Path.Path) => {
 
 // Review access covers all children. Reject home and its ancestors without following symlinks.
 const worktreesDirectoryIssue = (value: string, path: Path.Path, home: string): string | null => {
-  // MT Code: upstream's worktreesDirectory already treats relative paths and
+  // Quazar Agents: upstream's worktreesDirectory already treats relative paths and
   // filesystem roots as unusable (and settings may sync from another OS), so
   // only the home-containment rule is enforced here.
   if (value === "" || value.includes("\0")) return null;

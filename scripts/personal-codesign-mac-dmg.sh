@@ -3,7 +3,7 @@
 # app and the DMG, then rebuild DMG + ZIP.
 #
 # Notarization is required: an unnotarized Developer ID build is what makes
-# macOS say "Apple could not verify MT Code is free of malware". Credentials
+# macOS say "Apple could not verify Quazar Agents is free of malware". Credentials
 # come from APPLE_API_ISSUER + APPLE_API_KEY_ID + APPLE_API_KEY when set, else
 # the notarytool keychain profile T3_NOTARY_PROFILE (default "mtcode-notary",
 # created with `xcrun notarytool store-credentials`). T3_SKIP_NOTARIZE=1 opts
@@ -14,7 +14,7 @@ export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:$PAT
 
 DMG="${1:-}"
 if [[ -z "$DMG" || ! -f "$DMG" ]]; then
-  echo "usage: $0 /path/to/MT-Code-*-arm64.dmg" >&2
+  echo "usage: $0 /path/to/Quazar-Agents-*-arm64.dmg" >&2
   exit 1
 fi
 
@@ -71,10 +71,10 @@ if [[ -z "$APP_SRC" ]]; then
   exit 1
 fi
 
-ditto "$APP_SRC" "$WORK/MT Code.app"
+ditto "$APP_SRC" "$WORK/Quazar Agents.app"
 hdiutil detach "$MOUNT" -quiet || hdiutil detach "$MOUNT" -force
 
-APP="$WORK/MT Code.app"
+APP="$WORK/Quazar Agents.app"
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 # Use the copy electron-builder signs with: other dependencies pull in
 # osx-sign 2.x, which is ESM-only and cannot be require()d below.
@@ -164,10 +164,10 @@ fi
 
 STAGE="$WORK/stage"
 mkdir -p "$STAGE"
-ditto "$WORK/MT Code.app" "$STAGE/MT Code.app"
+ditto "$WORK/Quazar Agents.app" "$STAGE/Quazar Agents.app"
 ln -s /Applications "$STAGE/Applications"
 
-VOL_NAME="$(basename "$DMG" .dmg | sed 's/MT-Code-/MT Code /; s/-arm64//; s/$/ Installer/')"
+VOL_NAME="$(basename "$DMG" .dmg | sed 's/Quazar-Agents-/Quazar Agents /; s/-arm64//; s/$/ Installer/')"
 SIGNED_DMG="$WORK/signed.dmg"
 # hdiutil create intermittently fails "Resource busy" while the volume from an
 # earlier attach is still being released.
@@ -180,7 +180,7 @@ done
 codesign --force --sign "$IDENTITY" --timestamp "$SIGNED_DMG"
 
 SIGNED_ZIP="$WORK/signed.zip"
-ditto -c -k --sequesterRsrc --keepParent "$WORK/MT Code.app" "$SIGNED_ZIP"
+ditto -c -k --sequesterRsrc --keepParent "$WORK/Quazar Agents.app" "$SIGNED_ZIP"
 
 if [[ ${#NOTARY_ARGS[@]} -gt 0 ]]; then
   notarize "$SIGNED_DMG"

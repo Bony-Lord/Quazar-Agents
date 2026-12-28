@@ -14,11 +14,11 @@ permissions:
 
 env:
   T3CODE_DESKTOP_DISTRO: munim
-  T3CODE_DESKTOP_UPDATE_REPOSITORY: Bony-Lord/mtcode
+  T3CODE_DESKTOP_UPDATE_REPOSITORY: Bony-Lord/Quazar-Agents
 
 jobs:
   build-linux-x64:
-    if: github.repository == 'Bony-Lord/mtcode'
+    if: github.repository == 'Bony-Lord/Quazar-Agents'
     name: Build Linux x64 desktop artifacts
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -103,18 +103,23 @@ jobs:
         run: |
           set -euo pipefail
           # Exercise real POSIX modes, local sockets, executable shims and symlinks.
-          # The unit fixtures cover the default identity. Packaged smoke tests use MT below.
+          # The unit fixtures cover the default identity. Packaged smoke tests use Quazar Agents below.
           unset T3CODE_DESKTOP_DISTRO
           vp test run --maxWorkers=2 \
             src/computerUse/activityBridge.test.ts \
             src/computerUse/chooseWindow.test.ts \
             src/app/DesktopCliShim.test.ts \
+            src/app/DesktopPreReadyPlatform.test.ts \
+            src/app/DesktopLinuxUrlHandler.test.ts \
             src/snapShot/GnomeCaptureSetup.test.ts \
             src/snapShot/HyprlandSnapShot.test.ts \
             src/snapShot/KdeSnapShot.test.ts \
             src/snapShot/NiriSnapShot.test.ts \
             src/preview/BrowserSession.test.ts \
             src/window/DesktopWindow.test.ts \
+            src/settings/DesktopAppSettings.test.ts \
+            src/updates/DesktopRemoteUpdates.test.ts \
+            src/updates/DesktopUpdates.test.ts \
             src/app/DesktopStartupRecovery.test.ts
 
       - name: Build Linux x64 artifacts
@@ -137,8 +142,8 @@ jobs:
           VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
-          appimage="release/MT-Code-${VERSION}-x86_64.AppImage"
-          deb="release/MT-Code-${VERSION}-amd64.deb"
+          appimage="release/Quazar-Agents-${VERSION}-x86_64.AppImage"
+          deb="release/Quazar-Agents-${VERSION}-amd64.deb"
           feed="release/latest-linux.yml"
 
           for file in "$appimage" "$deb" "$feed"; do
@@ -155,7 +160,7 @@ jobs:
             exit 1
           fi
 
-          for name in "MT-Code-${VERSION}-x86_64.AppImage" "MT-Code-${VERSION}-amd64.deb"; do
+          for name in "Quazar-Agents-${VERSION}-x86_64.AppImage" "Quazar-Agents-${VERSION}-amd64.deb"; do
             if ! grep -qF "url: $name" "$feed"; then
               echo "::error::latest-linux.yml does not list $name"
               exit 1
@@ -202,7 +207,7 @@ jobs:
               exit 1
             fi
             resources="$(dirname "$updater")"
-            for expected in "provider: github" "owner: Bony-Lord" "repo: mtcode"; do
+            for expected in "provider: github" "owner: Bony-Lord" "repo: Quazar-Agents"; do
               grep -qFx "$expected" "$updater" || { echo "::error::$package is missing $expected"; exit 1; }
             done
             test -x "$resources/browser-secret/t3-browser-secret"
@@ -219,7 +224,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: mt-code-linux-launch-check
+          name: quazar-agents-linux-launch-check
           path: ${{ runner.temp }}/desktop-launch-check
           if-no-files-found: ignore
           retention-days: 3
@@ -227,10 +232,10 @@ jobs:
       - name: Upload Linux artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: mt-code-linux-x64
+          name: quazar-agents-linux-x64
           path: |
-            dist-artifacts/MT-Code-${{ inputs.version }}-x86_64.AppImage
-            dist-artifacts/MT-Code-${{ inputs.version }}-amd64.deb
+            dist-artifacts/Quazar-Agents-${{ inputs.version }}-x86_64.AppImage
+            dist-artifacts/Quazar-Agents-${{ inputs.version }}-amd64.deb
             dist-artifacts/latest-linux.yml
           if-no-files-found: error
           retention-days: 5

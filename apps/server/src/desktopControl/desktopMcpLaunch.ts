@@ -71,7 +71,7 @@ export const resolveEnabledDesktopMcp = Effect.fn("desktopControl.resolveEnabled
       return undefined;
     }
 
-    // Run munim-computer-use under MT Code's identity: its own bridge socket,
+    // Run munim-computer-use under Quazar Agents's identity: its own bridge socket,
     // agent-cursor app and Chrome native host, and MT-prefixed tunables.
     const env: Array<{ name: string; value: string }> = Object.entries(
       mtcodeDesktopProfileEnv(),

@@ -41,7 +41,7 @@ describe("munim-computer-use pin bump", () => {
     assert.strictEqual(bumpedManifest(pinned, "0.4.2", sums), null);
   });
 
-  it("refuses a release that is missing a platform MT Code ships", () => {
+  it("refuses a release that is missing a platform Quazar Agents ships", () => {
     const partial = parseSha256Sums(`${"1".repeat(64)}  munim-computer-use-macos-universal.zip\n`);
     assert.throws(() => bumpedManifest(pinned, "0.4.4", partial), /windows-x64/);
   });

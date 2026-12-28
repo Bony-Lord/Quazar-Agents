@@ -879,7 +879,7 @@ const layerUnusedConfigRpcServices = Layer.mergeAll(
   Layer.mock(WorkspaceEntries.WorkspaceEntries)({}),
   Layer.mock(WorkspaceFileSystem.WorkspaceFileSystem)({}),
   Layer.mock(WorktreeSetupTracker.WorktreeSetupTracker)({}),
-  // MT Code-only capabilities.
+  // Quazar Agents-only capabilities.
   Layer.mock(GitVcsDriver.GitVcsDriver)({}),
   Layer.mock(ProviderAccountLoginRunner)({}),
   Layer.mock(PullRequestRanking.PullRequestRankingService)({}),
@@ -995,7 +995,7 @@ it.effect.each([
             serverVersion: "0.0.0",
             capabilities: { repositoryIdentity: false },
           }),
-          // MT Code: environment rename republishes the label from settings.
+          // Quazar Agents: environment rename republishes the label from settings.
           setEnvironmentLabel: () => Effect.void,
         }),
         Layer.mock(EnvironmentAuth.EnvironmentAuth)({

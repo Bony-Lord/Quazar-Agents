@@ -61,12 +61,13 @@ it.effect(
       );
       yield* Effect.gen(function* () {
         const orchestrator = yield* Orchestrator.OrchestratorV2;
-        for (const [name, text, expected] of [
-          ["quick", "Translate hello", "gpt-6-luna"],
-          ["hard", "Prove the architecture root cause", "claude-opus-5-5"],
+        for (const [name, text, model, expected] of [
+          ["quick", "Translate hello", "mt-auto", "gpt-6-luna"],
+          ["hard", "Prove the architecture root cause", "mt-auto", "claude-opus-5-5"],
+          ["codex", "Prove the architecture root cause", "auto", "gpt-6-luna"],
         ] as const) {
           const threadId = ThreadId.make(`smart:${name}`);
-          const selection = { instanceId: snapshots[0]!.instanceId, model: "mt-auto" };
+          const selection = { instanceId: snapshots[0]!.instanceId, model };
           yield* orchestrator.dispatch({
             type: "thread.create",
             commandId: CommandId.make(`create:${name}`),
@@ -95,7 +96,8 @@ it.effect(
           });
           const state = yield* orchestrator.getThreadProjection(threadId);
           assert.equal(state.runs.at(-1)?.modelSelection.model, expected);
-          assert.equal(state.thread.modelSelection.model, "mt-auto");
+          assert.equal(state.thread.modelSelection.model, model);
+          if (model === "auto") assert.equal(state.runs.at(-1)?.providerInstanceId, selection.instanceId);
           assert.isTrue(
             state.turnItems.some(
               (item) => item.type === "system_notice" && item.message.includes(expected),

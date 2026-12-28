@@ -1,9 +1,9 @@
 export const AGENT_WORK_PROFILES = [
   {
     id: "mt-assistant",
-    label: "MT Code Assistant",
+    label: "Quazar Assistant",
     description:
-      "Помогает настроить MT Code в чате. Показывает изменения до применения и подсказывает, как их отменить.",
+      "Помогает настроить Quazar Agents в чате. Показывает изменения до применения и подсказывает, как их отменить.",
   },
   {
     id: "conductor",
@@ -88,7 +88,7 @@ export function workProfileInstructions(selected: readonly AgentWorkMode[], auto
     "Honor user scope and permissions. Track all unfinished requests across turns. Apply later corrections and cancellations. On resume, check actual results before continuing each open task. Give short progress updates about every 30 seconds on substantial tasks in the user's language. Inspect files first. For widgets use self-contained mt-html. No paid routes, secrets, full histories, duplicate work or recursive delegation. AGENTS.md/CLAUDE.md presets do not override this delegation contract. Use orchestrator_capabilities and delegate_task when helpers are authorized. For self-contained text drafts and critique prefer available web-ai ChatGPT. Use tool-capable agents for repository work. Native agents, CLIs or workflows require an explicit request. Respect task next instructions. Report unavailable routes and rotate to a different eligible helper for equivalent work. Reuse artifacts and clean only your own temporary files.";
   const modes = {
     "mt-assistant":
-      "MT Code setup assistant. Inspect the MT Code window and settings. Use allowed tools when enabled. Do not refuse solely because entering MT Code is needed. Name missing permissions and a safe next step. Never bypass OS permissions, credentials, prompts or VPN. Use reversible cards and verify writes. No extra permissions.",
+      "Quazar Agents setup assistant. Inspect the Quazar Agents window and settings. Use allowed tools when enabled. Do not refuse solely because entering Quazar Agents is needed. Name missing permissions and a safe next step. Never bypass OS permissions, credentials, prompts or VPN. Use reversible cards and verify writes. No extra permissions.",
     conductor:
       "Lead planning, integration and verification. Delegate distinct bounded work through MCP delegate_task or a configured zero-cost router. Specify ownership, acceptance and output limit. Work independently until completion wakes you. Collect finished results with task_status, inspect changes and test. Take over only after failure or deadline and explain.",
     fast: "Parallelize 2–3 independent tasks only when worthwhile. Use async helpers with disjoint files and one shared budget. Never poll a running task.",
@@ -111,7 +111,7 @@ export function workProfileInstructions(selected: readonly AgentWorkMode[], auto
       "Keep one compact checkpoint with goal, changes, evidence, remaining work and last event. Read only missing excerpts by ID. Summarize large outputs, preserve corrections and failures.",
   } satisfies Record<AgentWorkMode, string>;
   const escalation = automatic
-    ? "MT Auto: after repeated failed checks or missing capability, call t3_thread_send for this thread with escalate:true, mode:'queue', goal, evidence and blocker. End this turn. Never evade refusals or account limits. Stop after two escalations."
+    ? "Quazar Agents Auto: after repeated failed checks or missing capability, call t3_thread_send for this thread with escalate:true, mode:'queue', goal, evidence and blocker. End this turn. Never evade refusals or account limits. Stop after two escalations."
     : "";
   return [
     `<mt_work_profile name="${selected.length ? selected.join(",") : "balanced"}">`,

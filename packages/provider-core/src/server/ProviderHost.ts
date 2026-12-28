@@ -29,17 +29,17 @@ export interface ProviderCredentials {
   readonly remove: Effect.Effect<void, ProviderCredentialError>;
 }
 
-/** MT Code: how to launch munim-computer-use as the bundled `mt-desktop` MCP server. */
+/** Quazar Agents: how to launch munim-computer-use as the bundled `mt-desktop` MCP server. */
 export type DesktopMcpLaunch = {
   readonly path: string;
   readonly args?: ReadonlyArray<string>;
   readonly env: ReadonlyArray<{ readonly name: string; readonly value: string }>;
 };
 
-/** MT Code: agents whose own MCP config can define `mt-desktop` (theirs wins over injection). */
+/** Quazar Agents: agents whose own MCP config can define `mt-desktop` (theirs wins over injection). */
 export type DesktopMcpUserConfigAgent = "cursor" | "grok";
 
-/** MT Code: Computer Use injection for provider sessions. */
+/** Quazar Agents: Computer Use injection for provider sessions. */
 export interface ProviderHostDesktopMcp {
   /** The launch when Computer Use is enabled; re-read per session so toggles apply. */
   readonly resolve: () => Effect.Effect<DesktopMcpLaunch | undefined>;
@@ -74,7 +74,7 @@ export class ProviderHost extends Context.Service<
       namespace: string,
       bindingId: string,
     ) => Effect.Effect<ProviderCredentials>;
-    /** MT Code: absent on hosts without Computer Use (narrow test hosts); adapters then skip it. */
+    /** Quazar Agents: absent on hosts without Computer Use (narrow test hosts); adapters then skip it. */
     readonly desktopMcp?: ProviderHostDesktopMcp;
   }
 >()("@t3tools/provider-core/server/ProviderHost") {}

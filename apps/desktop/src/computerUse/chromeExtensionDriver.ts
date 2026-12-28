@@ -3,7 +3,7 @@
 // @effect-diagnostics globalDate:off - wait deadlines in a plain async driver.
 // @effect-diagnostics extendsNativeError:off - plain Promise helper, never in an Effect failure channel.
 /**
- * Loads MT Code's unpacked Chrome extension by driving Chrome's own UI with
+ * Loads Quazar Agents's unpacked Chrome extension by driving Chrome's own UI with
  * munim-computer-use, the way a person would: open chrome://extensions, turn
  * on Developer mode, press "Load unpacked" and pick the folder.
  *
@@ -215,7 +215,7 @@ export interface DriveOptions {
   /** Folder to load; Chrome remembers this path. */
   readonly extensionDir: string;
   readonly extensionId: string;
-  /** Title of the page MT Code opened in a new Chrome window, to find that window. */
+  /** Title of the page Quazar Agents opened in a new Chrome window, to find that window. */
   readonly markerTitle: string;
   /**
    * macOS only: a client started with remote control on, whose keys go to the
@@ -516,7 +516,7 @@ async function pickFolderLinux(app: string, folder: string, tools: PickerTools) 
   );
 }
 
-/** A page whose title marks the Chrome window MT Code opened for setup. */
+/** A page whose title marks the Chrome window Quazar Agents opened for setup. */
 export function chromeSetupPageUrl(markerTitle: string): string {
   // The token comes first and needs no escaping, so it shows verbatim at the
   // start of the address bar (long values are cut off at the end).
@@ -524,5 +524,5 @@ export function chromeSetupPageUrl(markerTitle: string): string {
   return `data:text/html,<!--${SETUP_PAGE_TOKEN}--><title>${title}</title><h3>${title}</h3>`;
 }
 
-/** Marks the address bar of the window MT Code opened (see {@link chromeSetupPageUrl}). */
+/** Marks the address bar of the window Quazar Agents opened (see {@link chromeSetupPageUrl}). */
 export const SETUP_PAGE_TOKEN = "mtcode-extension-setup";

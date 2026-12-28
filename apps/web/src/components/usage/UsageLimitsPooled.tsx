@@ -844,7 +844,7 @@ function ForecastList({
 
 /** Share only aggregate numbers. Names, addresses, environment IDs and custom model labels stay local. */
 function accountSummary(status: ReturnType<typeof accountQuotaStatus>) {
-  const lines = ["MT Code · " + uiText(quotaStates[status.state])];
+  const lines = ["Quazar Agents · " + uiText(quotaStates[status.state])];
   const amounts = status.windows.flatMap((window) => {
     const amount = formatApiQuota(window, getI18nSnapshot().locale);
     return amount ? [uiText(window.label) + " · " + amount] : [];

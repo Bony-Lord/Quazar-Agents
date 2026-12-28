@@ -82,8 +82,8 @@ const seedV1Database = (fixturePath: string, workspace: string) =>
       yield* sql`PRAGMA busy_timeout = 5000;`;
       yield* sql`PRAGMA foreign_keys = ON;`;
       yield* sql`PRAGMA journal_mode = WAL;`;
-      // MT Code: build the last schema the fork released before the V2 engine
-      // (fork ids 1-63), the database every MT Code install upgrades from.
+      // Quazar Agents: build the last schema the fork released before the V2 engine
+      // (fork ids 1-63), the database every Quazar Agents install upgrades from.
       yield* runMigrations({ toMigrationInclusive: 63 });
 
       yield* sql`
@@ -960,7 +960,7 @@ describe("orchestration v2 legacy v1 cutover", () => {
           ),
         );
 
-        // MT Code builds the copy from its own released schema, so the
+        // Quazar Agents builds the copy from its own released schema, so the
         // migration history matches and every migration landed.
         const divergenceLog = boot1Logs.find((log) =>
           String(log.message).includes("migration history diverges"),

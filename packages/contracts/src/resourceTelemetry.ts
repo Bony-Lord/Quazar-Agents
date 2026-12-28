@@ -334,7 +334,7 @@ export const DesktopShellEnvironmentSnapshot = Schema.Struct({
   discovered: Schema.Boolean,
   platform: Schema.String,
   environment: ShellEnvironmentPatch,
-  // MT Code: values the user's shell environment settings opted into (extra names or "all").
+  // Quazar Agents: values the user's shell environment settings opted into (extra names or "all").
   harvested: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
 });
 export type DesktopShellEnvironmentSnapshot = typeof DesktopShellEnvironmentSnapshot.Type;

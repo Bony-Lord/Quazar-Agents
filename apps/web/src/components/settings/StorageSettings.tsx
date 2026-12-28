@@ -886,7 +886,7 @@ export function StorageCleanupSections() {
                 : undefined
             }
             managedPaths={["storageCleanup.agentScratchAfterDays"]}
-            description="Each chat has its own temporary folder. MT clears it after the specified period of inactivity. Save important results elsewhere. Disabling cleanup keeps the files."
+            description="Each chat has its own temporary folder. Quazar Agents clears it after the specified period of inactivity. Save important results elsewhere. Disabling cleanup keeps the files."
             serverScoped
             control={
               <RetentionControl

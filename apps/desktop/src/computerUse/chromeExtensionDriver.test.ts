@@ -14,14 +14,14 @@ import {
 const LIST_APPS = `Application Frame Host  [application-frame-host]  pid=8544  windows=1
 Google Chrome  [google-chrome]  pid=39620  windows=1  window="Select the extension directory."  FRONTMOST
 Google Chrome  [google-chrome]  pid=39540  windows=1  window="Extensions - Google Chrome"
-MT Code  [mt-code]  pid=35344  windows=2
+Quazar Agents  [mt-code]  pid=35344  windows=2
 note: 2 instances of Google Chrome are running (pids 39620, 39540); its name matches all of them, so pass the pid`;
 
 const OMNIBOX_QUERY = `40804 (pid 40804), 2 window(s)
 filter: "Address and search bar" — 2 matching elements
 
-── window 0: "MT Code setup - Google Chrome"  window_id=33359706
-                [e6] Edit "Address and search bar" = "data:text/html,<title>MT Code setup</title>"
+── window 0: "Quazar Agents setup - Google Chrome"  window_id=33359706
+                [e6] Edit "Address and search bar" = "data:text/html,<title>Quazar Agents setup</title>"
 ── window 1: "Extensions - Google Chrome"  window_id=2755846
                 [e24] Edit "Address and search bar" = "chrome://extensions"`;
 
@@ -43,7 +43,7 @@ describe("chromeExtensionDriver parsing", () => {
         ["Application Frame Host", "8544", 1, ""],
         ["Google Chrome", "39620", 1, "Select the extension directory."],
         ["Google Chrome", "39540", 1, "Extensions - Google Chrome"],
-        ["MT Code", "35344", 2, ""],
+        ["Quazar Agents", "35344", 2, ""],
       ],
     );
   });
@@ -80,7 +80,7 @@ Google Chrome  [google-chrome]  pid=20  windows=1`);
     assert.deepStrictEqual(
       elements.map((element) => [element.id, element.role, element.windowTitle, element.windowId]),
       [
-        ["e6", "Edit", "MT Code setup - Google Chrome", "33359706"],
+        ["e6", "Edit", "Quazar Agents setup - Google Chrome", "33359706"],
         ["e24", "Edit", "Extensions - Google Chrome", "2755846"],
       ],
     );
@@ -93,14 +93,14 @@ Google Chrome  [google-chrome]  pid=20  windows=1`);
       parseOutline(`Google Chrome [com.google.Chrome] pid=71485 frontmost=false windows=1
 filter: "Address and search bar" — 1 matching element
 
-── window 0: "MT Code is adding its Chrome extension - Google Chrome"
+── window 0: "Quazar Agents is adding its Chrome extension - Google Chrome"
                   [e6] TextField "Address and search bar" value="data:text/html,<!--mtcode-extension-setup--><title>MT%20Code…"`);
     assert.strictEqual(elements.length, 1);
     assert.strictEqual(elements[0]?.role, "TextField");
     assert.strictEqual(elements[0]?.windowId, "");
     assert.strictEqual(
       elements[0]?.windowTitle,
-      "MT Code is adding its Chrome extension - Google Chrome",
+      "Quazar Agents is adding its Chrome extension - Google Chrome",
     );
     assert.ok(elements[0]?.value.includes("mtcode-extension-setup"));
   });
@@ -122,9 +122,9 @@ filter: "Address and search bar" — 1 matching element
   });
 
   it("builds a setup page whose address starts with the token", () => {
-    const url = chromeSetupPageUrl("MT Code is adding its Chrome extension");
+    const url = chromeSetupPageUrl("Quazar Agents is adding its Chrome extension");
     assert.ok(url.startsWith(`data:text/html,<!--${SETUP_PAGE_TOKEN}-->`));
-    assert.ok(url.includes("<title>MT%20Code%20is%20adding%20its%20Chrome%20extension</title>"));
+    assert.ok(url.includes("<title>Quazar%20Agents%20is%20adding%20its%20Chrome%20extension</title>"));
     assert.ok(!url.includes(" "));
   });
 });

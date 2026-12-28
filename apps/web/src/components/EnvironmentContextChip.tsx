@@ -33,7 +33,7 @@ export function EnvironmentContextChip(props: {
         }
       />
       <TooltipPopup side="top">
-        {environment ? "MT Code environment" : "Machine not in this app"}
+        {environment ? "Quazar Agents environment" : "Machine not in this app"}
       </TooltipPopup>
     </Tooltip>
   );

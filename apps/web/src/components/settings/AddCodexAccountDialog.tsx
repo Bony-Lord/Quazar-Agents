@@ -214,7 +214,7 @@ export function AddCodexAccountDialog({
               />
               <SettingsRow
                 title="Sign-in expiration"
-                description="MT removes this sign-in when it expires. Your chat history is preserved."
+                description="Quazar Agents removes this sign-in when it expires. Your chat history is preserved."
                 control={
                   <select
                     aria-label="Sign-in expiration"

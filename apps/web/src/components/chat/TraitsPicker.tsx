@@ -266,7 +266,7 @@ export function getTraitsSectionVisibility(input: {
   };
 }
 
-// MT Code: unlike client-runtime's getTraitSelectChange, this routes through
+// Quazar Agents: unlike client-runtime's getTraitSelectChange, this routes through
 // resolveReasoningTransition so linked reasoning options stay consistent.
 function getTraitSelectChange(
   selected: ReturnType<typeof getSelectedTraits>,

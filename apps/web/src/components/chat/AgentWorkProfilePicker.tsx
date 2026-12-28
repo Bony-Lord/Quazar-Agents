@@ -40,8 +40,8 @@ const icons = {
 
 const english = {
   "mt-assistant": [
-    "MT Code Assistant",
-    "Set up MT Code in chat. Preview changes and see how to undo them.",
+    "Quazar Assistant",
+    "Set up Quazar Agents in chat. Preview changes and see how to undo them.",
   ],
   conductor: ["Conductor", "Assign independent work to helpers and verify their results."],
   fast: ["Fast", "Run independent tasks in parallel."],

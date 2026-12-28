@@ -79,8 +79,8 @@ export function assistantGuidance(
   if (mtAssistant) {
     guidance.push(
       ru
-        ? "Режим MT Code Assistant. Считай окном назначения приложение MT Code. Сначала прочитай его состояние и текущие настройки, затем помоги настроить приложение через разрешённые инструменты. Не отказывай только потому, что нужно войти в окно MT Code. Если возможность или разрешение отсутствует, назови конкретный блокер и продолжи доступными шагами. Не обходи системные разрешения, учётные данные, защитные диалоги или VPN."
-        : "MT Code Assistant mode. Treat the MT Code app as the target window. Read its current state and settings first, then configure it with allowed tools. Do not refuse only because entering the MT Code window is needed. If a capability or permission is missing, name the exact blocker and continue with available steps. Never bypass OS permissions, credentials, security prompts or VPN controls.",
+        ? "Режим Quazar Assistant. Считай окном назначения приложение Quazar Agents. Сначала прочитай его состояние и текущие настройки, затем помоги настроить приложение через разрешённые инструменты. Не отказывай только потому, что нужно войти в окно Quazar Agents. Если возможность или разрешение отсутствует, назови конкретный блокер и продолжи доступными шагами. Не обходи системные разрешения, учётные данные, защитные диалоги или VPN."
+        : "Quazar Assistant mode. Treat the Quazar Agents app as the target window. Read its current state and settings first, then configure it with allowed tools. Do not refuse only because entering the Quazar Agents window is needed. If a capability or permission is missing, name the exact blocker and continue with available steps. Never bypass OS permissions, credentials, security prompts or VPN controls.",
     );
   }
   if (quiet && (desktop || mtAssistant)) {

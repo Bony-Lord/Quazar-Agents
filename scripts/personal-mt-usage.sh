@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Estimate how many MT Code installs are actually running.
+# Estimate how many Quazar Agents installs are actually running.
 #
 # There is no telemetry in this fork, so the only signal is GitHub's release
 # asset download counts -- and those are dominated by electron-updater, which
@@ -75,7 +75,7 @@ const rows = releases.map((release, index) => {
 const estimate = (polls, hours) => (hours > 0 ? polls / (hours * pollsPerHour) : null);
 const fmt = (n) => (n === null ? "  -  " : n.toFixed(2).padStart(5));
 
-console.log(`\nMT Code running-install estimate -- ${process.env.RELEASE_REPO}`);
+console.log(`\nQuazar Agents running-install estimate -- ${process.env.RELEASE_REPO}`);
 console.log(`updater polls every ${pollMinutes} min, so one running app = ${pollsPerHour} feed fetches/hour\n`);
 console.log("  release        newest for   mac polls   ~macs   win polls   ~wins   installs");
 for (const row of rows.slice(-15)) {

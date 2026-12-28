@@ -1,7 +1,7 @@
-# Refresh Blade to latest MT Code.
+# Refresh Blade to latest Quazar Agents.
 # Clone remote "origin" here is github.com/munimtechnologies/mtcode (main branch).
 # Uses T3CODE_DESKTOP_VERSION (single version, no nightly prerelease).
-# The fleet ships the MT Code brand on every machine, same as the Mac.
+# The fleet ships the Quazar Agents brand on every machine, same as the Mac.
 param(
   [string]$DesktopVersion = "",
   [string]$ForceRebuild = "",
@@ -36,7 +36,7 @@ function Log($msg) {
 
 function Install-MtCode {
   param([Parameter(Mandatory = $true)][string]$InstallerPath)
-Log "stopping MT Code"
+Log "stopping Quazar Agents"
 # Ask the app to close, then force-stop whatever still runs from the MT/T3 Code
 # install folders. CloseMainWindow alone never reaches the server sidecar or a
 # session-0 window over SSH, and a survivor made Dell keep the old build.
@@ -53,12 +53,12 @@ try {
   winget uninstall --id T3Tools.T3Code --silent --disable-interactivity 2>&1 | Out-String | ForEach-Object { Log $_ }
 } catch {}
 # Both brands: the fleet used to ship the plain T3 Code identity, so its uninstaller
-# lingers on machines that have not been wiped since the MT Code switch.
+# lingers on machines that have not been wiped since the Quazar Agents switch.
 foreach ($entry in @(
   @{ Dir = "t3code"; Name = "Uninstall T3 Code (Nightly).exe" },
   @{ Dir = "t3code"; Name = "Uninstall T3 Code (Alpha).exe" },
   @{ Dir = "t3code"; Name = "Uninstall T3 Code.exe" },
-  @{ Dir = "mtcode"; Name = "Uninstall MT Code.exe" }
+  @{ Dir = "mtcode"; Name = "Uninstall Quazar Agents.exe" }
 )) {
   $uninst = Join-Path $env:LOCALAPPDATA ("Programs\{0}\{1}" -f $entry.Dir, $entry.Name)
   if (Test-Path $uninst) {
@@ -69,7 +69,7 @@ foreach ($entry in @(
 Log "installing $InstallerPath"
 Start-Process -FilePath $InstallerPath -ArgumentList "/S" -Wait
 Start-Sleep 2
-$exe = Get-ChildItem (Join-Path $env:LOCALAPPDATA "Programs\mtcode\MT Code*.exe") |
+$exe = Get-ChildItem (Join-Path $env:LOCALAPPDATA "Programs\mtcode\Quazar Agents*.exe") |
   Where-Object { $_.Name -notlike "Uninstall*" } |
   Select-Object -First 1
 if ($exe) {
@@ -97,7 +97,7 @@ if ($exe) {
 Log "refresh start"
 Log ("args DesktopVersion=$DesktopVersion ForceRebuild=$ForceRebuild InstallerPath=$InstallerPath envVersion=$($env:T3CODE_DESKTOP_VERSION) envForce=$($env:T3_FORCE_REBUILD)")
 
-$staged = Join-Path $env:USERPROFILE "dev\MT-Code-x64.exe"
+$staged = Join-Path $env:USERPROFILE "dev\Quazar-Agents-x64.exe"
 if ($InstallerPath) {
   if (-not (Test-Path $InstallerPath)) {
     Log "installer not found: $InstallerPath"
@@ -221,7 +221,7 @@ if ($buildExit -ne 0) {
 # The stamp is build input only; keep the clone clean.
 git checkout -- apps/server/package.json apps/desktop/package.json apps/web/package.json packages/contracts/package.json
 
-$installerPath = Get-ChildItem (Join-Path $repo "release\MT-Code-*-x64.exe") |
+$installerPath = Get-ChildItem (Join-Path $repo "release\Quazar-Agents-*-x64.exe") |
   Sort-Object LastWriteTime -Descending |
   Select-Object -First 1 -ExpandProperty FullName
 Copy-Item $installerPath $staged -Force

@@ -78,7 +78,7 @@ it("sends a compare-and-swap revision, never retries a stale write, and omits sh
       "PUT",
       "repos/Alice/mt.private/contents/mtcode-sync/v1.mt",
       {
-        message: "Update encrypted MT Code profile",
+        message: "Update encrypted Quazar Agents profile",
         content: file.content,
         ...(base ? { sha: base } : {}),
       },

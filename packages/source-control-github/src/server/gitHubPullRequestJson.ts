@@ -835,7 +835,7 @@ function toListItem(raw: ListItemFields): GitHubPullRequestListItem {
 interface DetailFields extends ListItemFields {
   readonly isCrossRepository?: boolean | undefined;
   readonly headRepositoryOwner?: { readonly login: string } | null | undefined;
-  /** MT Code: the base revision the diff is taken against, paired with `headRefOid`. */
+  /** Quazar Agents: the base revision the diff is taken against, paired with `headRefOid`. */
   readonly baseRefOid?: string | null | undefined;
   readonly headRefOid?: string | null | undefined;
   readonly body?: string | undefined;

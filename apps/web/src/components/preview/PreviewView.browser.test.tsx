@@ -252,7 +252,7 @@ function setup() {
 }
 
 describe("PreviewView", () => {
-  it("opens ChatGPT Images and Space through the MT browser tab", async () => {
+  it("opens ChatGPT Images and Space through the Quazar Agents browser tab", async () => {
     setup();
     const onOpenUrl = vi.fn();
     await using _screen = await render(

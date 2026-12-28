@@ -299,35 +299,35 @@ it("does not bypass pending approvals, send through stale permissions, or route 
   );
 });
 
-it("MT mode preserves existing modes and prepares a local example without starting an action", async () => {
+it("Quazar Agents mode preserves existing modes and prepares a local example without starting an action", async () => {
   setup();
   f.setupMode = true;
   using _bridge = stubGlobal("desktopBridge", {});
   await using view = await render(<Harness busy={false} />);
-  const toggle = view.getByRole("switch", { name: "MT Code Assistant" });
+  const toggle = view.getByRole("switch", { name: "Quazar Assistant" });
   await expect.element(toggle).toHaveAttribute("aria-checked", "true");
   await view.getByRole("button", { name: "Вставить пример про звуки и оформление" }).click();
-  await expect.element(view.getByRole("textbox")).toHaveValue(expect.stringContaining("MT Code"));
+  await expect.element(view.getByRole("textbox")).toHaveValue(expect.stringContaining("Quazar Agents"));
   expect(f.command).not.toHaveBeenCalled();
   await toggle.click();
   expect(f.save).toHaveBeenCalledWith({ agentWorkModes: ["persistent"] }, expect.anything());
   f.setupMode = false;
 });
 
-it("MT mode enables the MT Code window path and adds app-specific guidance", async () => {
+it("Quazar Agents mode enables the Quazar Agents window path and adds app-specific guidance", async () => {
   setup();
   f.setupMode = true;
   using _bridge = stubGlobal("desktopBridge", {});
   await using view = await render(<Harness busy={false} />);
-  const control = view.getByRole("checkbox", { name: "Работать в MT Code" });
+  const control = view.getByRole("checkbox", { name: "Работать в Quazar Agents" });
   await expect.element(control).toBeChecked();
-  await view.getByRole("textbox").fill("настрой MT Code");
+  await view.getByRole("textbox").fill("настрой Quazar Agents");
   await view.getByRole("button", { name: "Отправить" }).click();
   expect(f.command).toHaveBeenCalledWith(
     expect.objectContaining({
       input: expect.objectContaining({
         message: expect.objectContaining({
-          text: expect.stringContaining("Режим MT Code Assistant"),
+          text: expect.stringContaining("Режим Quazar Assistant"),
         }),
       }),
     }),

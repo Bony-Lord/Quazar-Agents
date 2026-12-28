@@ -30,7 +30,7 @@ export const layer = Layer.effect(
     const secrets = yield* ServerSecretStore.ServerSecretStore;
     const digest = yield* Digest.Digest;
     const fileSystem = yield* FileSystem.FileSystem;
-    // MT Code: Computer Use for provider packages; hosts without the platform
+    // Quazar Agents: Computer Use for provider packages; hosts without the platform
     // services (narrow test layers) run sessions without it.
     const resolveDesktopMcp = yield* makeOptionalResolveEnabledDesktopMcp();
     const path = yield* Effect.serviceOption(Path.Path);

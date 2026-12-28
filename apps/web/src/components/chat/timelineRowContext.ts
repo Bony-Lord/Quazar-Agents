@@ -31,7 +31,7 @@ import { type TimestampFormat } from "@t3tools/contracts/settings";
 import type { TurnItemDetailSource } from "../../state/queries";
 import { type HandoffTimelineRun } from "./V2LifecycleRow";
 
-/** Edit the last user message in place (MT Code fork; see ./userMessageEdit.ts). */
+/** Edit the last user message in place (Quazar Agents fork; see ./userMessageEdit.ts). */
 export interface TimelineMessageEditState {
   /** The one user message that may be edited now. Its row also needs a rollback point. */
   readonly editableMessageId: MessageId | null;

@@ -4894,7 +4894,7 @@ it.layer(layerTest)("GitVcsDriver core integration", (it) => {
           const delegate = yield* ChildProcessSpawner.ChildProcessSpawner;
           const untrackedScanRoots: string[][] = [];
           const spawner = ChildProcessSpawner.make((command) => {
-            // MT Code: the status numstat listing (no pathspec, so no "--") is not a branch scan.
+            // Quazar Agents: the status numstat listing (no pathspec, so no "--") is not a branch scan.
             if (
               ChildProcess.isStandardCommand(command) &&
               command.args.includes("ls-files") &&

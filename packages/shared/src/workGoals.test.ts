@@ -42,7 +42,7 @@ const next = (board: WorkGoals) =>
   })!;
 
 describe("work goals", () => {
-  it("extracts individual requests even with a multiline MT work profile", () => {
+  it("extracts individual requests even with a multiline Quazar Agents work profile", () => {
     const board = start(
       '<mt_work_profile name="economy">\nInternal guidance\n</mt_work_profile>\n\n- First request\n- Second request',
     );

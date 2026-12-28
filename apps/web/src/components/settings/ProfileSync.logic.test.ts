@@ -185,6 +185,19 @@ it("round-trips an opt-in context and file with independent salts and refuses wr
   await expect(fileForProfile(new File(["test"], "credentials.env"))).rejects.toThrow();
 });
 
+it("preserves order and disabled skills across a product rename", () => {
+  const legacy = { order: ["mt-guide", "free-api", "qagents-guide"], disabled: ["mt-guide"] };
+  const current = { order: ["qagents-guide", "free-api"], disabled: ["qagents-guide"] };
+  const loaded = checkProfile({ ...make(), preferences: { agentSkillPreferences: legacy } });
+  const plan = planProfile(loaded, DEFAULT_SERVER_SETTINGS);
+  expect(plan.unknownSkills).toBe(0);
+  expect(plan.patch.agentSkillPreferences).toEqual(current);
+  const exported = exportProfile({ ...settings, agentSkillPreferences: legacy }, {
+    accounts: false, preferences: true, note: "",
+  });
+  expect(exported.preferences?.agentSkillPreferences).toEqual(current);
+});
+
 it("counts suppressed labels only for accounts eligible for transfer", () => {
   expect(omittedAccountLabelCount(settings)).toBe(1);
   expect(omittedAccountLabelCount(DEFAULT_SERVER_SETTINGS)).toBe(0);

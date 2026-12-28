@@ -1,9 +1,5 @@
-/**
- * Public Munim distribution identity for personal-fork desktop builds.
- *
- * Set T3CODE_DESKTOP_DISTRO=munim when packaging installers for munimtech.com.
- * Default (unset) keeps the official T3 Code identity for the private SSH fleet.
- */
+/** Quazar Agents retains the original distro selector, package ID and protocol for upgrades. */
+import { QUAZAR_AGENTS_NAME, QUAZAR_AGENTS_REPOSITORY } from "@t3tools/shared/quazarAgents";
 
 export type DesktopDistroId = "default" | "munim";
 
@@ -46,19 +42,20 @@ const OFFICIAL: DesktopDistroIdentity = {
 
 const MUNIM: DesktopDistroIdentity = {
   id: "munim",
+  // Keep the installed application identity for in-place upgrades and deep links.
   appId: "com.munim.mtcode",
-  productName: "MT Code",
+  productName: QUAZAR_AGENTS_NAME,
   packageName: "mtcode",
-  artifactName: "MT-Code-${version}-${arch}.${ext}",
-  description: "MT Code — Munim Technologies fork of T3 Code",
-  author: "Munim, Inc.",
-  updateRepository: "Bony-Lord/mtcode",
+  artifactName: "Quazar-Agents-${version}-${arch}.${ext}",
+  description: "Quazar Agents desktop workspace for coding agents",
+  author: "Bony-Lord",
+  updateRepository: QUAZAR_AGENTS_REPOSITORY,
   protocolSchemes: ["mtcode", "mtcode-dev"],
-  protocolName: "MT Code",
+  protocolName: QUAZAR_AGENTS_NAME,
   linuxExecutableName: "mtcode",
   linuxStartupWmClass: "mtcode",
-  linuxMaintainer: "Munim Technologies <support@munimtech.com>",
-  nsisShortcutName: "MT Code",
+  linuxMaintainer: "Bony-Lord <228292075+Bony-Lord@users.noreply.github.com>",
+  nsisShortcutName: QUAZAR_AGENTS_NAME,
   nsisInstallDirectoryName: "mtcode",
 };
 

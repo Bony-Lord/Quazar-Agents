@@ -1,5 +1,5 @@
 /**
- * MT Code update feed, in front of GitHub Releases, so deliveries can be counted.
+ * Quazar Agents update feed, in front of GitHub Releases, so deliveries can be counted.
  *
  * GitHub's per-asset download counter only moves for a full-file request. A
  * `Range:` request returns 206 and leaves it alone, and electron-updater range-

@@ -55,9 +55,18 @@ it("distinguishes sharing, quota and transient transport failures", () => {
   expect(autoRouteFailureReason({ ...failure, class: "usage_limit", code: "free_limit" })).toBe(
     "free_limit",
   );
+  expect(
+    autoRouteFailureReason({ ...failure, class: "provider_error", code: "provider.free_limit" }),
+  ).toBe("free_limit");
+  expect(autoRouteFailureReason({ ...failure, class: "provider_error", code: "rate_limit" })).toBe(
+    "usage_limit",
+  );
   expect(autoRouteFailureReason({ ...failure, class: "transport_error", code: "eof" })).toBe(
     "transient_eof",
   );
+  expect(
+    autoRouteFailureReason({ ...failure, class: "transport_error", code: null, message: "EOF" }),
+  ).toBe("transient_eof");
 });
 
 const provider = (id: string, driver: string, models: string[]): ServerProvider => ({
@@ -514,6 +523,53 @@ it("keeps an explicit Codex model on Codex and checks combined screen and tool n
       antigravity: { driver: anti.driver, enabled: true, accountTier: "subscription" as const },
     },
   };
+  const codex = providers[1]!;
+  const automatic = {
+    ...input,
+    settings,
+    requested: { instanceId: codex.instanceId, model: "auto" },
+    text: "Prove the architecture root cause",
+    advice: {
+      task: "code" as const,
+      complexity: "complex" as const,
+      preferredSelection: { instanceId: anti.instanceId, model: "claude-sonnet" },
+      reason: "external recommendation",
+    },
+  };
+  expect(selectSmartModel({ ...automatic, providers: [anti, codex] })?.selection.instanceId).toBe(
+    "codex",
+  );
+  expect(selectSmartModel({ ...automatic, providers: [anti] })).toBeNull();
+  for (const unavailable of [
+    { ...codex, status: "error" as const },
+    { ...codex, auth: { status: "unauthenticated" as const } },
+    { ...codex, enabled: false },
+    {
+      ...codex,
+      usageLimits: {
+        checkedAt: codex.checkedAt,
+        windows: [{ id: "session", label: "Session", kind: "session" as const, usedPercent: 100 }],
+      },
+    },
+  ]) {
+    expect(selectSmartModel({ ...automatic, providers: [anti, unavailable] })).toBeNull();
+  }
+  for (const project of ["MT", "Fortnite"]) {
+    const projectId = ProjectId.make(project);
+    const withProject = (enabled: boolean) => ({
+      ...automatic,
+      projectId,
+      providers: [anti, codex],
+      settings: {
+        ...settings,
+        projectSettingsOverrides: {
+          [projectId]: { providerInstances: { codex: { enabled } } },
+        },
+      },
+    });
+    expect(selectSmartModel(withProject(false))).toBeNull();
+    expect(selectSmartModel(withProject(true))?.selection.instanceId).toBe("codex");
+  }
   expect(
     selectSmartModel({
       ...input,

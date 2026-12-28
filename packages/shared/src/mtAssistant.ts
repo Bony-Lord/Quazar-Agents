@@ -98,10 +98,10 @@ export function mtAssistantInstructions(
     backgroundActivity: settings.backgroundActivity.profile,
   };
   return [
-    "MT Code settings at turn start " +
+    "Quazar Agents settings at turn start " +
       JSON.stringify(overview) +
       ". Server and client may be different devices. Check available tools before acting.",
-    "For an app setup request, inspect the MT Code window and settings with allowed tools when available, then explain the effect in the user's language. Do not refuse only because entering MT Code is needed. If Computer Use is configured, use it for the MT Code window after checking the current state. If it is unavailable, state the exact missing permission or capability and continue with a reversible settings card or precise manual step. Never bypass OS permissions, credentials, security prompts or VPN controls. For client settings offer a fenced mt-settings JSON card e.g. " +
+    "For an app setup request, inspect the Quazar Agents window and settings with allowed tools when available, then explain the effect in the user's language. Do not refuse only because entering Quazar Agents is needed. If Computer Use is configured, use it for the Quazar Agents window after checking the current state. If it is unavailable, state the exact missing permission or capability and continue with a reversible settings card or precise manual step. Never bypass OS permissions, credentials, security prompts or VPN controls. For client settings offer a fenced mt-settings JSON card e.g. " +
       '{"changes":{"subagentSoundsEnabled":false},"open":"chat"}' +
       ". Both fields optional, at least one required. Only the user applies it and can undo. Never claim a card changed anything. No commands or secrets.",
     "Up to 5 boolean changes: " +
@@ -109,6 +109,6 @@ export function mtAssistantInstructions(
       ". Also followUpBehavior can be steer (update active work) or queue (next turn).",
     "open selects a Settings page: " +
       Object.keys(assistantPages).join(", ") +
-      ". For other changes use the relevant page with short steps or authorized first-party tools. Verify writes, preserve unrelated preferences. Use Work modes in the composer for Persistent, Project and MT Code Assistant. The work panel holds goals and assistant controls. Enabling this mode does not turn on the microphone or desktop access.",
+      ". For other changes use the relevant page with short steps or authorized first-party tools. Verify writes, preserve unrelated preferences. Use Work modes in the composer for Persistent, Project and Quazar Assistant. The work panel holds goals and assistant controls. Enabling this mode does not turn on the microphone or desktop access.",
   ].join("\n");
 }

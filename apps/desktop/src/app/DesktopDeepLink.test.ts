@@ -2,6 +2,7 @@ import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { vi } from "vite-plus/test";
+import { resolveThreadDeepLinkScheme } from "./desktopDistro.ts";
 import type { DesktopBridge } from "@t3tools/contracts";
 import * as NodeEvents from "node:events";
 
@@ -37,24 +38,24 @@ const OTHER_THREAD_ID = "bb22cc33-dd44-4e55-9f66-001122334455";
 const PAYLOAD = { environmentId: ENVIRONMENT_ID, threadId: THREAD_ID };
 
 describe("resolveThreadDeepLinkScheme", () => {
-  it("derives the scheme from the product branding", () => {
+  it("keeps the registered scheme across product renames", () => {
     assert.equal(
-      DesktopDeepLink.resolveThreadDeepLinkScheme({ baseName: "T3 Code", isDevelopment: false }),
+      resolveThreadDeepLinkScheme({ distroId: "default", isDevelopment: false }),
       "t3code",
     );
     assert.equal(
-      DesktopDeepLink.resolveThreadDeepLinkScheme({ baseName: "MT Code", isDevelopment: false }),
+      resolveThreadDeepLinkScheme({ distroId: "munim", isDevelopment: false }),
       "mtcode",
     );
   });
 
   it("suffixes development builds so they do not claim the installed scheme", () => {
     assert.equal(
-      DesktopDeepLink.resolveThreadDeepLinkScheme({ baseName: "T3 Code", isDevelopment: true }),
+      resolveThreadDeepLinkScheme({ distroId: "default", isDevelopment: true }),
       "t3code-dev",
     );
     assert.equal(
-      DesktopDeepLink.resolveThreadDeepLinkScheme({ baseName: "MT Code", isDevelopment: true }),
+      resolveThreadDeepLinkScheme({ distroId: "munim", isDevelopment: true }),
       "mtcode-dev",
     );
   });
@@ -265,7 +266,7 @@ const makeHarness = (): TestHarness => ({
 });
 
 interface TestEnvironmentOverrides {
-  readonly baseName?: string;
+  readonly distroId?: DesktopEnvironment.DesktopEnvironment["Service"]["distroId"];
   readonly isDevelopment?: boolean;
   readonly isPackaged?: boolean;
   readonly isolatedLaunch?: boolean;
@@ -278,7 +279,7 @@ const makeServices = (harness: TestHarness, overrides: TestEnvironmentOverrides 
     isPackaged: overrides.isPackaged ?? false,
     isolatedLaunch: overrides.isolatedLaunch ?? false,
     platform: overrides.platform ?? "darwin",
-    branding: { baseName: overrides.baseName ?? "T3 Code" },
+    distroId: overrides.distroId ?? "default",
   } as unknown as DesktopEnvironment.DesktopEnvironment["Service"]);
 
   const electronApp = {
@@ -504,10 +505,10 @@ describe("DesktopDeepLink", () => {
 
     return Effect.gen(function* () {
       yield* configureWith(
-        makeServices(harness, { baseName: "MT Code", isPackaged: true, platform: "darwin" }),
+        makeServices(harness, { distroId: "munim", isPackaged: true, platform: "darwin" }),
         {
           processArguments: [
-            "/Applications/MT Code.app",
+            "/Applications/Quazar Agents.app",
             `mtcode://threads/${ENVIRONMENT_ID}/${THREAD_ID}`,
           ],
         },
@@ -542,7 +543,7 @@ describe("DesktopDeepLink", () => {
     const renderer = makeSender(7);
 
     return Effect.gen(function* () {
-      yield* configureWith(makeServices(harness, { baseName: "MT Code" }), {
+      yield* configureWith(makeServices(harness, { distroId: "munim" }), {
         processArguments: ["mtcode", `t3code://threads/${ENVIRONMENT_ID}/${THREAD_ID}`],
       });
 

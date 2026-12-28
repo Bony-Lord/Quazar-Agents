@@ -591,7 +591,7 @@ function makeKiroAcpAdapterFlavor(options: KiroAdapterV2Options): AcpAdapterV2Fl
 export const makeKiroAdapterV2 = Effect.fn("makeKiroAdapterV2")(function* (
   options: KiroAdapterV2Options,
 ) {
-  // MT Code: Computer Use (`mt-desktop`) for Kiro sessions via ACP `session/new` mcpServers.
+  // Quazar Agents: Computer Use (`mt-desktop`) for Kiro sessions via ACP `session/new` mcpServers.
   const resolveDesktopMcp = (yield* ProviderHost.ProviderHost).desktopMcp?.resolve;
   return yield* makeAcpAdapterV2({
     instanceId: options.instanceId,

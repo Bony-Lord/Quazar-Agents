@@ -55,7 +55,7 @@ thread with the same Codex provider and ask it to generate an image. The complet
 image appears in the thread.
 
 If your ChatGPT sharing connection does not offer image generation, try a
-provider using an existing Codex login. MT Code also offers **ChatGPT Images**
+provider using an existing Codex login. Quazar Agents also offers **ChatGPT Images**
 and **ChatGPT Space** from a new tab in its browser panel. These open the official
 ChatGPT website in the selected browser profile, where availability follows the
 signed-in ChatGPT account and workspace.
@@ -70,7 +70,7 @@ built-in Codex ImageGen tool uses your Codex allowance.
 ## Use multiple accounts
 
 **Add ChatGPT account** uses direct Codex sign-in by default and stores each
-login in its own local profile. MT Code installs the shared Codex runtime if
+login in its own local profile. Quazar Agents installs the shared Codex runtime if
 needed. For a Sharing account that lacks ImageGen, add the same ChatGPT account
 with direct sign-in and select the new profile in the chat model picker.
 Existing Sharing accounts keep their connection and history.

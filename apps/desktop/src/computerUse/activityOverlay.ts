@@ -13,7 +13,7 @@ const en = {
   stop: "Pause",
   quiet:
     "Do Not Disturb is on. Only passive window reading is allowed. Wait for the user in chat. Do not retry, open prompts or use other input tools.",
-  paused: "Computer control is paused. Resume it in MT Code.",
+  paused: "Computer control is paused. Resume it in Quazar Agents.",
   unavailable: "Esc is in use by another app. Computer control did not start.",
   failed: "The warning could not be displayed. Computer control did not start.",
 };
@@ -28,7 +28,7 @@ const ru: typeof en = {
   stop: "Пауза",
   quiet:
     "Включён режим «Не беспокоить». Можно только читать окна без активации. Дождись ответа в чате. Не повторяй действие, не вызывай диалоги и не используй другие средства ввода.",
-  paused: "Управление на паузе. Снимите паузу в MT Code.",
+  paused: "Управление на паузе. Снимите паузу в Quazar Agents.",
   unavailable: "Esc занят другим приложением. Управление не началось.",
   failed: "Не удалось показать предупреждение. Управление не началось.",
 };

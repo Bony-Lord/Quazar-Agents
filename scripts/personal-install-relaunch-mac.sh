@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # Install a personal Mac DMG into /Applications and relaunch so the user does not
-# have to open MT Code by hand. Prints MAC_GUI_VISIBLE when a *fresh* process is up.
+# have to open Quazar Agents by hand. Prints MAC_GUI_VISIBLE when a *fresh* process is up.
 #
 # Why this is a detached worker:
-# Agents often run this *inside* MT Code. Quitting the app then kills the installer
+# Agents often run this *inside* Quazar Agents. Quitting the app then kills the installer
 # shell mid-copy, which leaves a white window and never relaunches. The outer
 # invocation always schedules a nohup worker that survives that quit, waits on a
 # done marker when the parent lives (launchd / terminal), and still finishes if
 # the parent dies with the app.
 #
-# Overwriting /Applications/MT Code.app while it is still running is what leaves a
+# Overwriting /Applications/Quazar Agents.app while it is still running is what leaves a
 # white window. The worker asks the app to quit (then TERM/KILLs whatever still
 # runs from the bundle), swaps the bundle only after its processes are gone,
 # then opens a new instance.
@@ -22,9 +22,9 @@ REPO="${T3_PERSONAL_REPO:-$HOME/dev/t3code}"
 LOG_DIR="${T3_PERSONAL_LOG_DIR:-$HOME/Library/Logs/t3-personal}"
 mkdir -p "$LOG_DIR"
 
-APP_PATH="/Applications/MT Code.app"
-APP_STAGING="/Applications/MT Code.installing.app"
-APP_BACKUP="/Applications/MT Code.previous.app"
+APP_PATH="/Applications/Quazar Agents.app"
+APP_STAGING="/Applications/Quazar Agents.installing.app"
+APP_BACKUP="/Applications/Quazar Agents.previous.app"
 
 # --- outer: schedule worker and wait if we can ---
 if [[ "${T3_MAC_INSTALL_WORKER:-}" != "1" ]]; then
@@ -87,7 +87,7 @@ fail() {
 
 DMG="${1:-}"
 if [[ -z "$DMG" ]]; then
-  DMG=$(ls -1t "$REPO"/release/MT-Code-*-arm64.dmg 2>/dev/null | head -1 || true)
+  DMG=$(ls -1t "$REPO"/release/Quazar-Agents-*-arm64.dmg 2>/dev/null | head -1 || true)
 fi
 if [[ -z "$DMG" || ! -f "$DMG" ]]; then
   fail "no arm64 DMG found to install"
@@ -107,11 +107,11 @@ t3_running() {
 }
 
 quit_t3() {
-  echo "Mac quitting existing MT Code…"
+  echo "Mac quitting existing Quazar Agents…"
 
   osascript >/dev/null 2>&1 <<'APPLESCRIPT' || true
 tell application "System Events"
-  set procs to every process whose name is "MT Code" or name starts with "MT Code Helper" or name is "T3 Code" or name starts with "T3 Code Helper"
+  set procs to every process whose name is "Quazar Agents" or name starts with "Quazar Agents Helper" or name is "T3 Code" or name starts with "T3 Code Helper"
   repeat with p in procs
     try
       tell p to quit
@@ -121,7 +121,7 @@ end tell
 APPLESCRIPT
   osascript >/dev/null 2>&1 <<'APPLESCRIPT' || true
 try
-  tell application "MT Code" to quit
+  tell application "Quazar Agents" to quit
 end try
 APPLESCRIPT
 
@@ -246,9 +246,9 @@ relaunch_t3() {
 
   local i pid start_epoch
   for i in $(seq 1 80); do
-    pid=$(pgrep -n -f "$APP_PATH/Contents/MacOS/MT Code$" 2>/dev/null || true)
+    pid=$(pgrep -n -f "$APP_PATH/Contents/MacOS/Quazar Agents$" 2>/dev/null || true)
     if [[ -z "$pid" ]]; then
-      pid=$(pgrep -n -f "$APP_PATH/Contents/MacOS/MT Code" 2>/dev/null || true)
+      pid=$(pgrep -n -f "$APP_PATH/Contents/MacOS/Quazar Agents" 2>/dev/null || true)
     fi
     if [[ -n "$pid" ]]; then
       start_epoch=$(ps -p "$pid" -o lstart= 2>/dev/null | xargs -I{} date -j -f "%a %b %d %T %Y" "{}" "+%s" 2>/dev/null || echo "")
@@ -264,9 +264,9 @@ relaunch_t3() {
       # A fresh PID is the proof the relaunch worked. The AppleScript below
       # only brings the window forward, and it needs an Automation grant the
       # installing shell may not have — gating success on it reported a
-      # perfectly good install as "no fresh MT Code process after open".
+      # perfectly good install as "no fresh Quazar Agents process after open".
       osascript >/dev/null 2>&1 <<'APPLESCRIPT' || true
-tell application "MT Code" to activate
+tell application "Quazar Agents" to activate
 APPLESCRIPT
       echo "MAC_GUI_VISIBLE $APP_PATH pid=$pid"
       return 0
@@ -274,7 +274,7 @@ APPLESCRIPT
     sleep 0.25
   done
 
-  fail "Mac relaunch failed — no fresh MT Code process after open"
+  fail "Mac relaunch failed — no fresh Quazar Agents process after open"
 }
 
 quit_t3

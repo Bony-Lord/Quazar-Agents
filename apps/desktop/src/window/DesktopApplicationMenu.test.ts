@@ -210,7 +210,7 @@ describe("DesktopApplicationMenu", () => {
       const template = yield* Deferred.await(applicationMenuTemplate);
       const applicationMenu = template[0];
       assert.isDefined(applicationMenu);
-      // MT Code shows the bare product name, with no channel suffix.
+      // Quazar Agents shows the bare product name, with no channel suffix.
       assert.equal(applicationMenu.label, "T3 Code");
       if (!Array.isArray(applicationMenu.submenu)) {
         throw new Error("Expected application menu submenu to be an array.");

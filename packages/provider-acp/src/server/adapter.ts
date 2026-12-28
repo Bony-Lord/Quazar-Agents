@@ -695,7 +695,7 @@ export interface AcpAdapterV2Options {
   };
   readonly nativeLogging?: (threadId: ThreadId) => AcpAdapterV2NativeLogging;
   /**
-   * MT Code: resolves the munim-computer-use (`mt-desktop`) MCP server for a
+   * Quazar Agents: resolves the munim-computer-use (`mt-desktop`) MCP server for a
    * session when Computer Use is enabled, after any user-config-wins check the
    * flavor applies. Re-read per session so Settings toggles apply without a
    * restart.
@@ -922,7 +922,7 @@ interface AcpMcpContext {
   readonly authorization?: string;
 }
 
-/** MT Code: Computer Use (`mt-desktop`) as an ACP stdio MCP server entry. */
+/** Quazar Agents: Computer Use (`mt-desktop`) as an ACP stdio MCP server entry. */
 export function acpDesktopMcpServers(
   desktopMcp: DesktopMcpLaunch | undefined,
 ): ReadonlyArray<EffectAcpSchema.McpServer> {
@@ -938,7 +938,7 @@ export function acpDesktopMcpServers(
 }
 
 /**
- * MT Code: the t3-code context plus the session's `mt-desktop` entry. Stdio is
+ * Quazar Agents: the t3-code context plus the session's `mt-desktop` entry. Stdio is
  * every ACP agent's baseline transport, so it also rides alongside MCP-over-ACP
  * and HTTP servers; with none, the agent falls back to `servers`, which carries it.
  */
@@ -1918,7 +1918,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
     openSession: Effect.fn("AcpAdapterV2.openSession")(
       function* (input: ProviderAdapter.ProviderAdapterV2OpenSessionInput) {
         const sessionScope = yield* Effect.scope;
-        // MT Code: Computer Use (`mt-desktop`) for every runtime this session
+        // Quazar Agents: Computer Use (`mt-desktop`) for every runtime this session
         // spawns, loads, or forks.
         const desktopMcpServers = acpDesktopMcpServers(
           options.resolveDesktopMcp === undefined
@@ -2626,7 +2626,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
           onTermination: AcpAdapterV2RuntimeInput["onTermination"] = () =>
             handleRuntimeTerminationAtGeneration(runtimeGeneration),
         ): AcpAdapterV2RuntimeInput => {
-          // MT Code: Computer Use (`mt-desktop`) rides alongside t3-code.
+          // Quazar Agents: Computer Use (`mt-desktop`) rides alongside t3-code.
           const runtimeMcpServers = withAcpDesktopMcpServers(mcpContext, desktopMcpServers);
           return {
             cwd: input.runtimePolicy.cwd ?? process.cwd(),

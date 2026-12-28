@@ -41,26 +41,62 @@ describe("branding", () => {
     expect(branding.APP_DISPLAY_NAME).toBe("T3 Code (Nightly)");
   });
 
-  it("does not apply a Nightly stage to MT Code", async () => {
-    vi.stubEnv("VITE_APP_BASE_NAME", "MT Code");
+  it("does not apply a Nightly stage to Quazar Agents", async () => {
+    vi.stubEnv("VITE_APP_BASE_NAME", "Quazar Agents");
     vi.stubEnv("VITE_APP_STAGE_LABEL", "Nightly");
-    vi.stubEnv("VITE_APP_DISPLAY_NAME", "MT Code");
+    vi.stubEnv("VITE_APP_DISPLAY_NAME", "Quazar Agents");
 
     const branding = await import("./branding");
 
-    expect(branding.APP_BASE_NAME).toBe("MT Code");
+    expect(branding.APP_BASE_NAME).toBe("Quazar Agents");
     expect(branding.APP_HAS_UPDATE_TRACKS).toBe(false);
-    expect(branding.MOBILE_APP_URL).toBe("https://github.com/Bony-Lord/mtcode/releases");
+    expect(branding.MOBILE_APP_URL).toBe("https://github.com/Bony-Lord/Quazar-Agents/releases");
     expect(branding.DESKTOP_DOWNLOAD_URL).toBe(
-      "https://github.com/Bony-Lord/mtcode/releases/latest",
+      "https://github.com/Bony-Lord/Quazar-Agents/releases/latest",
     );
     expect(branding.APP_STAGE_LABEL).not.toBe("Nightly");
-    expect(branding.APP_DISPLAY_NAME).toBe("MT Code");
+    expect(branding.APP_DISPLAY_NAME).toBe("Quazar Agents");
+  });
+
+  it("canonicalizes legacy desktop branding after an upgrade", async () => {
+    const legacyName = ["MT", "Code"].join(" ");
+    vi.stubEnv("VITE_APP_BASE_NAME", legacyName);
+    vi.stubEnv("VITE_APP_STAGE_LABEL", "Nightly");
+    vi.stubEnv("VITE_APP_DISPLAY_NAME", `${legacyName} (Nightly)`);
+
+    const branding = await import("./branding");
+
+    expect(branding.APP_BASE_NAME).toBe("Quazar Agents");
+    expect(branding.APP_HAS_UPDATE_TRACKS).toBe(false);
+    expect(branding.APP_STAGE_LABEL).toBe("Dev");
+    expect(branding.APP_DISPLAY_NAME).toBe("Quazar Agents");
+  });
+
+  it("canonicalizes a legacy desktop bridge payload before rendering the banner", async () => {
+    const legacyName = ["MT", "Code"].join(" ");
+    Object.defineProperty(globalThis, "window", {
+      configurable: true,
+      value: {
+        desktopBridge: {
+          getAppBranding: () => ({
+            baseName: legacyName,
+            stageLabel: "Alpha",
+            displayName: `${legacyName} (Alpha)`,
+          }),
+        },
+      },
+    });
+
+    const branding = await import("./branding");
+
+    expect(branding.APP_BASE_NAME).toBe("Quazar Agents");
+    expect(branding.APP_HAS_UPDATE_TRACKS).toBe(false);
+    expect(branding.APP_DISPLAY_NAME).toBe("Quazar Agents");
   });
 
   it("normalizes hosted app channel metadata", async () => {
     // Hosted channel labels only apply to a build that HAS update tracks; the
-    // fork's default base name (MT Code) deliberately has none, so name the
+    // fork's default base name (Quazar Agents) deliberately has none, so name the
     // tracked build explicitly rather than leaning on the default.
     vi.stubEnv("VITE_APP_BASE_NAME", "T3 Code");
     vi.stubEnv("VITE_HOSTED_APP_CHANNEL", "nightly");
@@ -151,7 +187,7 @@ describe("branding logic", () => {
     ).toBe("0.0.34-nightly.20260818.1127");
   });
 
-  it("does not label MT Code servers as Nightly", () => {
+  it("does not label Quazar Agents servers as Nightly", () => {
     expect(
       resolveServerBackedAppStageLabel({
         primaryServerVersion: "0.0.28-nightly.20260616.12",
@@ -163,7 +199,7 @@ describe("branding logic", () => {
 
   it("uses the personal fork for release links", async () => {
     const { APP_GITHUB_REPOSITORY, DESKTOP_DOWNLOAD_URL } = await import("./branding");
-    expect(APP_GITHUB_REPOSITORY).toBe("Bony-Lord/mtcode");
-    expect(DESKTOP_DOWNLOAD_URL).toBe("https://github.com/Bony-Lord/mtcode/releases/latest");
+    expect(APP_GITHUB_REPOSITORY).toBe("Bony-Lord/Quazar-Agents");
+    expect(DESKTOP_DOWNLOAD_URL).toBe("https://github.com/Bony-Lord/Quazar-Agents/releases/latest");
   });
 });

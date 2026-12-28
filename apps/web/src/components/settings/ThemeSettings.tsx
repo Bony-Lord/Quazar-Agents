@@ -58,7 +58,7 @@ import { ThemeWireframe } from "./ThemeWireframe";
 import { APP_DISPLAY_NAME } from "~/branding";
 import { uiText, useUiLocale } from "../../i18n/uiText";
 
-// MT Code leads the library: it is what the app ships wearing. The card after
+// Quazar Agents leads the library: it is what the app ships wearing. The card after
 // it is the unthemed T3 Code palette, then the rest of the maintainer set.
 const MAINTAINER_THEMES: ReadonlyArray<ThemeDefinition> = [
   T3_CHAT_THEME,
@@ -655,7 +655,7 @@ export function ThemeLibrary({
 
   // Rings always show the effective owner of each appearance: an unpicked
   // half belongs to the default card (a null owner), so a fresh install
-  // shows MT Code selected instead of nothing.
+  // shows Quazar Agents selected instead of nothing.
   const pickedModesFor = (cardId: string | null): ThemeMode[] => {
     const rings: ThemeMode[] = [];
     if (lightOwner === cardId) rings.push("light");

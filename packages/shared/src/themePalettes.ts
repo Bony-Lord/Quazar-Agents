@@ -1,7 +1,7 @@
 export const BUILT_IN_THEME_IDS = ["t3-chat", "grove", "ocean", "ember", "iris"] as const;
 
 /**
- * MT Code's own palette. Kept out of {@link BUILT_IN_THEME_IDS}, which is the
+ * Quazar Agents's own palette. Kept out of {@link BUILT_IN_THEME_IDS}, which is the
  * set mobile pre-generates uniwind classes for: this one ships to web and
  * desktop only, where themes are applied as CSS variables at runtime.
  */
@@ -1050,7 +1050,7 @@ const MT_CODE_LIGHT_THEME_COLORS: ThemeColors = {
 };
 export const MT_CODE_THEME: ThemeDefinition = {
   id: MT_CODE_THEME_ID,
-  label: "MT Code",
+  label: "Quazar Agents",
   appearance: "light",
   colors: MT_CODE_LIGHT_THEME_COLORS,
   variants: {
@@ -1061,7 +1061,7 @@ export const MT_CODE_THEME: ThemeDefinition = {
 
 const NEBULA_THEME: ThemeDefinition = {
   id: "mt-nebula",
-  label: "MT Nebula",
+  label: "Quazar Nebula",
   appearance: "dark",
   colors: {
     ...MT_CODE_DARK_THEME_COLORS,

@@ -23,7 +23,7 @@ export const OrchestrationSearchThreadsInput = Schema.Struct({
     Schema.isMaxLength(THREAD_SEARCH_QUERY_MAX_LENGTH),
   ),
   limit: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 50 }))),
-  /** MT Code: search every message of one thread (in-chat search) instead of one best match per thread. */
+  /** Quazar Agents: search every message of one thread (in-chat search) instead of one best match per thread. */
   threadId: Schema.optionalKey(ThreadId),
 });
 export type OrchestrationSearchThreadsInput = typeof OrchestrationSearchThreadsInput.Type;

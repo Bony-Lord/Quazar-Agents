@@ -5,7 +5,7 @@ import {
   type ServerSettingsPatch,
 } from "@t3tools/contracts";
 import { resolveAgentWorkModes } from "@t3tools/shared/agentWorkProfiles";
-import { orderedBuiltInSkills, selectBuiltInSkills } from "@t3tools/shared/builtInSkills";
+import { normalizeSkillPreferences, orderedBuiltInSkills, selectBuiltInSkills } from "@t3tools/shared/builtInSkills";
 import { ArrowDownIcon, ArrowUpIcon, ListOrderedIcon, SlidersHorizontalIcon } from "lucide-react";
 import { useState } from "react";
 import { useEnvironmentSettings, useUpdateEnvironmentSettings } from "../../hooks/useSettings";
@@ -76,8 +76,8 @@ export function AgentPreferences({ area }: { area: Area }) {
       <p className="px-4 pb-3 text-xs leading-relaxed text-muted-foreground">
         {skills
           ? ru
-            ? "Первыми применяются навыки вверху списка. Агент получает до трёх подходящих навыков. Для вызова по имени введи $ и название. Встроенные навыки обновляются вместе с MT Code."
-            : "Higher skills have priority. Up to three matching skills are used. Type $ and a name to select one. Built-in skills update with MT Code."
+            ? "Первыми применяются навыки вверху списка. Агент получает до трёх подходящих навыков. Для вызова по имени введи $ и название. Встроенные навыки обновляются вместе с Quazar Agents."
+            : "Higher skills have priority. Up to three matching skills are used. Type $ and a name to select one. Built-in skills update with Quazar Agents."
           : ru
             ? "Эти настройки применяются к новым сообщениям на выбранном компьютере. Модель увидит их вместе с запросом. Оставь личные данные и ключи за пределами этого поля."
             : "Applies to new messages on this machine. Preferences are sent to the model. Leave credentials and private information out."}
@@ -118,7 +118,7 @@ const english = {
     "Locate entry points, dependencies and nearby tests from a project map.",
   ],
   "token-budget": ["Token budget", "Reuse verified results and read only changes."],
-  "mt-guide": ["Using MT Code", "Check available tools, profiles and permissions before acting."],
+  "qagents-guide": ["Using Quazar Agents", "Check available tools, profiles and permissions before acting."],
   "model-comparison": [
     "Model comparison",
     "Compare equivalent metrics, sources and observed tests.",
@@ -241,7 +241,7 @@ export function AgentPreferencesForm({
   const [ranking, setRanking] = useState<Order | null>(null);
   const [status, setStatus] = useState<"idle" | "saving" | "error" | "saved">("idle");
   const profile = draft ?? settings.agentPersonalization ?? blank;
-  const priority = ranking ?? settings.agentSkillPreferences ?? defaultOrder;
+  const priority = ranking ?? normalizeSkillPreferences(settings.agentSkillPreferences ?? defaultOrder);
   const locked = !canWrite || status === "saving";
   const dirty = skills ? ranking !== null : draft !== null;
   const ordered = orderedBuiltInSkills(priority);

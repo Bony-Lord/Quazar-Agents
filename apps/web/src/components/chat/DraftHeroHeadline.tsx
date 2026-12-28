@@ -472,7 +472,7 @@ export function DraftHeroHeadline({
           {isScratchDraft ? (
             <>What should we work on?</>
           ) : isComputerHome ? (
-            // MT Code: a computer's home folder reads as the machine, not a project to build in.
+            // Quazar Agents: a computer's home folder reads as the machine, not a project to build in.
             canChooseProject ? (
               <>
                 What should we work on in{" "}
