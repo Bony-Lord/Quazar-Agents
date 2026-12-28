@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vite-plus/test";
-import { changedArea } from "./windowGuide.logic";
+import { describe, expect, it, vi } from "vite-plus/test";
+import { changedArea, observeWindow } from "./windowGuide.logic";
 
 const blank = new Uint8ClampedArray(80 * 48 * 4);
 function block(pixels: Uint8ClampedArray, x: number, y: number, w: number, h: number) {
@@ -9,6 +9,50 @@ function block(pixels: Uint8ClampedArray, x: number, y: number, w: number, h: nu
 }
 
 describe("window change localization", () => {
+  it("publishes the final region of a quick burst without waiting for another video frame and discards it on stop", () => {
+    vi.useFakeTimers();
+    try {
+      let callback: (() => void) | undefined;
+      const pixels = blank.slice();
+      const canvas = {
+        getContext: () => ({ drawImage: () => {}, getImageData: () => ({ data: pixels.slice() }) }),
+      };
+      const video = {
+        videoWidth: 480,
+        videoHeight: 270,
+        ownerDocument: { createElement: () => canvas, defaultView: globalThis },
+        requestVideoFrameCallback: (next: () => void) => {
+          callback = next;
+          return 1;
+        },
+        cancelVideoFrameCallback: () => {
+          callback = undefined;
+        },
+      } as unknown as HTMLVideoElement;
+      const seen: number[] = [];
+      const fail = vi.fn();
+      const stop = observeWindow(video, (change) => seen.push(change.region), fail);
+      const change = (x: number, y: number) => {
+        vi.advanceTimersByTime(75);
+        block(pixels, x, y, 6, 6);
+        callback!();
+      };
+      change(3, 3);
+      change(36, 21);
+      change(69, 39);
+      expect(seen).toEqual([0]);
+      vi.advanceTimersByTime(100);
+      expect(seen).toEqual([0, 8]);
+      change(66, 2);
+      stop();
+      vi.advanceTimersByTime(500);
+      expect(seen).toEqual([0, 8]);
+      expect(fail).not.toHaveBeenCalled();
+      expect(callback).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
   it("keeps the active corner despite twenty distant changed pixels on static edges", () => {
     const pixels = blank.slice();
     block(pixels, 60, 3, 17, 11);

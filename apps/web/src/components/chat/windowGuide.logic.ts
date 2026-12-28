@@ -3,6 +3,7 @@ import type { UploadChatImageAttachment } from "@t3tools/contracts";
 const width = 80;
 const height = 48;
 const cells = width * height;
+const hintIntervalMs = 225;
 
 export interface WindowChange {
   left: number;
@@ -29,10 +30,18 @@ function changeBounds(histogram: Uint16Array, count: number) {
 export function changedArea(
   previous: Uint8ClampedArray,
   current: Uint8ClampedArray,
+  columns = new Uint16Array(width),
+  rows = new Uint16Array(height),
 ): WindowChange | null {
-  if (previous.length !== cells * 4 || current.length !== previous.length) return null;
-  const columns = new Uint16Array(width);
-  const rows = new Uint16Array(height);
+  if (
+    previous.length !== cells * 4 ||
+    current.length !== previous.length ||
+    columns.length !== width ||
+    rows.length !== height
+  )
+    return null;
+  columns.fill(0);
+  rows.fill(0);
   let count = 0;
   for (let i = 0; i < cells; i++) {
     const p = i * 4;
@@ -99,29 +108,54 @@ export function observeWindow(
   canvas.height = height;
   const context = canvas.getContext("2d", { willReadFrequently: true, alpha: false });
   if (!context) throw new Error("Missing window sampler");
+  const owner = video.ownerDocument.defaultView;
+  if (!owner) throw new Error("Missing preview window");
+  const columns = new Uint16Array(width);
+  const rows = new Uint16Array(height);
   let previous: Uint8ClampedArray | undefined;
   let lastPaint = -Infinity;
   let handle: number | undefined;
-  const sample = (now: number) => {
+  let pending: WindowChange | undefined;
+  let timer: number | undefined;
+  let stopped = false;
+  const paint = () => {
+    timer = undefined;
+    if (stopped || !pending) return;
+    lastPaint = owner.performance.now();
+    const change = pending;
+    pending = undefined;
+    onChange(change);
+  };
+  const sample = () => {
+    if (stopped) return;
     try {
       if (video.videoWidth && video.videoHeight) {
         context.drawImage(video, 0, 0, width, height);
         const pixels = context.getImageData(0, 0, width, height).data;
-        const area = previous && changedArea(previous, pixels);
+        const area = previous && changedArea(previous, pixels, columns, rows);
         previous = pixels;
-        if (area && now - lastPaint >= 225) {
-          lastPaint = now;
-          onChange(area);
+        // Retain just the newest bounds. A static desktop may never send
+        // another frame after a rapid change, so flush on a one-shot timer.
+        if (area) {
+          pending = area;
+          if (timer === undefined) {
+            const delay = lastPaint + hintIntervalMs - owner.performance.now();
+            if (delay <= 0) paint();
+            else timer = owner.setTimeout(paint, delay);
+          }
         }
       }
-      handle = video.requestVideoFrameCallback(sample);
+      if (!stopped) handle = video.requestVideoFrameCallback(sample);
     } catch {
       onError();
     }
   };
   // A static window may not produce another frame until its first change.
-  sample(performance.now());
+  sample();
   return () => {
+    stopped = true;
+    owner.clearTimeout(timer);
+    pending = undefined;
     if (handle !== undefined) video.cancelVideoFrameCallback(handle);
     previous = undefined;
     canvas.width = 0;
