@@ -31,7 +31,34 @@ export const REMOTE_GATEWAYS = {
   openrouter: { label: "OpenRouter · полный каталог", url: "https://openrouter.ai/api/v1" },
   custom: { label: "Свой сервер", url: "" },
 } as const;
-export const SAMP_MODELS = ["qwen4-35b-a3b", "qwen3-max"] as const;
+// Starter catalog, not a live availability, pricing or subscription claim.
+// Explicit model IDs always take priority over a preset.
+export const SAMP_MODELS = [
+  "deepseek-v4.1-flash-1017",
+  "glm-5.3",
+  "glm-5.3-flash",
+  "deepseek-v4-flash",
+  "grok-chat-fast",
+  "grok-4.7",
+] as const;
+const sampB = (SAMP_MODELS as readonly string[]).concat(
+  "deepseek-v4.1-flash-1214",
+  "gpt-6.1-sol",
+  "gpt-6.2-sol",
+  "gpt-6-luna",
+  "gemini-4-argon",
+  "gemini-4-carbon",
+  "gemini-4-hydrogen",
+  "kimi-k3.1-pro",
+  "subq-savant-1.4",
+);
+const sampA = sampB.concat("gpt-6-astra", "claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5");
+export const SAMP_MODEL_TIERS = {
+  C: SAMP_MODELS,
+  B: sampB,
+  A: sampA,
+  S: sampA.concat("claude-fable-5-2", "gpt-6.3-astra", "gpt-6.2-astra"),
+} as const;
 export type GatewayServiceId = keyof typeof REMOTE_GATEWAYS;
 export const gatewayServices = Object.keys(REMOTE_GATEWAYS) as GatewayServiceId[];
 export const GIGACHAT_PERSONAL_MODELS = [

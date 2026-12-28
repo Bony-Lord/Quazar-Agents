@@ -3,6 +3,7 @@ import { useState } from "react";
 import {
   gatewayServices,
   FREE_CHAT_SERVICES,
+  SAMP_MODEL_TIERS,
   type EnvironmentId,
   type GatewayConnectInput,
 } from "@t3tools/contracts";
@@ -136,6 +137,28 @@ function ConnectionForm({
           onChange={(event) => setApiKey(event.target.value)}
         />
       )}
+      {choice === "samp" && (
+        <fieldset className="flex flex-wrap gap-1.5">
+          <legend className="mb-1.5 text-xs font-medium">{uiText("SAMP tier")}</legend>
+          {Object.entries(SAMP_MODEL_TIERS).map(([tier, ids]) => {
+            const preset = ids.join(", ");
+            const selectedTier = models === preset;
+            return (
+              <Button
+                key={tier}
+                type="button"
+                size="sm"
+                variant={selectedTier ? "default" : "outline"}
+                aria-pressed={selectedTier}
+                disabled={disabled}
+                onClick={() => setModels(preset)}
+              >
+                {tier} · {ids.length}
+              </Button>
+            );
+          })}
+        </fieldset>
+      )}
       <Input
         aria-label="Model IDs"
         value={models}
@@ -147,7 +170,9 @@ function ConnectionForm({
       />
       <div className="text-xs text-muted-foreground">
         {choice === "samp"
-          ? "Qwen connects directly. If you see 403 subscription_required, confirm your subscription in the DotAi bot."
+          ? uiText(
+              "Each SAMP tier includes the tiers below. Availability varies. For 403 subscription_required, confirm your subscription in the DotAi bot.",
+            )
           : choice === "custom"
             ? "Enter comma-separated model IDs. HTTPS and /chat/completions are supported."
             : choice === "gigachat"
