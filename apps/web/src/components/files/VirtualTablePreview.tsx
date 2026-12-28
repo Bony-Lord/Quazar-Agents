@@ -3,6 +3,7 @@ import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "re
 import { observeResize } from "~/lib/observeResize";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { PREVIEW_PAGE_ROWS } from "./largeTextProtocol";
+import { useScrollableZoom } from "../useViewerZoom";
 
 export default function VirtualTablePreview(props: {
   readonly name: string;
@@ -17,6 +18,7 @@ export default function VirtualTablePreview(props: {
   readonly revealRequestId?: number;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const zoom = useScrollableZoom(ref);
   const [left, setLeft] = useState(0);
   const [size, setSize] = useState({ width: 0, height: 600 });
   const { width } = size;
@@ -43,10 +45,10 @@ export default function VirtualTablePreview(props: {
   useLayoutEffect(() => {
     if (!width || !props.header || !measureRef.current || measured) return;
     const widths = [...measureRef.current.querySelectorAll("thead th")].map(
-      (cell) => cell.getBoundingClientRect().width,
+      (cell) => cell.getBoundingClientRect().width / zoom,
     );
     if (widths.length) setMeasured(widths);
-  }, [measured, width, props.header]);
+  }, [measured, width, props.header, zoom]);
   const columnWidth = props.source
     ? 0
     : Math.max(128, Math.min(320, (width - 56) / Math.min(props.columns, 6)));
@@ -75,6 +77,7 @@ export default function VirtualTablePreview(props: {
   return (
     <div
       ref={ref}
+      style={{ zoom }}
       className="relative min-h-0 flex-1 overflow-x-auto contain-strict"
       onScroll={(event) => {
         event.currentTarget.style.setProperty(
@@ -159,6 +162,7 @@ export default function VirtualTablePreview(props: {
           ) : null}
           <ScaledRows
             {...props}
+            zoom={zoom}
             columnsVisible={columns}
             sizes={sizes}
             rowHeader={rowHeader}
@@ -173,6 +177,7 @@ export default function VirtualTablePreview(props: {
 function RowPage(
   props: Parameters<typeof VirtualTablePreview>[0] & {
     page: number;
+    zoom: number;
     columnsVisible: number[];
     sizes: number[];
     rowHeader: number;
@@ -259,11 +264,13 @@ function ScaledRows(props: Omit<Parameters<typeof RowPage>[0], "page">) {
   const ref = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const [layout, setLayout] = useState({ offset: 0, height: 0, rowHeight: 29 });
-  const [top, setTop] = useState(0);
+  const [positionTop, setPositionTop] = useState({ actual: 0, logical: 0 });
+  const setTop = (actual: number) =>
+    setPositionTop((old) => (old.actual === actual ? old : { actual, logical: actual }));
   const handledReveal = useRef<string | null>(null);
   const pendingReveal = useRef<{ row: number; attempts: number } | null>(null);
   const pendingEnd = useRef(false);
-  const position = { top, height: props.viewportHeight };
+  const position = { top: positionTop.logical, height: props.viewportHeight };
   const scrollHeight = Math.min(8_000_000, props.count * 29);
   // Chromium caps a scroll surface at 33 million pixels. Scale the track for
   // multi-million-line logs while retaining real row heights in the viewport.
@@ -286,8 +293,9 @@ function ScaledRows(props: Omit<Parameters<typeof RowPage>[0], "page">) {
     const node = ref.current;
     if (!node || (previous.scale === scale && previous.maxFirst === maxFirst)) return;
     const previousEnd = previous.maxFirst * 29 * previous.scale;
-    let logicalTop = Math.min(previous.maxFirst * 29, node.scrollTop / previous.scale);
-    let remaining = Math.max(0, node.scrollTop - previousEnd);
+    const oldTop = node.scrollTop === positionTop.actual ? position.top : node.scrollTop;
+    let logicalTop = Math.min(previous.maxFirst * 29, oldTop / previous.scale);
+    let remaining = Math.max(0, oldTop - previousEnd);
     // Native-tail pixels cross rows of different heights before returning to the scaled track.
     for (const height of previous.heights) {
       logicalTop += Math.min(1, remaining / height) * 29;
@@ -301,8 +309,12 @@ function ScaledRows(props: Omit<Parameters<typeof RowPage>[0], "page">) {
       remaining = Math.max(0, remaining - 1);
       if (!remaining) break;
     }
-    node.scrollTop = Math.min(maxFirst * 29, logicalTop) * scale + nativeOffset;
-    setTop(node.scrollTop);
+    // The compressed track can have < 1 physical pixel per wrapped row.
+    // Retain its fractional offset across the scroll event caused by this write.
+    const requested = Math.min(maxFirst * 29, logicalTop) * scale + nativeOffset;
+    node.scrollTop = requested;
+    const actual = node.scrollTop;
+    setPositionTop({ actual, logical: Math.abs(actual - requested) < 1 ? requested : actual });
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Scroll the DOM viewport to a requested line after its virtual track has committed.
   useLayoutEffect(() => {
@@ -316,7 +328,7 @@ function ScaledRows(props: Omit<Parameters<typeof RowPage>[0], "page">) {
     if (!node || !props.count || handledReveal.current === key) return;
     const row = Math.min(props.count, Math.max(1, props.revealLine)) - 1;
     node.scrollTop = Math.max(0, (row - headerRows) * 29) * scale;
-    setTop(node.scrollTop);
+    setPositionTop({ actual: node.scrollTop, logical: node.scrollTop });
     pendingEnd.current = false;
     pendingReveal.current = { row, attempts: 0 };
     handledReveal.current = key;
@@ -327,7 +339,14 @@ function ScaledRows(props: Omit<Parameters<typeof RowPage>[0], "page">) {
     29;
   const onWheel = useEffectEvent((event: WheelEvent) => {
     const node = ref.current;
-    if (!node || event.ctrlKey || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
+    if (
+      !node ||
+      event.defaultPrevented ||
+      event.ctrlKey ||
+      event.metaKey ||
+      Math.abs(event.deltaX) > Math.abs(event.deltaY)
+    )
+      return;
     const delta =
       event.deltaY * (event.deltaMode === 1 ? 29 : event.deltaMode === 2 ? node.clientHeight : 1);
     if (!delta) return;
@@ -354,7 +373,9 @@ function ScaledRows(props: Omit<Parameters<typeof RowPage>[0], "page">) {
     if (!node) return;
     const update = () => {
       const row = node.querySelector<HTMLElement>(`[data-preview-row="${first}"]`);
-      const offset = row ? row.getBoundingClientRect().top - node.getBoundingClientRect().top : 0;
+      const offset = row
+        ? (row.getBoundingClientRect().top - node.getBoundingClientRect().top) / props.zoom
+        : 0;
       const height = node.clientHeight;
       const rowHeight = row?.offsetHeight || 29;
       setLayout((old) =>
@@ -365,7 +386,7 @@ function ScaledRows(props: Omit<Parameters<typeof RowPage>[0], "page">) {
     };
     update();
     return observeResize(node, update);
-  }, [first, atStart]);
+  }, [first, atStart, props.zoom]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Correct the DOM scroll position once a requested worker row has loaded and its actual bounds are measurable.
   useLayoutEffect(() => {
     const pending = pendingReveal.current;
@@ -387,7 +408,8 @@ function ScaledRows(props: Omit<Parameters<typeof RowPage>[0], "page">) {
       (layout.height !== content.clientHeight ||
         layout.offset !==
           (firstRow
-            ? firstRow.getBoundingClientRect().top - content.getBoundingClientRect().top
+            ? (firstRow.getBoundingClientRect().top - content.getBoundingClientRect().top) /
+              props.zoom
             : 0))
     )
       return;
@@ -403,7 +425,9 @@ function ScaledRows(props: Omit<Parameters<typeof RowPage>[0], "page">) {
       pendingReveal.current = null;
       return;
     }
-    node.scrollTop += delta * (nativeTail ? 1 : (scale * 29) / Math.max(29, bounds.height));
+    node.scrollTop +=
+      delta *
+      (nativeTail ? 1 / props.zoom : (scale * 29) / Math.max(29 * props.zoom, bounds.height));
     setTop(node.scrollTop);
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Complete End-key scrolling after the final worker row has loaded and its DOM layout has settled.
@@ -421,7 +445,8 @@ function ScaledRows(props: Omit<Parameters<typeof RowPage>[0], "page">) {
         (layout.height !== content.clientHeight ||
           layout.offset !==
             (firstRow
-              ? firstRow.getBoundingClientRect().top - content.getBoundingClientRect().top
+              ? (firstRow.getBoundingClientRect().top - content.getBoundingClientRect().top) /
+                props.zoom
               : 0)))
     )
       return;

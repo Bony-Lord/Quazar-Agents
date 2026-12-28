@@ -12,7 +12,7 @@ const { refresh, refreshHook, assetUrlState, pdfOpens, pdfWorkerUrl } = await vi
     return {
       refresh: vi.fn<() => Promise<string | null>>(),
       refreshHook: { unstable: false },
-      assetUrlState: vi.fn<() => import("~/assets/assetUrls").AssetUrlState>(),
+      assetUrlState: vi.fn<typeof import("~/assets/assetUrls").useAssetUrlState>(),
       pdfOpens: [] as Array<(task: import("pdfjs-dist").PDFDocumentLoadingTask) => void>,
       pdfWorkerUrl: URL.createObjectURL(new Blob([source], { type: "text/javascript" })),
     };
@@ -26,7 +26,10 @@ vi.mock(import("pdfjs-dist/build/pdf.worker.min.mjs?url"), () => ({
 vi.mock(import("~/assets/assetUrls"), async (original) => ({
   ...(await original()),
   useAssetUrlRefresh: () => (refreshHook.unstable ? () => refresh() : refresh),
-  useAssetUrlState: assetUrlState,
+  // An embedded preview without an asset (e.g. Mermaid) must not inherit the
+  // previous workspace file's temporary URL, even when running the whole suite.
+  useAssetUrlState: (...args) =>
+    args[0] && args[1] ? assetUrlState(...args) : { _tag: "Loading" },
 }));
 // Hands each document pdf.js opens to the PDF test, which awaits its load instead of a poll window.
 vi.mock(import("./pdfDocument"), async (original) => {
@@ -600,7 +603,9 @@ describe("large text preview recovery", () => {
       await vi.waitFor(() => expect(screen.container.textContent).toContain("original"));
       // A cold worker can take longer than waitFor allows to load and index on CI.
       await indexed[0];
-      await vi.waitFor(() => expect(screen.container.textContent).toContain("1,000 lines"));
+      await vi.waitFor(() =>
+        expect(screen.container.textContent).toContain(`${(1_000).toLocaleString()} lines`),
+      );
       const viewport = screen.container.querySelector<HTMLElement>('[tabindex="0"]')!;
       await act(() =>
         viewport.dispatchEvent(
@@ -1206,7 +1211,9 @@ describe("attachment HTML preview recovery", () => {
       />,
     );
     await toggleMode(screen, "Show HTML source");
-    await vi.waitFor(() => expect(alert(screen)?.textContent).toContain("not UTF-8"));
+    await vi.waitFor(() =>
+      expect(alert(screen)?.textContent).toContain("This file is not valid UTF-8 or UTF-16 text."),
+    );
 
     await toggleMode(screen, "Show rendered page");
     expect(alert(screen)).toBeNull();
@@ -1215,6 +1222,23 @@ describe("attachment HTML preview recovery", () => {
 });
 
 describe("document output sanitization", () => {
+  it("scales a sandboxed document through the native menu without replacing its source", async () => {
+    await using screen = await render(<DocumentPages html="<p>Read here</p>" name="Book" />);
+    const frame = screen.container.querySelector("iframe")!;
+    const source = frame.srcdoc;
+    frame.focus();
+    await userEvent.hover(frame);
+    const send = (detail: string) =>
+      window.dispatchEvent(new CustomEvent("mt-viewer-zoom", { detail, cancelable: true }));
+    await act(() => expect(send("in")).toBe(false));
+    expect(frame.style.zoom).toBe("1.25");
+    expect(frame.srcdoc).toBe(source);
+    expect(frame.getAttribute("sandbox")).toBe("");
+    expect(frame.contentDocument).toBeNull();
+    await act(() => expect(send("reset")).toBe(false));
+    expect(frame.style.zoom).toBe("1");
+    expect(screen.container.querySelector("iframe")).toBe(frame);
+  });
   it("fits saved HTML outputs to their content and resizes when the content changes", async () => {
     await using screen = await render(
       <DocumentPages html="<table><tr><td>42</td></tr></table>" name="Output" output />,

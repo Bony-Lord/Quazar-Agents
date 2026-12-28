@@ -1,4 +1,5 @@
 import { expect, it, vi } from "vite-plus/test";
+import { userEvent } from "vite-plus/test/browser";
 import { render } from "../../../test/render";
 import "~/index.css";
 
@@ -79,6 +80,68 @@ function testPdf(
     .join("")}trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
   return new Blob([source], { type: "application/pdf" });
 }
+
+it("keeps the PDF point under the pointer and routes menu zoom only to the focused reader", async () => {
+  const url = URL.createObjectURL(
+    testPdf([{ box: "0 0 612 1200", rotate: 0, text: "BT /F1 20 Tf 30 70 Td (Example) Tj ET" }]),
+  );
+  try {
+    const container = document.createElement("div");
+    container.style.cssText = "display:flex;width:480px;height:370px";
+    await using screen = await render(<PdfViewer src={url} title="Zoom test" />, { container });
+    const region = screen.container.querySelector<HTMLElement>('[role="region"]')!;
+    const canvas = () => region.querySelector("canvas")!;
+    await vi.waitFor(
+      () => expect(canvas().getBoundingClientRect().width).toBe(region.clientWidth - 32),
+      { timeout: 10000 },
+    );
+    const width = canvas().getBoundingClientRect().width;
+    region.scrollTop = 90;
+    const box = region.getBoundingClientRect();
+    const point = { clientX: box.left + 130, clientY: box.top + 111 };
+    const anchor = () => {
+      const bounds = canvas().getBoundingClientRect();
+      return [
+        (point.clientX - bounds.left) / bounds.width,
+        (point.clientY - bounds.top) / bounds.height,
+      ];
+    };
+    const original = anchor();
+    const wheel = (ctrlKey: boolean) =>
+      region.dispatchEvent(
+        new WheelEvent("wheel", {
+          ctrlKey,
+          deltaY: -100,
+          bubbles: true,
+          cancelable: true,
+          ...point,
+        }),
+      );
+    expect(wheel(false)).toBe(true);
+    expect(wheel(true)).toBe(false);
+    await vi.waitFor(() => expect(canvas().getBoundingClientRect().width).toBeGreaterThan(width));
+    expect(anchor()[0]).toBeCloseTo(original[0]!, 2);
+    expect(anchor()[1]).toBeCloseTo(original[1]!, 2);
+    const menu = (detail: string) =>
+      window.dispatchEvent(new CustomEvent("mt-viewer-zoom", { detail, cancelable: true }));
+    region.focus();
+    await userEvent.hover(region);
+    expect(menu("reset")).toBe(false);
+    await vi.waitFor(() => expect(canvas().getBoundingClientRect().width).toBe(width));
+    expect(region.scrollLeft).toBe(0);
+    const search = screen.container.querySelector<HTMLInputElement>("input")!;
+    search.focus();
+    await userEvent.hover(search);
+    expect(
+      search.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "+", bubbles: true, cancelable: true }),
+      ),
+    ).toBe(true);
+    expect(canvas().getBoundingClientRect().width).toBe(width);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+});
 
 it("fits the width, then finds split and rotated text and jumps to its page", async () => {
   const url = URL.createObjectURL(testPdf());

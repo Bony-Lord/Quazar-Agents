@@ -1,5 +1,6 @@
 /* oxlint-disable react/no-array-index-key -- A page keeps its ordinal throughout incremental layout. */
 import { observeResize } from "~/lib/observeResize";
+import { nextViewerScale, useViewerZoom, zoomAroundItem } from "../../useViewerZoom";
 import {
   useEffect,
   useImperativeHandle,
@@ -36,6 +37,29 @@ export function OfficePages(props: {
   const [width, setWidth] = useState(0);
   const [settledWidth, setSettledWidth] = useState(0);
   const [mounted, setMounted] = useState(6);
+  const [zoom, setZoom] = useState(1);
+  const [rasterZoom, setRasterZoom] = useState(1);
+  useViewerZoom(scroller, (request) => {
+    const root = scroller.current;
+    const next = nextViewerScale(request, zoom, 0.5, 3);
+    if (!root || zoom === next) return;
+    const point = typeof request === "object" ? request.point : undefined;
+    const bounds = root.getBoundingClientRect();
+    const hit = document
+      .elementFromPoint(
+        point?.x ?? bounds.left + root.clientWidth / 2,
+        point?.y ?? bounds.top + root.clientHeight / 2,
+      )
+      ?.closest<HTMLElement>("[data-office-page]");
+    const item = hit && root.contains(hit) ? hit : root.firstElementChild;
+    if (item instanceof HTMLElement) zoomAroundItem(root, item, point, () => setZoom(next));
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Coalesce rapid pinch events before repainting the full-resolution Word and slide canvases.
+  useEffect(() => {
+    if (zoom === rasterZoom) return;
+    const timer = setTimeout(() => setRasterZoom(zoom), 120);
+    return () => clearTimeout(timer);
+  }, [zoom, rasterZoom]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Observe the scroll container width and debounce raster resizing, releasing the observer and timer on unmount.
   useEffect(() => {
     const root = scroller.current;
@@ -67,14 +91,15 @@ export function OfficePages(props: {
         const page = props.pages[index];
         if (row && page)
           scroller.current?.scrollTo({
-            top: row.offsetTop + y * Math.min(1, Math.max(0, width - 48) / page.width) - 24,
+            top: row.offsetTop + y * Math.min(1, Math.max(0, width - 48) / page.width) * zoom - 24,
           });
       },
-    [props.pages, width],
+    [props.pages, width, zoom],
   );
   return (
     <div
       ref={scroller}
+      tabIndex={0}
       className="relative min-h-0 flex-1 overflow-auto bg-muted/60"
       data-office-pages
       onScroll={() => {
@@ -87,7 +112,9 @@ export function OfficePages(props: {
           props.onPageChange(Math.min(mounted, props.pages.length) - 1);
           return;
         }
-        for (const [index, row] of [...rows.current].sort(([a], [b]) => a - b)) {
+        for (let index = 0; index < Math.min(mounted, props.pages.length); index++) {
+          const row = rows.current.get(index);
+          if (!row) continue;
           if (row.offsetTop + row.offsetHeight > root.scrollTop + 24) {
             props.onPageChange(index);
             break;
@@ -95,7 +122,7 @@ export function OfficePages(props: {
         }
       }}
     >
-      <div className="flex flex-col items-center gap-4 py-6">
+      <div className="flex w-max min-w-full flex-col items-center gap-4 px-6 py-6">
         {props.pages.slice(0, mounted).map((page, index) => (
           <OfficePage
             key={index}
@@ -106,8 +133,10 @@ export function OfficePages(props: {
               if (el) rows.current.set(index, el);
               else rows.current.delete(index);
             }}
-            scale={Math.min(1, Math.max(0, width - 48) / page.width)}
-            rasterScale={Math.min(1, Math.max(0, (settledWidth || width) - 48) / page.width)}
+            scale={Math.min(1, Math.max(0, width - 48) / page.width) * zoom}
+            rasterScale={
+              Math.min(1, Math.max(0, (settledWidth || width) - 48) / page.width) * rasterZoom
+            }
             {...props}
           />
         ))}
@@ -189,6 +218,7 @@ function OfficePage(props: {
           register(el);
         }}
         role="group"
+        data-office-page=""
         aria-label={`${label} ${index + 1}`}
         className="relative shrink-0 shadow-md"
         style={{

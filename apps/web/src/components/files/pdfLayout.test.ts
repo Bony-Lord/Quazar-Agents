@@ -61,6 +61,19 @@ describe("mixed-height page layout", () => {
     expect(pdfPageScrollTop(offsets, 7)).toBe(0);
   });
 
+  it("keeps the end of a long report visible during reflow, including exact page boundaries", () => {
+    const pages = Array.from({ length: 2000 }, (_, i) => (i % 2 ? 1.5 : 0.5));
+    const all = pdfPageOffsets(pages, 400);
+    expect(currentPdfPage(all, pages.length, all.at(-1)! + 1)).toBe(1999);
+    expect(currentPdfPage([16], 0, 0)).toBe(0);
+    for (const pos of [0, 245.3, all[1480]! + 500, all[1987]!, all.at(-1)! - 600]) {
+      const expected = pages.flatMap((ratio, index) =>
+        all[index + 1]! >= pos - 500 && all[index]! <= pos + 1500 ? [{ index, ratio }] : [],
+      );
+      expect(visiblePdfPages(pages, all, pos, 500)).toEqual(expected);
+    }
+  });
+
   it("mounts pages within a viewport above and two below", () => {
     const indexes = (scrollTop: number, height: number) =>
       visiblePdfPages(ratios, offsets, scrollTop, height).map((page) => page.index);

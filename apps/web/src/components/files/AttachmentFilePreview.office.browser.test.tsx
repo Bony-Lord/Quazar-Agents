@@ -1,4 +1,5 @@
 import { act, render } from "../../../test/render";
+import { userEvent } from "vite-plus/test/browser";
 import { expect, it, vi } from "vite-plus/test";
 import "~/index.css";
 
@@ -267,6 +268,21 @@ it("reports the final slide at maximum scroll after page visibility changes", as
   );
   const scroller = screen.container.querySelector<HTMLElement>("[data-office-pages]")!;
   await vi.waitFor(() => expect(scroller.scrollHeight).toBeGreaterThan(scroller.clientHeight));
+  const slide = scroller.querySelector<HTMLElement>('[role="group"]')!;
+  const initial = slide.getBoundingClientRect().width;
+  expect(
+    scroller.dispatchEvent(
+      new WheelEvent("wheel", { ctrlKey: true, deltaY: -150, bubbles: true, cancelable: true }),
+    ),
+  ).toBe(false);
+  await vi.waitFor(() => expect(slide.getBoundingClientRect().width).toBeGreaterThan(initial));
+  expect(scroller.scrollWidth).toBeGreaterThan(scroller.clientWidth);
+  scroller.focus();
+  await userEvent.hover(scroller);
+  scroller.dispatchEvent(
+    new KeyboardEvent("keydown", { key: "0", ctrlKey: true, bubbles: true, cancelable: true }),
+  );
+  await vi.waitFor(() => expect(slide.getBoundingClientRect().width).toBeCloseTo(initial, 0));
   await act(() => {
     scroller.scrollTop = scroller.scrollHeight;
   });

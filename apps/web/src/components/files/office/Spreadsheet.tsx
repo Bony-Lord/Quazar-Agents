@@ -14,6 +14,7 @@ import {
   type CellAddr,
 } from "@betteroffice/xlsx/headless";
 import { FileSurfaceLoading, FileSurfaceNotice } from "../fileSurfaceChrome";
+import { useScrollableZoom } from "../../useViewerZoom";
 import type { WorkbookView } from "../officePreviewProtocol";
 import { createWorkerClient, SupersededError } from "./worker-rpc";
 import type { SheetLayout, SheetMethods, SheetFrameRequest, SheetTab } from "./sheet-protocol";
@@ -163,6 +164,7 @@ function SpreadsheetGrid(props: {
 }) {
   const { onNavigate, layout, engine, initialCell } = props;
   const scroller = useRef<HTMLDivElement>(null);
+  const zoom = useScrollableZoom(scroller);
   const canvas = useRef<HTMLCanvasElement>(null);
   const spacer = useRef<HTMLDivElement>(null);
   const columnHeaderBand = useRef<HTMLDivElement>(null);
@@ -245,8 +247,11 @@ function SpreadsheetGrid(props: {
       space.style.width = `${headers.width + width}px`;
       space.style.height = `${headers.height + height}px`;
     };
+    // Keep the installed worker, anchor cell and selection through zoom changes.
+    // DOMRect and pointer coordinates are physical CSS pixels, grid coordinates are logical.
+    const scale = () => Number(root.style.zoom) || 1;
     const paint = () => {
-      const ratio = window.devicePixelRatio || 1;
+      const ratio = (window.devicePixelRatio || 1) * scale();
       const width = root.clientWidth;
       const height = root.clientHeight;
       const size = { width: width - headers.width, height: height - headers.height };
@@ -325,9 +330,11 @@ function SpreadsheetGrid(props: {
       ) {
         target.width = Math.round(width * ratio);
         target.height = Math.round(height * ratio);
-        target.style.width = `${width}px`;
-        target.style.height = `${height}px`;
       }
+      // The physical backing size can stay constant when CSS zoom and the
+      // viewport dimensions change in opposite directions.
+      if (target.style.width !== `${width}px`) target.style.width = `${width}px`;
+      if (target.style.height !== `${height}px`) target.style.height = `${height}px`;
       if (!painted) {
         context.fillStyle = "#fff";
         context.fillRect(0, 0, target.width, target.height);
@@ -438,11 +445,17 @@ function SpreadsheetGrid(props: {
         })
         .catch(() => undefined);
     };
+    const gridPoint = (event: PointerEvent) => {
+      const rect = target.getBoundingClientRect();
+      const factor = scale();
+      return {
+        x: (event.clientX - rect.left) / factor - headers.width,
+        y: (event.clientY - rect.top) / factor - headers.height,
+      };
+    };
     const hit = (event: PointerEvent) => {
       if (!grid) return;
-      const rect = target.getBoundingClientRect();
-      const x = event.clientX - rect.left - headers.width;
-      const y = event.clientY - rect.top - headers.height;
+      const { x, y } = gridPoint(event);
       const frame = painted?.frame;
       if (
         frame &&
@@ -459,9 +472,7 @@ function SpreadsheetGrid(props: {
     };
     const resizeHit = (event: PointerEvent) => {
       if (!grid || resizingPending) return;
-      const rect = target.getBoundingClientRect();
-      const x = event.clientX - rect.left - headers.width;
-      const y = event.clientY - rect.top - headers.height;
+      const { x, y } = gridPoint(event);
       const axis: "row" | "column" | undefined =
         x >= 0 && y < 0 ? "column" : y >= 0 && x < 0 ? "row" : undefined;
       if (!axis) return;
@@ -520,7 +531,7 @@ function SpreadsheetGrid(props: {
       if (resizing) {
         if (event.pointerId !== resizing.pointerId) return;
         const point = resizing.axis === "column" ? event.clientX : event.clientY;
-        resizing.delta = Math.round(point - resizing.start);
+        resizing.delta = Math.round((point - resizing.start) / scale());
         schedule();
         return;
       }
@@ -707,6 +718,7 @@ function SpreadsheetGrid(props: {
     <div className="relative flex min-h-0 flex-1">
       <div
         ref={scroller}
+        style={{ zoom }}
         dir="ltr"
         tabIndex={0}
         role="grid"

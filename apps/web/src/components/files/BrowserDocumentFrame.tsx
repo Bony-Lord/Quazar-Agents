@@ -33,6 +33,7 @@ import {
 } from "react";
 import { isElectron } from "~/env";
 import { FileSurfaceLoading } from "./fileSurfaceChrome";
+import { useFrameZoom } from "../useViewerZoom";
 import type { PdfViewState } from "./PdfViewer";
 
 import { useOpenLink } from "~/browser/useOpenLink";
@@ -164,12 +165,15 @@ export function BrowserDocumentFrame(props: {
 // URL renewals must not discard form input or scroll; a new key mounts a fresh document.
 function FileDocument(props: { readonly src: string; readonly title: string }) {
   const [src] = useState(props.src);
+  const frame = useRef<HTMLIFrameElement>(null);
+  const { zoom } = useFrameZoom(frame);
   return (
     <iframe
+      ref={frame}
       src={src}
       title={props.title}
       className="min-h-0 flex-1 border-0"
-      style={{ backgroundColor: "Canvas" }}
+      style={{ backgroundColor: "Canvas", zoom }}
       sandbox="allow-scripts allow-forms allow-popups allow-downloads"
     />
   );
@@ -187,6 +191,7 @@ export function HtmlRenderDocument(props: {
 }) {
   const theme = useHtmlRenderTheme();
   const frameRef = useRef<HTMLIFrameElement>(null);
+  const { zoom } = useFrameZoom(frameRef, !props.onContentHeight);
   const [src] = useState(() => `${props.src.split("#", 1)[0]}${htmlRenderThemeFragment(theme)}`);
   const [loaded, setLoaded] = useState(false);
   const [expandedImage, setExpandedImage] = useState<ExpandedImagePreview | null>(null);
@@ -335,7 +340,7 @@ export function HtmlRenderDocument(props: {
         }}
         // Match the blank document's scheme to avoid dark-mode white flashes, then follow the app after load.
         className={cn("border-0 scheme-light", props.className)}
-        style={loaded ? { colorScheme: theme.appearance } : undefined}
+        style={{ colorScheme: loaded ? theme.appearance : undefined, zoom }}
       />
       {expandedImage !== null ? (
         <ExpandedImageDialog preview={expandedImage} onClose={() => setExpandedImage(null)} />

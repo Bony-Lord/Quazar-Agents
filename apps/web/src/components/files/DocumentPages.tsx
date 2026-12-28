@@ -3,6 +3,7 @@ import { MinusIcon, PlusIcon, RotateCcwIcon } from "lucide-react";
 import { FileSurfaceAction } from "./fileSurfaceChrome";
 import { useEffect, useRef, useState } from "react";
 import { useTheme } from "~/hooks/useTheme";
+import { useFrameZoom } from "../useViewerZoom";
 import { observeResize } from "~/lib/observeResize";
 
 export function sanitizeDocumentHtml(source: string): string {
@@ -85,15 +86,19 @@ export default function DocumentPages(props: {
     setColors(documentColors());
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Theme values invalidate the palette read from the host DOM.
   }, [theme, resolvedTheme, themeHalves]);
-  const [zoom, setZoom] = useState(1);
+  const frame = useRef<HTMLIFrameElement>(null);
+  const { zoom, setZoom } = useFrameZoom(frame, !props.output);
   const [outputHeight, setOutputHeight] = useState(0);
   const stopObserving = useRef<(() => void) | null>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Disconnect the iframe body's resize observer when the document unmounts.
   useEffect(() => () => stopObserving.current?.(), []);
   const html = sanitizeDocumentHtml(props.html);
-  const srcDoc = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><style>:root{color-scheme:${resolvedTheme}}html{background:${colors[0]};color:${colors[1]};font:${15 * zoom}px/1.65 system-ui,sans-serif}body{box-sizing:border-box;margin:${props.output ? "0" : "20px auto"};padding:${props.output ? "16px" : "32px"};width:${props.output ? "100%" : "calc(100% - 40px)"};max-width:${860 * zoom}px;min-height:${props.output ? "0" : "calc(100vh - 40px)"};display:flow-root;background:${colors[2]};overflow-wrap:anywhere}h1,h2,h3{line-height:1.25}img{max-width:100%;height:auto}table{border-collapse:collapse;min-width:100%;max-width:100%}td,th{border:1px solid ${colors[3]};padding:6px 12px;text-align:left}th{background:${colors[0]}}tr:nth-child(even){background:${colors[0]}}pre,span[data-odf-whitespace]{white-space:pre-wrap}*{scrollbar-width:thin}${props.output ? "" : "@media(max-width:420px){body{padding:20px;width:calc(100% - 24px);margin:12px auto}}"}</style></head><body>${html}</body></html>`;
+  const srcDoc = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><style>:root{color-scheme:${resolvedTheme}}html{background:${colors[0]};color:${colors[1]};font:15px/1.65 system-ui,sans-serif}body{box-sizing:border-box;margin:${props.output ? "0" : "20px auto"};padding:${props.output ? "16px" : "32px"};width:${props.output ? "100%" : "calc(100% - 40px)"};max-width:860px;min-height:${props.output ? "0" : "calc(100vh - 40px)"};display:flow-root;background:${colors[2]};overflow-wrap:anywhere}h1,h2,h3{line-height:1.25}img{max-width:100%;height:auto}table{border-collapse:collapse;min-width:100%;max-width:100%}td,th{border:1px solid ${colors[3]};padding:6px 12px;text-align:left}th{background:${colors[0]}}tr:nth-child(even){background:${colors[0]}}pre,span[data-odf-whitespace]{white-space:pre-wrap}*{scrollbar-width:thin}${props.output ? "" : "@media(max-width:420px){body{padding:20px;width:calc(100% - 24px);margin:12px auto}}"}</style></head><body>${html}</body></html>`;
   return (
-    <>
+    <div
+      data-zoom-surface={props.output ? undefined : ""}
+      className={props.output ? "contents" : "flex min-h-0 flex-1 flex-col"}
+    >
       {!props.output ? (
         <div className="flex min-h-10 shrink-0 flex-wrap items-center gap-1 border-b border-border/60 px-3 py-1 text-xs text-muted-foreground">
           <span className="min-w-0 flex-1 text-muted-foreground tabular-nums" role="status">
@@ -124,6 +129,7 @@ export default function DocumentPages(props: {
         </div>
       ) : null}
       <iframe
+        ref={frame}
         title={props.name}
         srcDoc={srcDoc}
         // Same-origin access lets the parent measure saved output; scripts remain blocked.
@@ -137,9 +143,9 @@ export default function DocumentPages(props: {
           stopObserving.current = observeResize(body, measure);
           measure();
         }}
-        style={props.output ? { height: outputHeight } : undefined}
+        style={props.output ? { height: outputHeight } : { zoom }}
         className={props.output ? "block w-full border-0" : "min-h-0 flex-1 border-0"}
       />
-    </>
+    </div>
   );
 }

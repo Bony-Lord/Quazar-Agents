@@ -10,6 +10,7 @@ import { TextLayer, type PDFDocumentProxy } from "pdfjs-dist";
 import { ChevronDownIcon, ChevronUpIcon, MinusIcon, PlusIcon, ScanIcon } from "lucide-react";
 import { Input } from "~/components/ui/input";
 import { observeResize } from "~/lib/observeResize";
+import { nextViewerScale, useViewerZoom, type ZoomPoint } from "../useViewerZoom";
 import { FileSurfaceAction, FileSurfaceFailure, FileSurfaceLoading } from "./fileSurfaceChrome";
 import { readBoundedDocument } from "./readBoundedDocument";
 import { openPdf } from "./pdfDocument";
@@ -22,6 +23,7 @@ import {
   pdfPageText,
   pdfPageWidth,
   pdfRestoredScrollTop,
+  pdfZoomAnchor,
   PDF_MAX_ZOOM,
   PDF_MIN_ZOOM,
   stepPdfZoom,
@@ -157,7 +159,9 @@ export default function PdfViewer(props: {
   const [match, setMatch] = useState(0);
   const scroll = useRef<HTMLDivElement>(null);
   const find = useRef<HTMLInputElement>(null);
-  const zoomAnchor = useRef<{ page: number; offset: number; width: number } | null>(null);
+  const zoomAnchor = useRef<{ page: number; u: number; v: number; x: number; y: number } | null>(
+    null,
+  );
   const initialPage = initialView.page;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Own the PDF fetch, load timeout, and pdf.js document task across source changes, retries, and unmounts.
   useEffect(() => {
@@ -268,23 +272,42 @@ export default function PdfViewer(props: {
   const showPage = (index: number) => {
     scroll.current?.scrollTo({ top: pdfPageScrollTop(offsets, index) });
   };
-  const changeZoom = (value: number | null) => {
+  const changeZoom = (value: number | null, point?: ZoomPoint) => {
+    const node = scroll.current;
+    if (!node || !pdf || zoom === value) return;
+    const bounds = node.getBoundingClientRect();
+    const x = point ? point.x - bounds.left : node.clientWidth / 2;
+    const y = point ? point.y - bounds.top : 0;
+    const page = point ? pdfZoomAnchor(offsets, node.scrollTop, y) : current;
+    // Store fractions of the page, excluding the fixed inter-page gaps.
     zoomAnchor.current = {
-      page: current,
-      offset: (scroll.current?.scrollTop ?? 0) - (offsets[current]! - 16),
-      width,
+      page,
+      x,
+      y,
+      u: (node.scrollLeft + x - Math.max(16, (node.clientWidth - width) / 2)) / width,
+      v: (node.scrollTop + y - offsets[page]!) / width,
     };
     setZoom(value);
   };
+  useViewerZoom(scroll, (request) => {
+    if (request === "reset") changeZoom(null);
+    else if (typeof request === "object")
+      changeZoom(nextViewerScale(request, scale, PDF_MIN_ZOOM, PDF_MAX_ZOOM), request.point);
+    else changeZoom(stepPdfZoom(scale, request === "in" ? 1 : -1));
+  });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Restore the DOM scroll anchor after the new zoom width has committed to page layout.
   useLayoutEffect(() => {
     const anchor = zoomAnchor.current;
     zoomAnchor.current = null;
     const node = scroll.current;
     if (!node || !pdf) return;
-    if (anchor && anchor.width !== width) {
+    if (anchor) {
       node.scrollTo({
-        top: offsets[anchor.page]! - 16 + (anchor.offset * width) / anchor.width,
+        top: offsets[anchor.page]! + anchor.v * width - anchor.y,
+        left:
+          zoom === null
+            ? 0
+            : Math.max(16, (node.clientWidth - width) / 2) + anchor.u * width - anchor.x,
       });
     }
     saveView(node, anchor !== null);
@@ -348,7 +371,7 @@ export default function PdfViewer(props: {
     };
   }, [pdf, query]);
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+    <div data-zoom-surface="" className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
       <div className="flex min-h-10 shrink-0 flex-wrap items-center gap-1 border-b border-border/60 px-2 py-1 text-xs">
         <span className="mr-auto px-1 tabular-nums" aria-live="polite">
           {pdf ? `${current + 1} / ${pdf.numPages} page${pdf.numPages === 1 ? "" : "s"}` : "PDF"}

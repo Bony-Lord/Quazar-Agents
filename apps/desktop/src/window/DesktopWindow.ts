@@ -530,8 +530,23 @@ export const make = Effect.gen(function* () {
   const zoomWindow = Effect.fn("desktop.window.zoomWindow")(function* (
     window: Electron.BrowserWindow,
     direction: MainWindowZoomDirection,
+    source: "menu" | "wheel" = "menu",
   ) {
     const webContents = window.webContents;
+    // Sandboxed documents do not bubble wheel events to the outer renderer.
+    // Ask the host which viewer owns the command without entering a child frame.
+    if (!webContents.isLoadingMainFrame()) {
+      const command = direction === "in" ? "in" : direction === "out" ? "out" : "reset";
+      const event = source === "menu" ? "mt-viewer-zoom" : "mt-viewer-wheel";
+      const fallThrough = yield* Effect.promise(() =>
+        webContents
+          .executeJavaScript(
+            `window.dispatchEvent(new CustomEvent("${event}",{cancelable:true,detail:"${command}"}))`,
+          )
+          .catch(() => true),
+      );
+      if (fallThrough === false || window.isDestroyed() || webContents.isDestroyed()) return;
+    }
     webContents.setZoomLevel(
       direction === "reset" ? 0 : webContents.getZoomLevel() + (direction === "in" ? 0.5 : -0.5),
     );
@@ -1000,7 +1015,7 @@ export const make = Effect.gen(function* () {
     // Ctrl+wheel bypasses menus; guest contents emit their own zoom-changed event.
     window.webContents.on("zoom-changed", (_event, direction) => {
       if (window.isDestroyed()) return;
-      runFork(zoomWindow(window, direction));
+      runFork(zoomWindow(window, direction, "wheel"));
     });
 
     // The renderer titles the window after the open thread; only a blank title

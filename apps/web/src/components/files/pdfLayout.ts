@@ -25,10 +25,25 @@ export function pdfPageOffsets(ratios: readonly number[], width: number) {
   return result;
 }
 
+// Page ends are ordered. Search only once at the top of the visible range
+// instead of walking every page twice per scroll event.
+function pageAtOffset(offsets: readonly number[], count: number, y: number) {
+  let low = 0;
+  let high = count;
+  while (low < high) {
+    const mid = Math.floor((low + high) / 2);
+    if (offsets[mid + 1]! <= y) low = mid + 1;
+    else high = mid;
+  }
+  return Math.max(0, Math.min(low, count - 1));
+}
+
 export function currentPdfPage(offsets: readonly number[], pageCount: number, scrollTop: number) {
-  for (let index = 0; index < pageCount; index++)
-    if (offsets[index + 1]! > scrollTop + PDF_PAGE_GAP + 1) return index;
-  return 0;
+  return pageAtOffset(offsets, pageCount, scrollTop + PDF_PAGE_GAP + 1);
+}
+
+export function pdfZoomAnchor(offsets: readonly number[], scrollTop: number, pointY: number) {
+  return pageAtOffset(offsets, offsets.length - 1, scrollTop + pointY);
 }
 
 /** Pages within one viewport above and two below the visible area stay mounted. */
@@ -38,12 +53,17 @@ export function visiblePdfPages(
   scrollTop: number,
   viewportHeight: number,
 ) {
-  return ratios.flatMap((ratio, index) =>
-    offsets[index + 1]! >= scrollTop - viewportHeight &&
-    offsets[index]! <= scrollTop + viewportHeight * 3
-      ? [{ index, ratio }]
-      : [],
-  );
+  const first = Math.max(0, pageAtOffset(offsets, ratios.length, scrollTop - viewportHeight) - 1);
+  const visible = [];
+  for (
+    let index = first;
+    index < ratios.length && offsets[index]! <= scrollTop + viewportHeight * 3;
+    index++
+  ) {
+    if (offsets[index + 1]! >= scrollTop - viewportHeight)
+      visible.push({ index, ratio: ratios[index]! });
+  }
+  return visible;
 }
 
 export function pdfPageScrollTop(offsets: readonly number[], index: number) {

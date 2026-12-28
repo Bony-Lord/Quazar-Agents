@@ -7,6 +7,7 @@ import {
 } from "../../lib/windowControlsOverlay";
 
 import { AttachmentImage } from "../media/AttachmentImage";
+import { nextViewerScale, useViewerZoom } from "../useViewerZoom";
 
 const MAX_ZOOM = 8;
 
@@ -132,32 +133,21 @@ export function ZoomableImage({
     viewport.scrollTop = anchorY * clamped - (clientY - resized.top);
   };
 
-  const attachViewport = (viewport: HTMLDivElement) => {
-    viewportRef.current = viewport;
-    // Trackpad pinch arrives as a ctrlKey wheel; plain wheels pan through native overflow scrolling.
-    // React's onWheel is passive and cannot stop the browser's own page zoom.
-    const wheel = (event: WheelEvent) => {
-      if (!event.ctrlKey || event.deltaY === 0) return;
-      event.preventDefault();
-      const delta =
-        event.deltaY *
-        (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? viewport.clientHeight : 1);
-      changeZoom(zoom * Math.exp(-delta * 0.01), {
-        x: event.clientX,
-        y: event.clientY,
-      });
-    };
-    viewport.addEventListener("wheel", wheel, { passive: false });
-    return () => {
-      viewport.removeEventListener("wheel", wheel);
-      viewportRef.current = null;
-    };
-  };
+  useViewerZoom(
+    viewportRef,
+    (request) => {
+      changeZoom(
+        nextViewerScale(request, zoom, 1, MAX_ZOOM, 1.5),
+        typeof request === "object" ? request.point : undefined,
+      );
+    },
+    { modal: true, wheelRate: 0.01 },
+  );
 
   return (
     <div className="min-w-0">
       <div
-        ref={attachViewport}
+        ref={viewportRef}
         role="region"
         aria-label={`${name}, zoomable image`}
         aria-description="Click to zoom in or return to fit. Pinch or Ctrl+scroll to zoom, scroll or drag to pan. Use Enter to toggle zoom, plus or minus to zoom, and 0 to fit."
@@ -179,15 +169,6 @@ export function ZoomableImage({
           if (event.key === "Enter" || event.key === " ") {
             event.preventDefault();
             if (!event.repeat) changeZoom(zoom > 1 ? 1 : 2);
-          } else if (event.key === "+" || event.key === "=") {
-            event.preventDefault();
-            changeZoom(zoom * 1.5);
-          } else if (event.key === "-") {
-            event.preventDefault();
-            changeZoom(zoom / 1.5);
-          } else if (event.key === "0") {
-            event.preventDefault();
-            changeZoom(1);
           }
         }}
         onPointerDown={(event) => {

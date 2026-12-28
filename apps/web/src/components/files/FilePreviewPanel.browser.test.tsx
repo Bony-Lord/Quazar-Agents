@@ -364,6 +364,34 @@ describe("workspace document previews", () => {
 });
 
 describe("rendered Markdown select all", () => {
+  it("scales only the rendered document and keeps the editor shortcut outside it", async () => {
+    using _settings = setup();
+    await using screen = await render(
+      <>
+        <input aria-label="Outside" />
+        {markdownPreview(false, "Rendered file body.\n")}
+      </>,
+    );
+    const body = screen.getByText("Rendered file body.").element();
+    const root = body.closest<HTMLElement>("[data-content-zoom]")!;
+    const input = screen.container.querySelector("input")!;
+    await act(() => {
+      expect(
+        body.dispatchEvent(
+          new WheelEvent("wheel", { bubbles: true, cancelable: true, ctrlKey: true, deltaY: -100 }),
+        ),
+      ).toBe(false);
+    });
+    expect(Number(root.style.zoom)).toBeGreaterThan(1);
+    expect(getComputedStyle(input).zoom).toBe("1");
+    input.focus();
+    expect(
+      input.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "0", ctrlKey: true, cancelable: true, bubbles: true }),
+      ),
+    ).toBe(true);
+    expect(Number(root.style.zoom)).toBeGreaterThan(1);
+  });
   it("selects only the rendered file, including after a task toggle", async () => {
     using _settings = setup();
     await using screen = await render(

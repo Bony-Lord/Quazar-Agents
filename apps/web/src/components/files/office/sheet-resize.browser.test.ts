@@ -237,5 +237,29 @@ it("requests current dimensions after resizing and scrolling away and back befor
         .data,
     ]).toEqual([211, 236, 221, 255]);
   });
+  _frames.mockRestore();
+  // With the first column widened, (131, 51) is A2. Interpreting CSS pixels
+  // as grid coordinates at 125% would incorrectly pick B3.
+  const wheel = new WheelEvent("wheel", {
+    bubbles: true,
+    cancelable: true,
+    ctrlKey: true,
+    clientX: rect.left,
+    clientY: rect.top,
+    deltaY: -Math.log(1.25) / 0.0025,
+  });
+  await act(() => expect(canvas.dispatchEvent(wheel)).toBe(false));
+  await vi.waitFor(() => {
+    expect(getComputedStyle(root).zoom).toBe("1.25");
+    expect(Math.abs(canvas.getBoundingClientRect().width - rect.width)).toBeLessThan(2);
+  });
+  const point = { ...pointer, clientX: rect.left + 131 * 1.25, clientY: rect.top + 51 * 1.25 };
+  await act(() => {
+    root.dispatchEvent(new PointerEvent("pointerdown", point));
+    root.dispatchEvent(new PointerEvent("pointerup", point));
+  });
+  await vi.waitFor(() =>
+    expect(root.getAttribute("aria-activedescendant")).toBe("office-cell-1-0"),
+  );
   expect(onError).not.toHaveBeenCalled();
 });

@@ -3,6 +3,7 @@ import { MaximizeIcon, MinusIcon, PlusIcon, ScanIcon } from "lucide-react";
 import { ExpandedImageDialog } from "~/components/chat/ExpandedImageDialog";
 import { observeResize } from "~/lib/observeResize";
 import { AttachmentImage } from "../media/AttachmentImage";
+import { nextViewerScale, useViewerZoom, zoomAroundItem, type ZoomPoint } from "../useViewerZoom";
 import { FileSurfaceAction, FileSurfaceFailure } from "./fileSurfaceChrome";
 
 export default function PreviewImageContent(props: {
@@ -17,6 +18,7 @@ export default function PreviewImageContent(props: {
   const [viewport, setViewport] = useState({ width: 0, height: 0 });
   const [zoom, setZoom] = useState<number | null>(null);
   const ref = useRef<HTMLDivElement>(null);
+  const content = useRef<HTMLButtonElement>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Measure the image viewport before paint and observe resizes to keep fit-to-view scaling accurate.
   useLayoutEffect(() => {
     const node = ref.current;
@@ -33,10 +35,19 @@ export default function PreviewImageContent(props: {
       )
     : 1;
   const scale = zoom ?? fit;
-  const changeZoom = (factor: number) => setZoom(Math.max(0.05, Math.min(8, scale * factor)));
+  const changeZoom = (value: number | null, point?: ZoomPoint) => {
+    if (!ref.current || !content.current || !natural.width || value === zoom) return;
+    zoomAroundItem(ref.current, content.current, point, () => setZoom(value));
+  };
+  useViewerZoom(ref, (request) => {
+    changeZoom(
+      request === "reset" ? null : nextViewerScale(request, scale, Math.min(fit, 0.05), 8),
+      typeof request === "object" ? request.point : undefined,
+    );
+  });
   if (failed) return <FileSurfaceFailure message="Unable to load image." />;
   return (
-    <>
+    <div data-zoom-surface="" className="flex min-h-0 min-w-0 flex-1 flex-col">
       <div className="flex min-h-10 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border/60 px-3 py-1 text-xs text-muted-foreground">
         <span className="tabular-nums">
           {natural.width
@@ -47,7 +58,7 @@ export default function PreviewImageContent(props: {
           <FileSurfaceAction
             label="Zoom out"
             disabled={!natural.width || scale <= 0.05}
-            onPress={() => changeZoom(1 / 1.25)}
+            onPress={() => changeZoom(nextViewerScale("out", scale, 0.05, 8))}
           >
             <MinusIcon className="size-3.5" />
           </FileSurfaceAction>
@@ -55,27 +66,27 @@ export default function PreviewImageContent(props: {
           <FileSurfaceAction
             label="Zoom in"
             disabled={!natural.width || scale >= 8}
-            onPress={() => changeZoom(1.25)}
+            onPress={() => changeZoom(nextViewerScale("in", scale, Math.min(fit, 0.05), 8))}
           >
             <PlusIcon className="size-3.5" />
           </FileSurfaceAction>
           <FileSurfaceAction
             label="Fit image"
             pressed={zoom === null}
-            onPress={() => setZoom(null)}
+            onPress={() => changeZoom(null)}
           >
             <ScanIcon className="size-3.5" />
           </FileSurfaceAction>
           <FileSurfaceAction
             label="Actual image size"
             pressed={zoom === 1}
-            onPress={() => setZoom(1)}
+            onPress={() => changeZoom(1)}
           >
             <MaximizeIcon className="size-3.5" />
           </FileSurfaceAction>
         </div>
       </div>
-      <div ref={ref} className="min-h-0 flex-1 overflow-auto">
+      <div ref={ref} className="min-h-0 flex-1 overflow-auto overscroll-contain">
         <div
           className="flex min-h-full min-w-full items-center justify-center p-4"
           style={{
@@ -84,6 +95,7 @@ export default function PreviewImageContent(props: {
           }}
         >
           <button
+            ref={content}
             type="button"
             aria-label={`Zoom ${props.name}`}
             className="shrink-0 cursor-zoom-in"
@@ -129,6 +141,6 @@ export default function PreviewImageContent(props: {
           onClose={() => setExpanded(false)}
         />
       ) : null}
-    </>
+    </div>
   );
 }
