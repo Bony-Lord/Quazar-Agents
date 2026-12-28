@@ -5,6 +5,8 @@
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as NodeChildProcess from "node:child_process";
+import { addZoomFixture, checkViewerZoom } from "./desktop-smoke/viewer-zoom.ts";
+import { checkWindowGuide } from "./desktop-smoke/window-guide.ts";
 import { processTreePids } from "./lib/dev-memory-limit.ts";
 import * as NodeFS from "node:fs";
 import * as NodeHttp from "node:http";
@@ -38,6 +40,8 @@ const { values } = NodeUtil.parseArgs({
     "artifacts-dir": { type: "string" },
     "check-account-menu": { type: "boolean" },
     "check-computer-use": { type: "boolean" },
+    "check-window-guide": { type: "boolean" },
+    "check-viewer-zoom": { type: "boolean" },
     "check-team": { type: "boolean" },
     "check-catalog": { type: "boolean" },
     "check-nebula": { type: "boolean" },
@@ -76,6 +80,7 @@ NodeFS.mkdirSync(NodePath.join(home, "codex"), { recursive: true });
 NodeFS.mkdirSync(NodePath.join(t3Home, "userdata"), { recursive: true });
 const database = NodePath.join(t3Home, "userdata/statev2.sqlite");
 NodeFS.copyFileSync(values["fixture-db"], database);
+if (values["check-viewer-zoom"]) addZoomFixture(database);
 if (values["check-direct-chat"]) {
   // The archived fixture points at a Unix path that won't exist on a clean runner.
   // Rebase only the private copy so opening a real provider session has a valid cwd.
@@ -203,6 +208,17 @@ if (values["check-account-menu"] || loopback) {
     NodePath.join(t3Home, "userdata/settings.json"),
     JSON.stringify({
       providerInstances: {
+        ...(values["check-catalog"]
+          ? {
+              "codex-archived-check": {
+                driver: "codex",
+                hidden: true,
+                enabled: false,
+                displayName: "Archived fixture",
+                config: { isolatedLogin: true },
+              },
+            }
+          : {}),
         ...(endpoint && typeof endpoint !== "string"
           ? {
               "gateway-local-test": {
@@ -306,6 +322,11 @@ try {
       await page.locator('html[lang^="ru"]').waitFor({ timeout: 10000 });
       await page.getByText(THREAD_MESSAGE).waitFor();
       console.log("Russian language saved across reload.");
+    }
+    if (values["check-viewer-zoom"]) {
+      step = "checking native pointer zoom for a test image and the surrounding workspace";
+      await checkViewerZoom(app, page);
+      console.log("Image and app zoom both followed the pointer and reset independently.");
     }
     if (values["measure-interactions"]) {
       step = "measuring frame gaps during panel movement and thread switching";
@@ -1014,11 +1035,42 @@ try {
         .waitFor();
       await summary.scrollIntoViewIfNeeded();
       await page.screenshot({ path: NodePath.join(artifactsDir, "comparison.png") });
+      step = "restoring a hidden test sign-in without re-enabling or replacing it";
+      const archive = page.getByRole("button", {
+        name: values.russian ? "Скрытые аккаунты (1)" : "Hidden accounts (1)",
+        exact: true,
+      });
+      await archive.click({ timeout: STEP_TIMEOUT_MS });
+      const restore = page.getByRole("button", {
+        name: values.russian ? "Вернуть Archived fixture" : "Restore Archived fixture",
+        exact: true,
+      });
+      await restore.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: NodePath.join(artifactsDir, "hidden-accounts.png") });
+      await restore.click();
+      await archive.waitFor({ state: "hidden", timeout: STEP_TIMEOUT_MS });
+      const saved = JSON.parse(
+        NodeFS.readFileSync(NodePath.join(t3Home, "userdata/settings.json"), "utf8"),
+      ).providerInstances;
+      const restored = saved["codex-archived-check"];
+      if (
+        !restored ||
+        restored.enabled !== false ||
+        restored.hidden ||
+        restored.displayName !== "Archived fixture" ||
+        !saved["codex-release-check"] ||
+        !saved["gateway-local-test"]
+      ) {
+        throw new Error(
+          "Restoring a hidden sign-in changed other settings or enabled a disabled login.",
+        );
+      }
+      console.log("The hidden account list restored exactly the disabled fixture login.");
       if (received.length !== expectedTotal)
         throw new Error("Opening comparison triggered a model request.");
       console.log("Model comparison and custom model lookup passed without a live model request.");
     }
-    if (values["check-computer-use"]) {
+    if (values["check-computer-use"] || values["check-window-guide"]) {
       step = "checking Computer Use status and pause in a disposable profile";
       const userData = await app.evaluate(({ app }) => app.getPath("userData"));
       const relative = NodePath.relative(home, userData);
@@ -1115,6 +1167,20 @@ try {
       await ready.waitFor({ timeout: STEP_TIMEOUT_MS });
       if (NodeFS.existsSync(quietMarker) || NodeFS.existsSync(marker))
         throw new Error("Disabling Do Not Disturb left an input restriction.");
+      if (values["check-window-guide"]) {
+        step = "checking synthetic window sharing and stopping live tracks";
+        await returnToChat();
+        const before = received.length;
+        const delays = await checkWindowGuide(
+          app,
+          page,
+          NodePath.join(artifactsDir, "window-guide.png"),
+        );
+        console.log("Generated window change to hint (ms), no model calls:", delays.join(", "));
+        if (received.length !== before) throw new Error("Local preview made a model request.");
+        await openControl();
+        await ready.waitFor({ timeout: STEP_TIMEOUT_MS });
+      }
       if (!enabled) {
         await toggle.click();
         await page.locator('[data-computer-control="off"]').waitFor({ timeout: STEP_TIMEOUT_MS });

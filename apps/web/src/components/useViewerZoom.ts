@@ -107,9 +107,9 @@ function commandForKey(event: KeyboardEvent) {
 export function useViewerZoom(
   ref: RefObject<HTMLElement | null>,
   apply: (request: ViewerZoom) => void,
-  options: { modal?: boolean; wheelRate?: number; enabled?: boolean } = {},
+  options: { modal?: boolean; wheelRate?: number; enabled?: boolean; modifierOnly?: boolean } = {},
 ) {
-  const { modal = false, wheelRate = 0.0025, enabled = true } = options;
+  const { modal = false, wheelRate = 0.0025, enabled = true, modifierOnly = false } = options;
   const onZoom = useEffectEvent(apply);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Own the non-passive browser gesture handlers and native menu listener for this mounted viewport.
   useLayoutEffect(() => {
@@ -137,7 +137,7 @@ export function useViewerZoom(
       if (
         !event.metaKey &&
         !event.ctrlKey &&
-        (editingText(event.target) || editingText(document.activeElement))
+        (modifierOnly || editingText(event.target) || editingText(document.activeElement))
       )
         return;
       if (zoomTarget() !== scope) return;
@@ -196,5 +196,5 @@ export function useViewerZoom(
       window.removeEventListener("mt-viewer-zoom", menu);
       if (node instanceof HTMLIFrameElement) window.removeEventListener("mt-viewer-wheel", menu);
     };
-  }, [ref, modal, wheelRate, enabled]);
+  }, [ref, modal, wheelRate, enabled, modifierOnly]);
 }

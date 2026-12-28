@@ -106,6 +106,7 @@ function makeFakeBrowserWindow() {
     session: {
       setPermissionCheckHandler,
       setPermissionRequestHandler,
+      setDisplayMediaRequestHandler: vi.fn(),
     },
     setBackgroundThrottling: vi.fn(),
     setIgnoreMenuShortcuts: vi.fn(),
@@ -215,6 +216,26 @@ describe("isTrustedAudioPermissionRequest", () => {
 });
 
 describe("isTrustedRendererPermissionRequest", () => {
+  it("only lets an explicit display request from an app main frame reach the picker", () => {
+    const request = {
+      applicationUrl: "t3code://app/",
+      requestingUrl: "t3code://app/chat",
+      permission: "media",
+      windowPickerMainFrame: true,
+      mediaTypes: [],
+    };
+    assert.isTrue(DesktopWindow.isTrustedRendererPermissionRequest(request));
+    for (const patch of [
+      { requestingUrl: "https://example.invalid" },
+      { windowPickerMainFrame: false },
+      { mediaTypes: undefined },
+      { mediaTypes: ["video"] },
+      { mediaTypes: ["audio", "video"] },
+    ]) {
+      assert.isFalse(DesktopWindow.isTrustedRendererPermissionRequest({ ...request, ...patch }));
+    }
+  });
+
   it("allows clipboard permissions from the app renderer origin", () => {
     for (const permission of ["clipboard-read", "clipboard-sanitized-write"] as const) {
       assert.isTrue(
@@ -1075,6 +1096,29 @@ describe("DesktopWindow", () => {
         );
         assert.deepEqual(previewZoomReapplies, [-0.5, -1, -0.5, 0]);
         assert.equal(popup.setZoomLevel.mock.calls.length, 0);
+      }).pipe(Effect.provide(layer));
+    }),
+  );
+
+  it.effect("bounds repeated app zoom commands and keeps reset reachable", () =>
+    Effect.gen(function* () {
+      const fakeWindow = makeFakeBrowserWindow();
+      const createCount = yield* Ref.make(0);
+      const mainWindow = yield* Ref.make<Option.Option<Electron.BrowserWindow>>(Option.none());
+      const layer = layerTest({ window: fakeWindow.window, createCount, mainWindow });
+      yield* Effect.gen(function* () {
+        const desktopWindow = yield* DesktopWindow.DesktopWindow;
+        yield* desktopWindow.handleBackendReady(new URL("http://127.0.0.1:3773"));
+        for (let i = 0; i < 30; i++) yield* desktopWindow.zoomMain("in");
+        const factor = () => Math.pow(1.2, fakeWindow.window.webContents.getZoomLevel());
+        assert.isAtMost(factor(), 2.01);
+        assert.isAtLeast(factor(), 1.99);
+        assert.isAtMost(fakeWindow.setZoomLevel.mock.calls.length, 8);
+        for (let i = 0; i < 45; i++) yield* desktopWindow.zoomMain("out");
+        assert.isAtLeast(factor(), 0.49);
+        assert.isAtMost(factor(), 0.51);
+        yield* desktopWindow.zoomMain("reset");
+        assert.equal(factor(), 1);
       }).pipe(Effect.provide(layer));
     }),
   );

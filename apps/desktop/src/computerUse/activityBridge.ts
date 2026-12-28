@@ -65,6 +65,12 @@ export function setComputerUseMotion(enabled: boolean) {
   refreshAppearance();
 }
 
+// A pending OS picker cannot be used after Escape, even after a quick resume.
+export function windowSelectionGuard() {
+  const revision = controlRevision;
+  return () => !!stopMarker && !paused && !quiet && revision === controlRevision;
+}
+
 export function isComputerUseQuiet() {
   return quiet;
 }

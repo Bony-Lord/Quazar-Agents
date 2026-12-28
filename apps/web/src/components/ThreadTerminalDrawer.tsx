@@ -44,6 +44,8 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
+import { nextViewerScale, useViewerZoom } from "./useViewerZoom";
+import { ZoomIndicator } from "./preview/ZoomIndicator";
 import { Button } from "~/components/ui/button";
 import { PanelTabCloseButton } from "~/components/ui/panel-tab-close-button";
 import { TerminalActionButton } from "~/components/TerminalActionButton";
@@ -652,13 +654,24 @@ function TerminalSessionViewport({
       terminal: settings.fontFamilyTerminal,
     }),
   );
-  const terminalFontSize = useClientSettings((settings) =>
+  const baseFontSize = useClientSettings((settings) =>
     resolveTerminalFontSizePreference({
       advanced: advancedTypography,
       code: settings.fontSizeCode,
       terminal: settings.fontSizeTerminal,
     }),
   );
+  const [fontScale, setFontScale] = useState(1);
+  useViewerZoom(
+    containerRef,
+    (request) => {
+      setFontScale((current) =>
+        nextViewerScale(request, current, 6 / baseFontSize, 32 / baseFontSize, 1.125),
+      );
+    },
+    { enabled: visible, modifierOnly: true, wheelRate: 0.0012 },
+  );
+  const terminalFontSize = Math.round(baseFontSize * fontScale);
   const terminalFontRef = useRef({ family: terminalFontFamily, size: terminalFontSize });
   // Keyed by the launch (see TerminalViewport), so the atom is fixed for this surface.
   const terminalSessionAtom = attachedTerminalSessionAtom(environmentId, {
@@ -1231,6 +1244,7 @@ function TerminalSessionViewport({
         tabIndex={-1}
         className="relative h-full w-full overflow-hidden bg-(--terminal-background)"
       />
+      {visible && <ZoomIndicator zoomFactor={terminalFontSize / baseFontSize} />}
       {visible && (findSlot ? createPortal(searchBar, findSlot) : searchBar)}
     </div>
   );

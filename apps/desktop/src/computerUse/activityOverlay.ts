@@ -3,6 +3,8 @@ import type { ComputerUseAppearance } from "@t3tools/contracts";
 export type ActivityPhase = "prepare" | "active" | "waiting" | "done" | "stopped";
 
 const en = {
+  choose: "Share one window with the local preview",
+  cancel: "Cancel",
   prepare: "Control starts shortly",
   active: "Agent controlling your computer",
   waiting: "Waiting for the next action",
@@ -16,6 +18,8 @@ const en = {
   failed: "The warning could not be displayed. Computer control did not start.",
 };
 const ru: typeof en = {
+  choose: "Выберите окно для локального просмотра",
+  cancel: "Отмена",
   prepare: "Агент начнёт управление",
   active: "Агент управляет компьютером",
   waiting: "Ожидание следующего действия",

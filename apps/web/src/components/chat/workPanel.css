@@ -77,6 +77,22 @@
   padding: 12px 15px 16px;
   overflow: auto;
 }
+[data-work-part="guide"] [data-guide-body] {
+  flex: 1;
+  min-height: 100px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  scroll-padding: 2px;
+}
+[data-guide-body] > :not([role="log"]) {
+  flex-shrink: 0;
+}
+[data-guide-body]:has([data-window-guide="live"]) [data-guide-info] {
+  display: none;
+}
 [data-work-part="guide"] [role="log"] {
   min-height: 72px;
   overflow-wrap: anywhere;

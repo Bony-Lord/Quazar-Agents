@@ -15,6 +15,7 @@ import { useRightPanelStore } from "../rightPanelStore";
 import { useTerminalUiStateStore } from "../terminalUiStateStore";
 import { extractTerminalLinks } from "../terminal-links";
 import { expect, it, vi } from "vite-plus/test";
+import { userEvent } from "vite-plus/test/browser";
 import { act, fakeTimers, render } from "../../test/render";
 import ThreadTerminalDrawer from "./ThreadTerminalDrawer";
 
@@ -32,6 +33,7 @@ const fixture = vi.hoisted(() => ({
     _generation?: number,
   ) => {},
   surfaceOptions: [] as GhosttyTerminalSurfaceOptions[],
+  setFont: vi.fn(),
   reportedSize: null as { cols: number; rows: number } | null,
   resizeCommand: {},
   runResize: (_input: unknown): Promise<AsyncResult.AsyncResult<unknown, unknown>> =>
@@ -46,6 +48,7 @@ const fixture = vi.hoisted(() => ({
 const fakeSurface: object = new Proxy(
   {
     input: document.createElement("textarea"),
+    setFont: fixture.setFont,
     // The real surface re-reports its measured grid.
     resendSize: () => {
       const size = fixture.reportedSize;
@@ -210,6 +213,7 @@ function setup(originalStatus: "starting" | "exited" = "exited") {
   fixture.pressKey = null;
   fixture.writes = [];
   fixture.surfaceOptions = [];
+  fixture.setFont.mockClear();
   fixture.reportedSize = null;
   fixture.runResize = () => Promise.resolve(AsyncResult.success(undefined));
   fixture.metadata.clear();
@@ -217,6 +221,41 @@ function setup(originalStatus: "starting" | "exited" = "exited") {
   useTerminalUiStateStore.setState(useTerminalUiStateStore.getInitialState());
   return { original, other };
 }
+
+it("zooms the terminal font under the pointer without resizing MT or consuming typed numbers", async () => {
+  const { original } = setup("starting");
+  await using _screen = await render(<Drawer threadRef={original} onCloseTerminal={() => {}} />);
+  await act(async () => fixture.pendingSurfaces.shift()?.());
+  const viewport = document.querySelector<HTMLElement>("[data-content-zoom]")!;
+  expect(viewport).toBeTruthy();
+  const base = fixture.surfaceOptions.at(-1)!.font!.size!;
+  const raw = new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: -100 });
+  viewport.dispatchEvent(raw);
+  expect(raw.defaultPrevented).toBe(false);
+  const zoom = new WheelEvent("wheel", {
+    bubbles: true,
+    cancelable: true,
+    ctrlKey: true,
+    deltaY: -100,
+  });
+  await act(async () => {
+    viewport.dispatchEvent(zoom);
+  });
+  expect(zoom.defaultPrevented).toBe(true);
+  expect(fixture.setFont.mock.lastCall?.[0].size).toBeGreaterThan(base);
+  viewport.style.height = "120px";
+  await userEvent.hover(viewport);
+  const reset = new CustomEvent("mt-viewer-zoom", { detail: "reset", cancelable: true });
+  await act(async () => {
+    window.dispatchEvent(reset);
+  });
+  expect(reset.defaultPrevented).toBe(true);
+  expect(fixture.setFont.mock.lastCall?.[0].size).toBe(base);
+  const number = new KeyboardEvent("keydown", { key: "0", bubbles: true, cancelable: true });
+  viewport.dispatchEvent(number);
+  expect(number.defaultPrevented).toBe(false);
+  expect(fixture.writes).toEqual([]);
+});
 
 it("drops input until the shell runs instead of failing a write for every key", async () => {
   const { original } = setup("starting");

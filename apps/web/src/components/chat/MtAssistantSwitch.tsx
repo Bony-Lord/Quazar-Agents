@@ -73,7 +73,7 @@ export function MtAssistantSwitch({
           {saving ? "…" : active ? (ru ? "Вкл." : "On") : ru ? "Выкл." : "Off"}
         </button>
       </div>
-      <div className="text-muted-foreground">
+      <div data-guide-info="" className="text-2xs leading-snug text-muted-foreground">
         {projectId
           ? ru
             ? "Для всех чатов проекта. "
@@ -82,8 +82,8 @@ export function MtAssistantSwitch({
             ? "Для этой среды. "
             : "For this environment. "}
         {ru
-          ? "Помогает понять и настроить MT Code. При включённом Computer Use может работать в окне MT Code после проверки разрешений."
-          : "Understand and configure MT Code. With Computer Use enabled, it can work in the MT Code window after checking permissions."}
+          ? "Помогает настроить MT Code. Управление ПК включается отдельно."
+          : "Guides setup in MT Code. Computer Use is enabled separately."}
       </div>
       {failed ? (
         <span role="alert">{ru ? "Не удалось сохранить режим." : "Could not save this mode."}</span>

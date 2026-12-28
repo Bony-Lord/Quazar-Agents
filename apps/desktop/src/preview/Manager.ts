@@ -72,6 +72,7 @@ import {
 import * as DesktopBrowserHost from "./DesktopBrowserHost.ts";
 import * as PreviewPasskeys from "./Passkeys.ts";
 import * as BrowserSession from "./BrowserSession.ts";
+import { displayMediaRoutes } from "../window/displayMedia.ts";
 import {
   ANNOTATION_CAPTURED_CHANNEL,
   ANNOTATION_SEND_ENABLED_CHANNEL,
@@ -603,7 +604,6 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
   const closingTabIdsRef = yield* Ref.make<ReadonlySet<string>>(new Set());
   // Legacy tab capture is unsupported (electron/electron#44618); recording uses setDisplayMediaRequestHandler.
   let pendingRecording: PendingRecording | null = null;
-  const displayMediaHandlerSessions = new WeakSet<Session>();
   let frameCaptureWindowOpen = true;
   let currentMainWindow: BrowserWindow | undefined;
   let mainWindowCleanupFiber: Fiber.Fiber<void, never> | undefined;
@@ -3421,26 +3421,17 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
 
   // Only serve the tab armed by startRecording; pages must not capture independently.
   const installDisplayMediaRequestHandler = (session: Session) => {
-    if (displayMediaHandlerSessions.has(session)) return;
-    displayMediaHandlerSessions.add(session);
-    session.setDisplayMediaRequestHandler((request, callback) => {
+    displayMediaRoutes(session).recording = (request) => {
       const armed = pendingRecording;
-      if (!armed) {
-        callback({});
-        return;
-      }
+      if (!armed) return undefined;
       if (armed.webContents.isDestroyed()) {
         pendingRecording = null;
-        callback({});
-        return;
+        return {};
       }
-      if (request.frame?.frameTreeNodeId !== armed.requestingFrameTreeNodeId) {
-        callback({});
-        return;
-      }
+      if (request.frame?.frameTreeNodeId !== armed.requestingFrameTreeNodeId) return {};
       pendingRecording = null;
-      callback({ video: armed.webContents.mainFrame });
-    });
+      return { video: armed.webContents.mainFrame };
+    };
   };
 
   const startRecording = Effect.fn("PreviewManager.startRecording")(function* (

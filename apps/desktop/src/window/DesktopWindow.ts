@@ -13,6 +13,12 @@ import * as Electron from "electron";
 import { type DesktopSnapShotEvent, DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts";
 
 import * as DesktopAssets from "../app/DesktopAssets.ts";
+import {
+  chooseWindow,
+  isWindowPickerOwner,
+  registerWindowPickerOwner,
+} from "../computerUse/chooseWindow.ts";
+import { displayMediaRoutes } from "./displayMedia.ts";
 import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
 import * as DesktopPrimaryPaste from "../app/DesktopPrimaryPaste.ts";
 import { makeComponentLogger } from "../app/DesktopObservability.ts";
@@ -366,7 +372,18 @@ export function isTrustedRendererPermissionRequest(input: {
   readonly requestingUrl: string;
   readonly permission: string;
   readonly mediaTypes?: ReadonlyArray<string> | undefined;
+  readonly windowPickerMainFrame?: boolean;
 }): boolean {
+  // Electron asks for media with an explicit empty device list before calling
+  // the display-media handler. This only lets the request reach the picker.
+  // A camera, missing device details or a generic permission check never qualify.
+  if (
+    input.permission === "media" &&
+    input.windowPickerMainFrame &&
+    input.mediaTypes?.length === 0
+  ) {
+    return isSameOriginRendererRequest(input);
+  }
   if (
     TRUSTED_RENDERER_CLIPBOARD_PERMISSIONS.has(input.permission) ||
     TRUSTED_RENDERER_DEVICE_PERMISSIONS.has(input.permission) ||
@@ -547,9 +564,20 @@ export const make = Effect.gen(function* () {
       );
       if (fallThrough === false || window.isDestroyed() || webContents.isDestroyed()) return;
     }
-    webContents.setZoomLevel(
-      direction === "reset" ? 0 : webContents.getZoomLevel() + (direction === "in" ? 0.5 : -0.5),
-    );
+    // Chromium's zoom factor is 1.2 ** level. Cap the shell at 50–200% and
+    // step back onto the normal ladder when leaving either end.
+    const limit = Math.log(2) / Math.log(1.2);
+    const level = webContents.getZoomLevel();
+    const halfSteps = Math.round(level * 2 * 1000) / 1000;
+    const requested =
+      direction === "reset"
+        ? 0
+        : direction === "in"
+          ? (Math.floor(halfSteps) + 1) / 2
+          : (Math.ceil(halfSteps) - 1) / 2;
+    const next = Math.min(limit, Math.max(-limit, requested));
+    if (Math.abs(level - next) < 0.0001) return;
+    webContents.setZoomLevel(next);
     if (environment.platform === "darwin") syncMacosWindowButtons(window);
     // App zoom propagates to guests; restore each preview's own zoom.
     yield* previewManager.reapplyZoom();
@@ -618,6 +646,12 @@ export const make = Effect.gen(function* () {
       return Option.none();
     }
 
+    registerWindowPickerOwner(window);
+    displayMediaRoutes(window.webContents.session).chooseWindow = (request) =>
+      chooseWindow(request, (requestingUrl) =>
+        isSameOriginRendererRequest({ applicationUrl, requestingUrl }),
+      );
+
     window.webContents.session.setPermissionCheckHandler(
       (_webContents, permission, requestingOrigin, details) =>
         isTrustedRendererPermissionRequest({
@@ -628,13 +662,15 @@ export const make = Effect.gen(function* () {
         }),
     );
     window.webContents.session.setPermissionRequestHandler(
-      (_webContents, permission, callback, details) => {
+      (webContents, permission, callback, details) => {
         callback(
           isTrustedRendererPermissionRequest({
             applicationUrl,
             requestingUrl: details.requestingUrl,
             permission,
-            mediaTypes: permission === "media" && "mediaTypes" in details ? details.mediaTypes : [],
+            mediaTypes:
+              permission === "media" && "mediaTypes" in details ? details.mediaTypes : undefined,
+            windowPickerMainFrame: details.isMainFrame && isWindowPickerOwner(webContents),
           }),
         );
       },
@@ -913,6 +949,7 @@ export const make = Effect.gen(function* () {
 
     window.webContents.on("did-create-window", (child, details) => {
       if (details.frameName !== "mt-work-panel") return;
+      registerWindowPickerOwner(child);
       // Chromium can clear the initial topmost flag when the Windows widget is shown.
       if (environment.platform === "win32") {
         const pinPanel = () => child.setAlwaysOnTop(true, "pop-up-menu");

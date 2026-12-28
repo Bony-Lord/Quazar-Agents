@@ -6,6 +6,7 @@ import {
   AuthOrchestrationOperateScope,
   type OrchestrationV2ThreadProjection,
   type ScopedThreadRef,
+  type UploadChatImageAttachment,
 } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 import {
@@ -32,12 +33,17 @@ import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
 import { threadEnvironment } from "../../state/threads";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { MtAssistantSwitch } from "./MtAssistantSwitch";
+import { WindowGuide } from "./WindowGuide";
 import { VoiceInputSetup } from "./VoiceInputSetup";
 import { assistantActivity, assistantGuidance } from "./assistantControls.logic";
 import { useComputerUsePause, useComputerUseQuiet } from "./useComputerUsePause";
 import type { workPanelRunState } from "./workPanel.logic";
 
-const sendingAtom = Atom.family((_key: string) => Atom.make(false).pipe(Atom.keepAlive));
+// The command scheduler orders send and interrupt by thread. Keep their UI
+// acknowledgements ordered too, even if the panel is closed and reopened.
+const commandAtom = Atom.family((_key: string) =>
+  Atom.make<AbortController | "stopping" | null>(null).pipe(Atom.keepAlive),
+);
 
 type Props = {
   threadRef: ScopedThreadRef;
@@ -73,6 +79,8 @@ export default function AssistantControls({
     reportFailure: false,
   });
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const guide = useRef<{ stop: () => void }>(null);
+  const [frame, setFrame] = useState<UploadChatImageAttachment | null>(null);
   const [control, setControl] = useState(() => mtAssistantActive && desktopEnabled);
   const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const {
@@ -83,8 +91,20 @@ export default function AssistantControls({
     refreshPause,
   } = useComputerUsePause(local && desktopEnabled);
   const focus = useComputerUseQuiet(local && desktopEnabled);
-  const [sending, setSending] = useAtom(sendingAtom(scopedThreadKey(threadRef)));
-  const [stopping, setStopping] = useState(false);
+  const canView =
+    local &&
+    desktopEnabled &&
+    canOperate &&
+    paused === false &&
+    !changingPause &&
+    !failure &&
+    focus.supported &&
+    focus.quiet === false &&
+    !focus.changing &&
+    !focus.failure;
+  const [command, setCommand] = useAtom(commandAtom(scopedThreadKey(threadRef)));
+  const stopping = command === "stopping";
+  const sending = command !== null && !stopping;
   const [error, setError] = useState("");
   const [receipt, setReceipt] = useState("");
   const [queued, setQueued] = useState(false);
@@ -129,6 +149,7 @@ export default function AssistantControls({
     !speech.blocksSubmission &&
     !pending &&
     !!text.trim() &&
+    (!frame || canView) &&
     !(
       desktop &&
       local &&
@@ -187,7 +208,8 @@ export default function AssistantControls({
   const allow = () => readEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const submit = async () => {
     if (!safeToSend || !allow()) return;
-    setSending(true);
+    const acknowledgement = new AbortController();
+    setCommand(acknowledgement);
     setError("");
     setReceipt("");
     const original = text;
@@ -199,7 +221,7 @@ export default function AssistantControls({
           message: {
             messageId: newMessageId(),
             role: "user",
-            attachments: [],
+            attachments: frame ? [frame] : [],
             text: assistantGuidance(original, desktop, ru, mtAssistantActive, focus.quiet === true),
           },
           runtimeMode: projection.thread.runtimeMode,
@@ -208,24 +230,30 @@ export default function AssistantControls({
           resendAfterSocketLoss: false,
         },
       });
+      if (acknowledgement.signal.aborted) return;
       if (result._tag === "Failure") throw squashAtomCommandFailure(result);
       setText((current) => (current === original ? "" : current));
+      setFrame((current) => (current === frame ? null : current));
       setReceipt(
         dispatchMode === "queue" ? (ru ? "В очереди" : "Queued") : ru ? "Отправлено" : "Sent",
       );
     } catch {
+      if (acknowledgement.signal.aborted) return;
       setError(
         ru
           ? "Команда не подтверждена. Проверь чат перед повтором."
           : "Delivery unconfirmed. Check the chat before retrying.",
       );
+    } finally {
+      if (!acknowledgement.signal.aborted) setCommand(null);
     }
-    setSending(false);
   };
   const stop = async () => {
     if (stopping || !allow()) return;
+    command?.abort();
+    setCommand("stopping");
+    guide.current?.stop();
     speech.cancel();
-    setStopping(true);
     setError("");
     setReceipt("");
     // Do not wait for the provider to answer before putting the local input bridge on hold.
@@ -238,7 +266,7 @@ export default function AssistantControls({
       setError(ru ? "Сервер не подтвердил остановку" : "The server did not confirm the stop");
     }
     await native;
-    setStopping(false);
+    setCommand(null);
   };
   const recording = speech.state.phase === "recording";
   const micLabel = recording
@@ -272,165 +300,177 @@ export default function AssistantControls({
           {ru ? "Стоп" : "Stop"}
         </button>
       </div>
-      <MtAssistantSwitch
-        environmentId={environmentId}
-        projectId={projection.thread.projectId}
-        ru={ru}
-        disabled={sending || speech.blocksSubmission || !!text.trim()}
-        onDraft={(value) => {
-          setText(value);
-          inputRef.current?.focus();
-        }}
-        onActiveChange={(active) => setControl(active && desktopEnabled)}
-      />
-      <div
-        data-work-part="control"
-        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-background/80 px-2.5 py-2 text-xs"
-      >
-        {desktopEnabled && projection.thread.interactionMode !== "plan" ? (
-          <label className="flex min-w-0 flex-1 items-center gap-2">
-            <input
-              type="checkbox"
-              checked={desktop}
-              aria-label={guideLabel}
-              disabled={!canOperate}
-              onChange={(event) => setControl(event.target.checked)}
-            />
-            <span className="min-w-0">
-              <span className="block font-medium">{guideLabel}</span>
-              <span className="block text-2xs leading-snug text-muted-foreground">
-                {desktopStatus}
+      <div data-guide-body="">
+        <MtAssistantSwitch
+          environmentId={environmentId}
+          projectId={projection.thread.projectId}
+          ru={ru}
+          disabled={sending || speech.blocksSubmission || !!text.trim()}
+          onDraft={(value) => {
+            setText(value);
+            inputRef.current?.focus();
+          }}
+          onActiveChange={(active) => setControl(active && desktopEnabled)}
+        />
+        <div
+          data-work-part="control"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-background/80 px-2.5 py-2 text-xs"
+        >
+          {desktopEnabled && projection.thread.interactionMode !== "plan" ? (
+            <label className="flex min-w-0 flex-1 items-center gap-2">
+              <input
+                type="checkbox"
+                checked={desktop}
+                aria-label={guideLabel}
+                disabled={!canOperate}
+                onChange={(event) => setControl(event.target.checked)}
+              />
+              <span className="min-w-0">
+                <span className="block font-medium">{guideLabel}</span>
+                <span className="block text-2xs leading-snug text-muted-foreground">
+                  {desktopStatus}
+                </span>
               </span>
-            </span>
-          </label>
-        ) : (
-          <button
-            type="button"
-            className="flex items-center gap-1.5 font-medium text-primary underline-offset-2 hover:underline"
-            onClick={() => void navigate({ to: "/settings/computer-use" })}
-          >
-            <Settings2Icon size={14} />
-            {ru ? "Настроить управление ПК" : "Set up desktop control"}
-          </button>
-        )}
-        {local && desktopEnabled ? (
-          <button
-            type="button"
-            className="flex items-center gap-1 rounded-lg border border-border bg-card px-2 py-1.5 font-medium hover:bg-accent disabled:opacity-50"
-            disabled={!canOperate || changingPause}
-            onClick={() => {
-              if (!allow()) {
-                setError(ru ? "Нет прав на управление чатом" : "This chat is read-only");
-                return;
-              }
-              if (failure) void refreshPause();
-              else void changePause(paused === true);
-            }}
-          >
-            {failure ? (
-              <RefreshCwIcon size={13} />
-            ) : paused ? (
-              <PlayIcon size={13} />
-            ) : (
-              <PauseIcon size={13} />
-            )}
-            {failure
-              ? ru
-                ? "Проверить снова"
-                : "Retry"
-              : paused
+            </label>
+          ) : (
+            <button
+              type="button"
+              className="flex items-center gap-1.5 font-medium text-primary underline-offset-2 hover:underline"
+              onClick={() => void navigate({ to: "/settings/computer-use" })}
+            >
+              <Settings2Icon size={14} />
+              {ru ? "Настроить управление ПК" : "Set up desktop control"}
+            </button>
+          )}
+          {local && desktopEnabled ? (
+            <button
+              type="button"
+              className="flex items-center gap-1 rounded-lg border border-border bg-card px-2 py-1.5 font-medium hover:bg-accent disabled:opacity-50"
+              disabled={!canOperate || changingPause}
+              onClick={() => {
+                if (!allow()) {
+                  setError(ru ? "Нет прав на управление чатом" : "This chat is read-only");
+                  return;
+                }
+                if (failure) void refreshPause();
+                else void changePause(paused === true);
+              }}
+            >
+              {failure ? (
+                <RefreshCwIcon size={13} />
+              ) : paused ? (
+                <PlayIcon size={13} />
+              ) : (
+                <PauseIcon size={13} />
+              )}
+              {failure
                 ? ru
-                  ? "Снять паузу ПК"
-                  : "Resume PC"
-                : ru
-                  ? "Пауза ПК"
-                  : "Pause PC"}
-          </button>
-        ) : null}
-        {focus.supported && desktop ? (
-          <button
-            type="button"
-            className="flex w-full items-center justify-between gap-2 rounded-lg border border-border px-2.5 py-1.5 text-xs hover:bg-muted aria-pressed:bg-accent"
-            disabled={!canOperate || focus.changing || (!focus.failure && focus.quiet === null)}
-            aria-pressed={focus.quiet === true}
-            onClick={() =>
-              void (focus.failure ? focus.refreshQuiet() : focus.changeQuiet(!focus.quiet))
-            }
-          >
-            <span>{ru ? "Не беспокоить" : "Do Not Disturb"}</span>
-            <span className="text-2xs text-muted-foreground">
-              {focus.failure
-                ? ru
-                  ? "Проверить"
+                  ? "Проверить снова"
                   : "Retry"
-                : focus.quiet
+                : paused
                   ? ru
-                    ? "Только чтение"
-                    : "Read only"
+                    ? "Снять паузу ПК"
+                    : "Resume PC"
                   : ru
-                    ? "Выкл."
-                    : "Off"}
-            </span>
-          </button>
-        ) : null}
-        {desktop && local && !paused && !checking && !failure && !focus.quiet ? (
-          <span className="w-full text-2xs text-muted-foreground">
-            <kbd className="rounded border border-border px-1 text-foreground">Esc</kbd>{" "}
-            {ru
-              ? "приостановит ввод на ПК. «Стоп» прервёт задачу."
-              : "pauses desktop input. Stop interrupts the task."}
-          </span>
-        ) : null}
-      </div>
-      <div
-        className="min-h-12 flex-1 overflow-y-auto rounded-xl border border-border bg-muted/40 p-3 text-xs"
-        role="log"
-      >
-        <div className="mb-1.5 font-medium" role="status">
-          {desktop && (failure || checking || changingPause || !canOperate)
-            ? desktopStatus
-            : pending
-              ? ru
-                ? "Ожидается ответ в чате"
-                : "Answer required in chat"
-              : paused
-                ? ru
-                  ? "Управление приостановлено"
-                  : "Desktop paused"
-                : doing
-                  ? ru
-                    ? "Выполняется действие"
-                    : "Acting on screen"
-                  : busy
-                    ? ru
-                      ? "Агент работает"
-                      : "Working"
-                    : ru
-                      ? "Готов к задаче"
-                      : "Ready"}
-        </div>
-        {actions.map((action) => (
-          <div key={action.id} className="flex items-center gap-2 py-1">
-            <span
-              className={
-                action.running && busy
-                  ? "size-1.5 shrink-0 rounded-full bg-primary motion-safe:animate-pulse"
-                  : "size-1.5 shrink-0 rounded-full bg-muted-foreground/60"
+                    ? "Пауза ПК"
+                    : "Pause PC"}
+            </button>
+          ) : null}
+          {focus.supported && desktop ? (
+            <button
+              type="button"
+              className="flex w-full items-center justify-between gap-2 rounded-lg border border-border px-2.5 py-1.5 text-xs hover:bg-muted aria-pressed:bg-accent"
+              disabled={!canOperate || focus.changing || (!focus.failure && focus.quiet === null)}
+              aria-pressed={focus.quiet === true}
+              onClick={() =>
+                void (focus.failure ? focus.refreshQuiet() : focus.changeQuiet(!focus.quiet))
               }
-            />
-            <span className="min-w-0 flex-1 truncate">{action.label}</span>
-            <span className="text-muted-foreground">{action.status}</span>
+            >
+              <span>{ru ? "Не беспокоить" : "Do Not Disturb"}</span>
+              <span className="text-2xs text-muted-foreground">
+                {focus.failure
+                  ? ru
+                    ? "Проверить"
+                    : "Retry"
+                  : focus.quiet
+                    ? ru
+                      ? "Только чтение"
+                      : "Read only"
+                    : ru
+                      ? "Выкл."
+                      : "Off"}
+              </span>
+            </button>
+          ) : null}
+          {desktop && local && !paused && !checking && !failure && !focus.quiet ? (
+            <span className="w-full text-2xs text-muted-foreground">
+              <kbd className="rounded border border-border px-1 text-foreground">Esc</kbd>{" "}
+              {ru
+                ? "приостановит ввод на ПК. «Стоп» прервёт задачу."
+                : "pauses desktop input. Stop interrupts the task."}
+            </span>
+          ) : null}
+        </div>
+        {canView ? (
+          <WindowGuide
+            key={scopedThreadKey(threadRef)}
+            ref={guide}
+            ru={ru}
+            sending={sending}
+            frame={frame}
+            onFrame={setFrame}
+          />
+        ) : null}
+        <div
+          className="min-h-12 flex-1 overflow-y-auto rounded-xl border border-border bg-muted/40 p-3 text-xs"
+          role="log"
+        >
+          <div className="mb-1.5 font-medium" role="status">
+            {desktop && (failure || checking || changingPause || !canOperate)
+              ? desktopStatus
+              : pending
+                ? ru
+                  ? "Ожидается ответ в чате"
+                  : "Answer required in chat"
+                : paused
+                  ? ru
+                    ? "Управление приостановлено"
+                    : "Desktop paused"
+                  : doing
+                    ? ru
+                      ? "Выполняется действие"
+                      : "Acting on screen"
+                    : busy
+                      ? ru
+                        ? "Агент работает"
+                        : "Working"
+                      : ru
+                        ? "Готов к задаче"
+                        : "Ready"}
           </div>
-        ))}
-        {excerpt ? (
-          <p className="mt-2 whitespace-pre-wrap break-words leading-relaxed">{excerpt}</p>
-        ) : (
-          <p className="text-muted-foreground">
-            {ru
-              ? "Опиши задачу. Можно уточнять её по ходу работы. Перед отправкой проверь распознанный текст."
-              : "Describe a task or guide it while it runs. Review dictated text before sending."}
-          </p>
-        )}
+          {actions.map((action) => (
+            <div key={action.id} className="flex items-center gap-2 py-1">
+              <span
+                className={
+                  action.running && busy
+                    ? "size-1.5 shrink-0 rounded-full bg-primary motion-safe:animate-pulse"
+                    : "size-1.5 shrink-0 rounded-full bg-muted-foreground/60"
+                }
+              />
+              <span className="min-w-0 flex-1 truncate">{action.label}</span>
+              <span className="text-muted-foreground">{action.status}</span>
+            </div>
+          ))}
+          {excerpt ? (
+            <p className="mt-2 whitespace-pre-wrap break-words leading-relaxed">{excerpt}</p>
+          ) : (
+            <p className="text-muted-foreground">
+              {ru
+                ? "Опиши задачу. Можно уточнять её по ходу работы. Перед отправкой проверь распознанный текст."
+                : "Describe a task or guide it while it runs. Review dictated text before sending."}
+            </p>
+          )}
+        </div>
       </div>
       {error || pauseError || speech.state.error ? (
         <p role="alert" className="text-xs text-destructive">
@@ -443,7 +483,7 @@ export default function AssistantControls({
         </p>
       ) : null}
       <form
-        className="flex flex-col gap-2"
+        className="flex shrink-0 flex-col gap-2"
         onSubmit={(event) => {
           event.preventDefault();
           void submit();

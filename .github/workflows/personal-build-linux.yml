@@ -107,6 +107,7 @@ jobs:
           unset T3CODE_DESKTOP_DISTRO
           vp test run --maxWorkers=2 \
             src/computerUse/activityBridge.test.ts \
+            src/computerUse/chooseWindow.test.ts \
             src/app/DesktopCliShim.test.ts \
             src/snapShot/GnomeCaptureSetup.test.ts \
             src/snapShot/HyprlandSnapShot.test.ts \
@@ -210,7 +211,8 @@ jobs:
               --executable "$resources/../mtcode" \
               --fixture-db scripts/fixtures/desktop-launch/mt-statev2.sqlite \
               --artifacts-dir "$RUNNER_TEMP/desktop-launch-check/$package" \
-              --check-direct-chat --check-profile-transfer --check-account-menu --check-computer-use
+              --check-direct-chat --check-profile-transfer --check-account-menu --check-computer-use \
+              --check-window-guide --check-viewer-zoom
           done
 
       - name: Upload launch diagnostics

@@ -214,6 +214,27 @@ it("keeps the send lock when the assistant is reopened before confirmation", asy
   expect(f.command).toHaveBeenCalledOnce();
 });
 
+it("keeps the stop receipt and the draft when the send receipt arrives late", async () => {
+  setup();
+  const pending = deferred<{ _tag: string }>();
+  const stopped = deferred<{ _tag: string }>();
+  f.command.mockReturnValueOnce(pending.promise).mockReturnValueOnce(stopped.promise);
+  await using view = await render(<Harness busy={false} />);
+  const draft = view.getByRole("textbox");
+  await draft.fill("проверь окно");
+  const send = view.getByRole("button", { name: "Отправить" });
+  await send.click();
+  await view.getByRole("button", { name: "Стоп" }).click();
+  expect(f.command).toHaveBeenLastCalledWith({ environmentId: "local", input: { threadId: "t1" } });
+  await act(async () => pending.resolve({ _tag: "Success" }));
+  await expect.element(send).toBeDisabled();
+  expect(view.container.textContent).not.toContain("Отправлено");
+  await act(async () => stopped.resolve({ _tag: "Success" }));
+  await expect.element(view.getByText("Остановка запрошена")).toBeVisible();
+  await expect.element(draft).toHaveValue("проверь окно");
+  await expect.element(send).toBeEnabled();
+});
+
 it("keeps the chat pause notice when Escape supersedes an earlier resume", async () => {
   setup();
   const resume = deferred<boolean>();
@@ -356,4 +377,124 @@ it("disables local control and pause in a chat without operate scope", async () 
   await expect.element(view.getByRole("checkbox", { name: "Управление ПК" })).toBeDisabled();
   await expect.element(view.getByRole("button", { name: "Стоп" })).toBeDisabled();
   expect(pause.mock.calls).toEqual([[]]);
+});
+
+function windowBridge() {
+  let paused = (_value: boolean) => {};
+  let quiet = (_value: boolean) => {};
+  const bridge = {
+    computerUsePause: async (action?: boolean | "pause") => action === "pause",
+    computerUseQuiet: async () => false,
+    onComputerUsePauseChange: (listener: typeof paused) => {
+      paused = listener;
+      return () => {};
+    },
+    onComputerUseQuietChange: (listener: typeof quiet) => {
+      quiet = listener;
+      return () => {};
+    },
+  };
+  return { bridge, pause: () => paused(true), quiet: () => quiet(true) };
+}
+
+it("keeps live pixels local during dictation and sends only the selected still", async () => {
+  setup();
+  const host = windowBridge();
+  using _bridge = stubGlobal("desktopBridge", host.bridge);
+  const surface = document.createElement("canvas");
+  surface.width = 480;
+  surface.height = 270;
+  const ctx = surface.getContext("2d")!;
+  ctx.fillRect(0, 0, 480, 270);
+  const stream = surface.captureStream(10);
+  using picker = vi.spyOn(navigator.mediaDevices, "getDisplayMedia").mockResolvedValue(stream);
+  await using view = await render(<Harness busy={false} />);
+  const button = (name: string) => view.getByRole("button", { name, exact: true });
+  await expect.element(button("Показать одно окно")).toBeVisible();
+  expect(picker).not.toHaveBeenCalled();
+  await button("Показать одно окно").click();
+  await expect.element(button("Прикрепить кадр")).toBeVisible();
+  expect(picker).toHaveBeenCalledWith(expect.objectContaining({ audio: false }));
+  await button("Диктовать").click();
+  await expect.element(view.getByRole("textbox")).toHaveValue("проверь");
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(360, 12, 100, 60);
+  await vi.waitFor(
+    () => {
+      expect(
+        view.container.querySelector("[data-changed-region]")?.getAttribute("data-changed-region"),
+      ).toBe("2");
+    },
+    { interval: 10, timeout: 2500 },
+  );
+  await button("Прикрепить кадр").click();
+  const image = view.container.querySelector("img[alt='Кадр в черновике']") as HTMLImageElement;
+  const dataUrl = image.src;
+  expect(dataUrl).toMatch(/^data:image\/jpeg;base64,/);
+  ctx.fillStyle = "#00f";
+  ctx.fillRect(0, 0, 480, 270);
+  expect(f.command).not.toHaveBeenCalled();
+  await button("Отправить").click();
+  await vi.waitFor(() => expect(f.command).toHaveBeenCalledOnce());
+  expect(f.command.mock.calls[0]![0]).toMatchObject({
+    input: {
+      message: {
+        text: "проверь",
+        attachments: [
+          { mimeType: "image/jpeg", dataUrl, sizeBytes: atob(dataUrl.split(",")[1]!).length },
+        ],
+      },
+    },
+  });
+  await expect.element(button("Прикрепить кадр")).toBeVisible();
+  await button("Прикрепить кадр").click();
+  await act(async () => host.pause());
+  expect(stream.getTracks()[0]!.readyState).toBe("ended");
+  expect(view.container.querySelector("video")).toBeNull();
+  expect(f.command).toHaveBeenCalledOnce();
+});
+
+it("releases the stream and offers retry if the first video sample fails", async () => {
+  setup();
+  const host = windowBridge();
+  using _bridge = stubGlobal("desktopBridge", host.bridge);
+  const surface = document.createElement("canvas");
+  surface.getContext("2d")!.fillRect(0, 0, surface.width, surface.height);
+  const stream = surface.captureStream(5);
+  using picker = vi.spyOn(navigator.mediaDevices, "getDisplayMedia").mockResolvedValue(stream);
+  using sample = vi
+    .spyOn(HTMLVideoElement.prototype, "requestVideoFrameCallback")
+    .mockImplementation(() => {
+      throw new Error("No frame sampler");
+    });
+  await using view = await render(<Harness busy={false} />);
+  const preview = view.getByRole("button", { name: "Показать одно окно" });
+  await preview.click();
+  await vi.waitFor(() => expect(sample).toHaveBeenCalledOnce(), { timeout: 5000 });
+  expect(picker).toHaveBeenCalledOnce();
+  expect(stream.getTracks()[0]!.readyState).toBe("ended");
+  expect(view.container.textContent).toContain("Просмотр не начался");
+  await expect.element(preview).toBeVisible();
+  expect(view.container.querySelector("video")?.srcObject).toBeNull();
+  expect(view.container.textContent).not.toContain("Прикрепить кадр");
+  expect(f.command).not.toHaveBeenCalled();
+});
+
+it("drops a late video grant after Do Not Disturb, with no draft or automatic restart", async () => {
+  setup();
+  const host = windowBridge();
+  using _bridge = stubGlobal("desktopBridge", host.bridge);
+  const permission = deferred<MediaStream>();
+  using picker = vi
+    .spyOn(navigator.mediaDevices, "getDisplayMedia")
+    .mockReturnValue(permission.promise);
+  await using view = await render(<Harness busy={false} />);
+  await view.getByRole("button", { name: "Показать одно окно" }).click();
+  expect(picker).toHaveBeenCalledOnce();
+  await act(async () => host.quiet());
+  const stream = document.createElement("canvas").captureStream(5);
+  await act(async () => permission.resolve(stream));
+  expect(stream.getTracks()[0]!.readyState).toBe("ended");
+  expect(view.container.querySelector("video")).toBeNull();
+  expect(f.command).not.toHaveBeenCalled();
 });
