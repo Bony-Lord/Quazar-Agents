@@ -20,6 +20,16 @@ export const ServerProviderUsageWindow = Schema.Struct({
   modelFamilies: Schema.optional(Schema.Array(TrimmedNonEmptyString)),
   providerIds: Schema.optional(Schema.Array(TrimmedNonEmptyString)),
   usedPercent: Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 100 })),
+  /** Amounts supplied by the API, independent of MT's forecast from completed turns. */
+  apiQuota: Schema.optional(
+    Schema.Struct({
+      unit: Schema.Literals(["usd", "requests", "tokens", "inputTokens", "outputTokens"]),
+      /** Which requests spend a dollar budget. An unspecified monetary balance is display only. */
+      budgetScope: Schema.optional(Schema.Literals(["account", "openrouterPaid"])),
+      limit: Schema.Number.check(Schema.isFinite(), Schema.isGreaterThan(0)),
+      remaining: Schema.Number.check(Schema.isFinite(), Schema.isGreaterThanOrEqualTo(0)),
+    }),
+  ),
   resetsAt: Schema.optional(IsoDateTime),
   /** Expires a runtime report of exhaustion without treating the next check as a provider reset. */
   observedUntil: Schema.optional(IsoDateTime),

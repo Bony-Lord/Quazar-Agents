@@ -2,6 +2,7 @@ import { DIRECT_CHAT_FAILURE } from "./directChat.ts";
 
 import { isWebChatInstance } from "@t3tools/contracts";
 import { directChatClient } from "./directChatClient.ts";
+import type { DirectChatUsageHandler } from "./directChatUsage.ts";
 import {
   extractClaudeSubagentUpdate,
   extractClaudeSubagentSessionEvent,
@@ -79,6 +80,7 @@ const isAcpRequestError = Schema.is(EffectAcpErrors.AcpRequestError);
 export interface AcpRegistryAdapterV2Options {
   readonly instanceId: Parameters<typeof makeAcpAdapterV2>[0]["instanceId"];
   readonly settings: AcpRegistrySettings;
+  readonly onDirectChatUsage?: DirectChatUsageHandler;
   readonly environment: NodeJS.ProcessEnv;
   readonly selfInvocation: SelfInvocation;
   readonly nativeLogging?: Parameters<typeof makeAcpAdapterV2>[0]["nativeLogging"];
@@ -171,7 +173,12 @@ function makeAcpRegistryRuntime(
             ...runtimeInput,
             spawn: { command: "mt-direct-chat", args: [] },
             customModels: models,
-            inProcessClient: directChatClient({ models, api, ...(key ? { key } : {}) }),
+            inProcessClient: directChatClient({
+              models,
+              api,
+              ...(key ? { key } : {}),
+              ...(options.onDirectChatUsage ? { onUsage: options.onDirectChatUsage } : {}),
+            }),
           }),
         );
         return yield* Effect.service(AcpSessionRuntime.AcpSessionRuntime).pipe(
@@ -323,6 +330,12 @@ export const makeAcpRegistryAdapterV2 = Effect.fn("makeAcpRegistryAdapterV2")(fu
       const rateLimit = cause.code === DIRECT_CHAT_FAILURE.rateLimit;
       const contentFilter = cause.code === DIRECT_CHAT_FAILURE.contentFilter;
       const data = cause.data;
+      const modelLimit =
+        rateLimit &&
+        typeof data === "object" &&
+        data !== null &&
+        "modelLimit" in data &&
+        data.modelLimit === true;
       const resetAt =
         typeof data === "object" &&
         data !== null &&
@@ -335,9 +348,11 @@ export const makeAcpRegistryAdapterV2 = Effect.fn("makeAcpRegistryAdapterV2")(fu
         message: cause.errorMessage,
         code: accountQuota
           ? "account_quota"
-          : contentFilter
-            ? "content_filter"
-            : String(cause.code),
+          : modelLimit
+            ? "model_rate_limit"
+            : contentFilter
+              ? "content_filter"
+              : String(cause.code),
         class: accountQuota || rateLimit ? "usage_limit" : "provider_error",
         retryable: false,
         resetAt,
@@ -474,15 +489,16 @@ export type AcpRegistryAdapterV2DriverEnv =
   | ProviderEventLoggers.ProviderEventLoggers
   | ProviderHost.ProviderHost;
 
-export const AcpRegistryAdapterV2Driver: ProviderAdapterDriver<
-  AcpRegistrySettings,
-  AcpRegistryAdapterV2DriverEnv
-> = {
+export const AcpRegistryAdapterV2Driver = {
   driverKind: ACP_REGISTRY_PROVIDER,
   configSchema: AcpRegistrySettings,
   defaultConfig: (): AcpRegistrySettings => DEFAULT_ACP_REGISTRY_SETTINGS,
   create: Effect.fn("AcpRegistryAdapterV2Driver.create")(
-    function* (input: ProviderAdapterDriverCreateInput<AcpRegistrySettings>) {
+    function* (
+      input: ProviderAdapterDriverCreateInput<AcpRegistrySettings> & {
+        readonly onDirectChatUsage?: DirectChatUsageHandler;
+      },
+    ) {
       const hostEnvironment = yield* HostProcess.Environment;
       const selfInvocation = yield* resolveSelfInvocation();
       const providerEventLoggers = yield* ProviderEventLoggers.ProviderEventLoggers;
@@ -492,6 +508,7 @@ export const AcpRegistryAdapterV2Driver: ProviderAdapterDriver<
       return yield* makeAcpRegistryAdapterV2({
         instanceId: input.instanceId,
         settings: { ...input.config, enabled: input.enabled },
+        ...(input.onDirectChatUsage ? { onDirectChatUsage: input.onDirectChatUsage } : {}),
         environment: yield* mergeProviderInstanceEnvironment(
           input.environment,
           input.config.directChat ? {} : hostEnvironment,
@@ -520,4 +537,4 @@ export const AcpRegistryAdapterV2Driver: ProviderAdapterDriver<
         ),
       ),
   ),
-};
+} satisfies ProviderAdapterDriver<AcpRegistrySettings, AcpRegistryAdapterV2DriverEnv>;

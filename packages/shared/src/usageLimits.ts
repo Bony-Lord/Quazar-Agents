@@ -9,6 +9,7 @@ import {
   type ProviderConsumeResetCreditInput,
   type ServerProviderSlashCommand,
   isProviderAvailable,
+  isFreeOpenRouterModel,
   PROVIDER_DISPLAY_NAMES,
   type ServerProvider,
   type ServerProviderResetCredits,
@@ -29,10 +30,15 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
-type UsageScope = Pick<ServerProviderUsageWindow, "modelIds" | "modelFamilies" | "providerIds">;
+type UsageScope = Pick<
+  ServerProviderUsageWindow,
+  "modelIds" | "modelFamilies" | "providerIds" | "apiQuota"
+>;
 
 /** A meter for the entire account cannot confirm a model reset, or vice versa. */
 export function coversUsageScope(measurement: UsageScope, observed: UsageScope) {
+  if (measurement.apiQuota?.unit === "usd" && measurement.apiQuota.budgetScope !== "account")
+    return false;
   const covers = (
     measured: readonly string[] | undefined,
     target: readonly string[] | undefined,
@@ -45,6 +51,14 @@ export function coversUsageScope(measurement: UsageScope, observed: UsageScope) 
 }
 
 export function activeUsageWindow(window: ServerProviderUsageWindow, now: number): boolean {
+  // A header without a reset time is a short-lived reading, never a permanent lock.
+  if (
+    window.apiQuota &&
+    !window.resetsAt &&
+    window.observedAt &&
+    now - Date.parse(window.observedAt) >= 10 * MINUTE
+  )
+    return false;
   return (
     (!window.observedUntil || Date.parse(window.observedUntil) > now) &&
     (!window.resetsAt ||
@@ -74,7 +88,13 @@ export function freshUsageWindows(
   if (!limits || limits.unavailable) return [];
   const age = now - Date.parse(limits.checkedAt);
   return age >= 0 && age < 10 * MINUTE
-    ? modelUsageWindows(provider, model, now).filter((window) => window.observedUntil === undefined)
+    ? modelUsageWindows(provider, model, now).filter(
+        (window) =>
+          window.observedUntil === undefined &&
+          (!window.apiQuota ||
+            !window.observedAt ||
+            now - Date.parse(window.observedAt) < 10 * MINUTE),
+      )
     : [];
 }
 
@@ -158,6 +178,11 @@ export function accountUsageBudgetBlock(
 }
 
 export function usageWindowApplies(window: ServerProviderUsageWindow, model: string): boolean {
+  if (window.apiQuota?.unit === "usd") {
+    if (!window.apiQuota.budgetScope) return false;
+    if (window.apiQuota.budgetScope === "openrouterPaid" && isFreeOpenRouterModel(model))
+      return false;
+  }
   const family = modelFamily(model);
   const normalized = model.toLowerCase();
   const quotaFamily =
@@ -184,7 +209,9 @@ export function exhaustedUsageWindow(
     (window) =>
       (window.usedPercent ?? 0) >= 100 &&
       activeUsageWindow(window, now) &&
-      (model === undefined || usageWindowApplies(window, model)),
+      (model === undefined
+        ? !window.apiQuota || isAccountUsageWindow(window)
+        : usageWindowApplies(window, model)),
   );
   if (model === undefined) return exhausted[0];
   const observed = exhausted.find((window) => window.observedUntil !== undefined);
@@ -252,7 +279,11 @@ export function usageLimitHasRecovered(input: {
   )
     return false;
   const applicable = limits.windows.some(
-    (window) => activeUsageWindow(window, input.now) && usageWindowApplies(window, input.model),
+    (window) =>
+      activeUsageWindow(window, input.now) &&
+      usageWindowApplies(window, input.model) &&
+      (!window.apiQuota ||
+        Date.parse(window.observedAt ?? limits.checkedAt) > Date.parse(input.stoppedAt)),
   );
   return (
     applicable &&
@@ -414,6 +445,9 @@ function accountKey(
   email: string | undefined,
   limits?: ServerProviderUsageLimits,
 ): string | null {
+  // Two API keys on the same login can have independent spending caps.
+  if (limits?.credentialFingerprint && limits.windows.some((window) => window.apiQuota))
+    return `${driver}:credential:${limits.credentialFingerprint}`;
   const normalizedEmail = email?.trim().toLowerCase();
   if (normalizedEmail) return `${driver}:${normalizedEmail}`;
   return limits?.credentialFingerprint
@@ -565,6 +599,31 @@ export interface LimitAccount {
   readonly limits: ServerProviderUsageLimits;
 }
 
+/** API responses are sparse per meter. Subscription probes still replace the full set of slots. */
+function withApiMeters(
+  primary: ServerProviderUsageLimits,
+  other: ServerProviderUsageLimits | undefined,
+): ServerProviderUsageLimits {
+  if (!other || primary.unavailable || other.unavailable || !other.windows.some((w) => w.apiQuota))
+    return primary;
+  const windows = new Map(primary.windows.map((w) => [w.id, w]));
+  for (const window of other.windows) {
+    if (!window.apiQuota) continue;
+    const current = windows.get(window.id);
+    if (
+      !current ||
+      (current.apiQuota?.unit === window.apiQuota.unit &&
+        Date.parse(window.observedAt ?? other.checkedAt) >
+          Date.parse(current.observedAt ?? primary.checkedAt))
+    )
+      windows.set(
+        window.id,
+        window.observedAt ? window : { ...window, observedAt: other.checkedAt },
+      );
+  }
+  return { ...primary, windows: [...windows.values()] };
+}
+
 export function collectLimitAccounts(presentations: LimitPresentations): readonly LimitAccount[] {
   const accounts = new Map<string, LimitAccount>();
   const creditSources = new Map<string, LimitAccount>();
@@ -631,7 +690,7 @@ export function collectLimitAccounts(presentations: LimitPresentations): readonl
         hubRedeems.get(key)?.redeem ??
         (creditSource ? creditSource.redeem : (winner.redeem ?? previous.redeem ?? next.redeem)),
       limits: {
-        ...winner.limits,
+        ...withApiMeters(winner.limits, fresher ? previous.limits : next.limits),
         ...(creditSource?.limits.resetCredits
           ? { resetCredits: creditSource.limits.resetCredits }
           : { resetCredits: undefined }),
@@ -870,8 +929,13 @@ function planCapacity(account: LimitAccount, kind: ServerProviderUsageWindow["ki
   return undefined;
 }
 
-function isAccountUsageWindow(window: ServerProviderUsageWindow): boolean {
-  return !window.modelIds && !window.modelFamilies && !window.providerIds;
+export function isAccountUsageWindow(window: ServerProviderUsageWindow): boolean {
+  return (
+    !window.modelIds &&
+    !window.modelFamilies &&
+    !window.providerIds &&
+    (window.apiQuota?.unit !== "usd" || window.apiQuota.budgetScope === "account")
+  );
 }
 
 // Codex plan IDs name slots; scoped allowances keep their own IDs.
@@ -931,10 +995,14 @@ function poolWindows(accounts: readonly LimitAccount[], now: number): readonly L
   const byKey = new Map<string, LimitPoolMember[]>();
   for (const account of accounts) {
     for (const reported of account.limits.windows) {
-      if (reported.observedUntil && !activeUsageWindow(reported, now)) continue;
+      if ((reported.observedUntil || reported.apiQuota) && !activeUsageWindow(reported, now))
+        continue;
       const member = poolMember(account, reported, now);
       const { window } = member;
-      const pooled = poolKey(account.driver, window);
+      // Separate API keys may have different caps or share billing. Their percentages cannot be added.
+      const pooled = window.apiQuota
+        ? JSON.stringify([account.key, window.id])
+        : poolKey(account.driver, window);
       const key = byKey.get(pooled)?.some((member) => member.account === account)
         ? `${window.kind}:${window.id}`
         : pooled;
@@ -946,7 +1014,7 @@ function poolWindows(accounts: readonly LimitAccount[], now: number): readonly L
   const pools = [...byKey].map(([key, members]): LimitPoolWindow => {
     const memberByAccount = new Map(members.map((member) => [member.account.key, member]));
     const first = members[0]!.window;
-    const id = members[0]!.account.driver === "codex" ? key : first.id;
+    const id = first.apiQuota || members[0]!.account.driver === "codex" ? key : first.id;
     // One unknown plan makes the pool incomparable by plan, so every member then counts once.
     const capacities = members.map((m) => planCapacity(m.account, first.kind));
     const weights = capacities.every((capacity) => capacity !== undefined)
@@ -990,9 +1058,9 @@ function poolWindows(accounts: readonly LimitAccount[], now: number): readonly L
       kind: first.kind,
       label: first.label,
       members,
-      columns: accounts.map(
-        (account) => memberByAccount.get(account.key) ?? { account, window: null },
-      ),
+      columns: first.apiQuota
+        ? members
+        : accounts.map((account) => memberByAccount.get(account.key) ?? { account, window: null }),
       usedPercent: Math.round(usedPercent),
       remainingPercent: Math.round(100 - usedPercent),
       pace: meanElapsed === null ? null : paceOfShares(timedUsed, meanElapsed),
@@ -1014,6 +1082,42 @@ export function limitsNotice(limits: ServerProviderUsageLimits): string | null {
 
 export function remainingPercent(window: ServerProviderUsageWindow): number {
   return Math.round(100 - Math.max(0, Math.min(100, window.usedPercent)));
+}
+
+export function formatApiQuota(window: ServerProviderUsageWindow, locale?: string): string | null {
+  const quota = window.apiQuota;
+  if (!quota) return null;
+  const usd = quota.unit === "usd";
+  const formatter = new Intl.NumberFormat(locale, {
+    minimumFractionDigits: usd ? 2 : 0,
+    maximumFractionDigits: usd ? 8 : 0,
+  });
+  const format = (n: number) =>
+    usd
+      ? n > 0 && n < 1e-8
+        ? "<$" + formatter.format(1e-8)
+        : "$" + formatter.format(n)
+      : formatter.format(n);
+  return format(quota.remaining) + " / " + format(quota.limit);
+}
+
+export function apiQuotaLabel(
+  window: ServerProviderUsageWindow,
+  translate = (text: string) => text,
+) {
+  if (!window.apiQuota) return window.label;
+  const period =
+    window.windowDurationMins === 1
+      ? translate("per minute")
+      : window.windowDurationMins === 5
+        ? translate("per 5 minutes")
+        : window.windowDurationMins === 60
+          ? translate("per hour")
+          : window.windowDurationMins === 1440
+            ? translate("per day")
+            : "";
+  const label = [translate(window.label), period].filter(Boolean).join(" ");
+  return window.modelIds?.length ? label + " · " + window.modelIds.join(", ") : label;
 }
 
 function resetMillis(window: ServerProviderUsageWindow): number | null {
@@ -1231,8 +1335,15 @@ export function collectProviderUsageLimits(
         Date.parse(snapshot.limits.checkedAt) > Date.parse(previousCredit.limits.checkedAt))
         ? snapshot
         : (previousCredit ?? null);
+    const primary = providerWins ? snapshot : previous.usage;
     nativeByAccount.set(key, {
-      usage: providerWins ? snapshot : previous.usage,
+      usage: {
+        ...primary,
+        limits: withApiMeters(
+          primary.limits,
+          providerWins ? previous?.usage.limits : snapshot.limits,
+        ),
+      },
       credits,
     });
   }
@@ -1250,15 +1361,18 @@ export function collectProviderUsageLimits(
     credits,
   } of native) {
     const key = resolveKey(nativeReport(provider));
-    const hubCredits = sources
+    const matchingHubs = sources
       .flatMap((source) => source.accounts.map((account) => ({ source, account })))
       .filter(
         ({ account }) =>
-          key !== null &&
-          resolveKey(account) === key &&
-          account.usageLimits.resetCredits &&
-          !limitsNotice(account.usageLimits),
-      )
+          key !== null && resolveKey(account) === key && !limitsNotice(account.usageLimits),
+      );
+    const readings = matchingHubs.reduce(
+      (current, { account }) => withApiMeters(current, account.usageLimits),
+      limits,
+    );
+    const hubCredits = matchingHubs
+      .filter(({ account }) => account.usageLimits.resetCredits)
       .sort(
         (a, b) =>
           Date.parse(b.account.usageLimits.checkedAt) - Date.parse(a.account.usageLimits.checkedAt),
@@ -1289,7 +1403,7 @@ export function collectProviderUsageLimits(
       ...(provider.displayName ? { displayName: provider.displayName } : {}),
       ...(provider.accentColor ? { accentColor: provider.accentColor } : {}),
       ...(provider.auth.email ? { email: provider.auth.email } : {}),
-      limits: shownCredits ? { ...limits, resetCredits: shownCredits } : limits,
+      limits: shownCredits ? { ...readings, resetCredits: shownCredits } : readings,
     });
   }
   for (const source of sources) {
@@ -1326,5 +1440,17 @@ export function collectProviderUsageLimits(
     instanceId;
   const selectedAccount = accounts.findIndex((account) => account.instanceId === selectedAccountId);
   if (selectedAccount > 0) accounts.unshift(...accounts.splice(selectedAccount, 1));
-  return { createdAt: DateTime.formatIso(DateTime.makeUnsafe(now)), accounts, notices };
+  return {
+    createdAt: DateTime.formatIso(DateTime.makeUnsafe(now)),
+    accounts: accounts.map((account) => {
+      const { limits } = account;
+      const windows = limits.windows.filter(
+        (window) => !window.apiQuota || activeUsageWindow(window, now),
+      );
+      return windows.length === limits.windows.length
+        ? account
+        : { ...account, limits: { ...limits, windows } };
+    }),
+    notices,
+  };
 }

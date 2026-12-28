@@ -12,6 +12,9 @@ import {
 } from "@t3tools/contracts";
 import {
   type ResetCreditChoice,
+  activeUsageWindow,
+  apiQuotaLabel,
+  formatApiQuota,
   resetCreditChoices,
   formatResetsIn,
   limitsNotice,
@@ -60,6 +63,7 @@ function WindowRow(props: {
   const pace = paceOf(window, now);
   const resetsIn = formatResetsIn(window, now);
   const [barWidth, setBarWidth] = useState(0);
+  if (window.apiQuota && !activeUsageWindow(window, now)) return null;
   const tickX =
     timeLeft === null || barWidth < 6
       ? null
@@ -99,11 +103,14 @@ function WindowRow(props: {
   return (
     <View className="gap-1">
       <View className="flex-row items-baseline justify-between gap-3">
-        <Text className="text-sm text-foreground">{window.label}</Text>
+        <Text className="min-w-0 flex-1 text-sm text-foreground">{apiQuotaLabel(window)}</Text>
         <Text className="text-sm font-t3-medium tabular-nums text-foreground">
           {remaining}% left
         </Text>
       </View>
+      {window.apiQuota ? (
+        <Text className="text-sm tabular-nums text-foreground-muted">{formatApiQuota(window)}</Text>
+      ) : null}
       <View
         className="h-3 justify-center"
         onLayout={(event) => setBarWidth(event.nativeEvent.layout.width)}

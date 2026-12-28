@@ -1,6 +1,7 @@
 import { uiFormat, uiText } from "~/i18n/uiText";
 import type { ServerProviderUsageWindow } from "@t3tools/contracts";
-import { activeUsageWindow } from "@t3tools/shared/usageLimits";
+import { activeUsageWindow, apiQuotaLabel, formatApiQuota } from "@t3tools/shared/usageLimits";
+import { getI18nSnapshot } from "~/i18n/snapshot";
 
 export type UsageRingSize = "size-8" | "size-9" | "size-10";
 
@@ -62,6 +63,7 @@ function usageWindowRank(window: ServerProviderUsageWindow): number {
 }
 
 function usageWindowLabel(window: ServerProviderUsageWindow): string {
+  if (window.apiQuota) return apiQuotaLabel(window, uiText);
   if (window.kind === "weekly") return uiText("Weekly limit");
   if (window.kind === "session") {
     return window.windowDurationMins === 300 ? uiText("5-hour limit") : uiText("Session");
@@ -88,7 +90,14 @@ export function usageWindowPercentLabel(window: ServerProviderUsageWindow): stri
 
 export function usageWindowSummary(window: ServerProviderUsageWindow): string {
   const percent = usageRemainingPercent(window);
-  return `${usageWindowLabel(window)} · ${percent === null ? uiText("no data") : uiFormat("{0}% remaining", [percent.toFixed(1)])}`;
+  const amount = formatApiQuota(window, getI18nSnapshot().locale);
+  return [
+    usageWindowLabel(window),
+    amount,
+    percent === null ? uiText("no data") : uiFormat("{0}% remaining", [percent.toFixed(1)]),
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 /**

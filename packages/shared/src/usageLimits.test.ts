@@ -22,6 +22,8 @@ import {
   collectLimitNotices,
   collectLimitPools,
   elapsedShare,
+  activeUsageWindow,
+  freshUsageWindows,
   exhaustedUsageWindow,
   paceOf,
   paceRemainingPercent,
@@ -34,6 +36,69 @@ import {
 } from "./usageLimits.ts";
 
 const now = Date.parse("2026-09-03T12:00:00.000Z");
+
+it("expires an undated API reading independently of a later refresh for a different model", () => {
+  const exhausted = {
+    id: "api:custom:tokens:a",
+    kind: "other",
+    label: "Tokens",
+    usedPercent: 100,
+    modelIds: ["a"],
+    observedAt: "2026-09-03T11:50:00.000Z",
+    apiQuota: { unit: "tokens", limit: 5000, remaining: 0 },
+  } as const;
+  const p = provider({
+    driver: ProviderDriverKind.make("acpRegistry"),
+    usageLimits: {
+      checkedAt: "2026-09-03T12:00:00.000Z",
+      windows: [
+        exhausted,
+        {
+          ...exhausted,
+          id: "api:custom:tokens:b",
+          modelIds: ["b"],
+          observedAt: "2026-09-03T12:00:00.000Z",
+        },
+      ],
+    },
+  });
+  expect(activeUsageWindow(exhausted, now - 1)).toBe(true);
+  expect(exhaustedUsageWindow(p, now, "a")).toBeUndefined();
+  expect(freshUsageWindows(p, "a", now)).toEqual([]);
+  expect(exhaustedUsageWindow(p, now, "b")?.id).toBe("api:custom:tokens:b");
+  expect(
+    collectProviderUsageLimits(p.instanceId, [p], [], now)?.accounts[0]?.limits.windows,
+  ).toEqual([p.usageLimits!.windows[1]]);
+  expect(activeUsageWindow({ ...exhausted, resetsAt: "2026-09-03T13:00:00.000Z" }, now)).toBe(true);
+  expect(activeUsageWindow({ ...exhausted, resetsAt: "2026-09-03T12:00:00.000Z" }, now)).toBe(
+    false,
+  );
+});
+
+it("keeps a spent OpenRouter key budget separate from free model request and token limits", () => {
+  const budget = {
+    id: "api:openrouter:key:usd",
+    kind: "other",
+    label: "Key budget",
+    usedPercent: 100,
+    apiQuota: { unit: "usd", limit: 1, remaining: 0, budgetScope: "openrouterPaid" },
+  } as const;
+  const tokens = {
+    ...budget,
+    id: "api:openrouter:tokens:vendor/a:free",
+    label: "Tokens",
+    modelIds: ["vendor/a:free"],
+    apiQuota: { unit: "tokens", limit: 100, remaining: 0 },
+  } as const;
+  const p = provider({
+    driver: ProviderDriverKind.make("acpRegistry"),
+    usageLimits: { checkedAt: "2026-09-03T12:00:00.000Z", windows: [budget, tokens] },
+  });
+  expect(exhaustedUsageWindow(p, now, "vendor/paid")).toBe(budget);
+  expect(exhaustedUsageWindow(p, now, "vendor/a:free")).toBe(tokens);
+  expect(exhaustedUsageWindow(p, now, "vendor/b:free")).toBeUndefined();
+  expect(freshUsageWindows(p, "openrouter/free", now)).toEqual([]);
+});
 
 it("uses the tightest active matching quota, independent of order or expired windows", () => {
   const session = { kind: "session" as const, label: "5h", usedPercent: 10, id: "shared" };
@@ -459,6 +524,69 @@ describe("pools", () => {
     checkedAt,
   };
   const laptop = { entry: { target: { label: "Laptop" } } };
+
+  it("keeps sparse API meters from the same login across native snapshots and a hub", () => {
+    const time = "2026-09-03T11:58:00.000Z";
+    const later = "2026-09-03T11:59:00.000Z";
+    const meter = (unit: "usd" | "requests" | "tokens", observedAt = time, remaining = 20) => ({
+      id: "api:" + unit,
+      kind: "monthly" as const,
+      label: unit,
+      usedPercent: 100 - remaining,
+      observedAt,
+      apiQuota: { unit, limit: 100, remaining },
+    });
+    const email = "test@example.com";
+    const first = provider({
+      auth: { status: "authenticated", email },
+      usageLimits: { checkedAt: later, windows: [meter("usd"), meter("requests", later, 55)] },
+    });
+    const second = provider({
+      ...first,
+      instanceId: ProviderInstanceId.make("alias"),
+      usageLimits: { checkedAt: "2026-09-03T11:59:30.000Z", windows: [meter("requests")] },
+    });
+    const sources = [
+      {
+        ...source,
+        accounts: [
+          {
+            id: "meter",
+            driver: first.driver,
+            email,
+            usageLimits: { checkedAt: later, windows: [meter("tokens", later, 60)] },
+          },
+        ],
+      },
+    ];
+    for (const providers of [
+      [first, second],
+      [second, first],
+    ]) {
+      const input = new Map([
+        [
+          EnvironmentId.make("env"),
+          {
+            ...laptop,
+            serverConfig: { providers, usageLimitSources: sources },
+          },
+        ],
+      ]);
+      const accounts = collectLimitAccounts(input);
+      const report = collectProviderUsageLimits(first.instanceId, providers, sources, now);
+      for (const list of [accounts, report?.accounts]) {
+        expect(list).toHaveLength(1);
+        const meters = list?.[0]?.limits.windows ?? [];
+        expect(meters).toHaveLength(3);
+        expect(Object.fromEntries(meters.map((w) => [w.id, w.apiQuota?.remaining]))).toEqual({
+          "api:usd": 20,
+          "api:requests": 55,
+          "api:tokens": 60,
+        });
+      }
+      expect(collectLimitPools(accounts, now)[0]?.windows).toHaveLength(3);
+    }
+  });
 
   it("merges one account reported natively on two environments and by a hub into one entry", () => {
     const native = provider({

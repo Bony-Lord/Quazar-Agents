@@ -21,6 +21,17 @@ const weekly = {
 const published = { checkedAt, windows: [session, weekly] };
 
 describe("applyUsageLimitsUpdate", () => {
+  it("updates API amounts even if their percentage is unchanged", () => {
+    const meter = { ...session, apiQuota: { unit: "requests" as const, remaining: 6, limit: 10 } };
+    const changed = { ...meter, apiQuota: { ...meter.apiQuota, remaining: 12, limit: 20 } };
+    expect(
+      applyUsageLimitsUpdate({
+        previous: { checkedAt, windows: [meter] },
+        checkedAt,
+        update: { windows: [changed] },
+      })?.windows,
+    ).toEqual([changed]);
+  });
   it("returns the published object itself when no window moved", () => {
     const next = applyUsageLimitsUpdate({
       previous: published,

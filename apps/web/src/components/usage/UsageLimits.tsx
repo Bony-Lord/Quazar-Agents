@@ -11,6 +11,9 @@ import {
 import { useAtomValue } from "@effect/atom-react";
 import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
 import {
+  activeUsageWindow,
+  apiQuotaLabel,
+  formatApiQuota,
   formatResetsIn,
   type LimitPace,
   paceOf,
@@ -41,6 +44,8 @@ import {
 import { Button } from "../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { UsageLimitsPooled } from "./UsageLimitsPooled";
+import { getI18nSnapshot } from "~/i18n/snapshot";
+import { uiFormat, uiText } from "~/i18n/uiText";
 import { PROVIDER_PRESENTATION } from "./usageProviders";
 
 const PACE: Record<LimitPace, { readonly label: string; readonly icon: typeof GaugeIcon }> = {
@@ -135,7 +140,8 @@ function WindowBar({
   const resetsAt = window.resetsAt
     ? formatUpcomingTimestamp(window.resetsAt, timestampFormat, now)
     : null;
-  const summary = `${window.label}: ${remaining}% left${
+  const amount = formatApiQuota(window, getI18nSnapshot().locale);
+  const summary = `${apiQuotaLabel(window, uiText)}: ${amount ? amount + " · " : ""}${remaining}% left${
     timeLeft === null ? "" : `, ${timeLeft}% of the window left`
   }${resetsIn ? `, ${resetsIn}` : ""}`;
 
@@ -172,6 +178,7 @@ function WindowBar({
       </TooltipTrigger>
       <TooltipPopup side="top">
         <div className="flex flex-col gap-0.5">
+          {amount ? <span className="text-foreground tabular-nums">{amount}</span> : null}
           <span className="text-foreground">
             {remaining}% left{timeLeft !== null ? ` · ${timeLeft}% of the window left` : ""}
           </span>
@@ -213,12 +220,42 @@ export function LimitWindows({
       }
     >
       {windows
-        .filter(
-          (window) => window.observedUntil === undefined || Date.parse(window.observedUntil) > now,
+        .filter((window) =>
+          window.apiQuota
+            ? activeUsageWindow(window, now)
+            : window.observedUntil === undefined || Date.parse(window.observedUntil) > now,
         )
         .map((window) => {
           const pace = paceOf(window, now);
           const resetsIn = formatResetsIn(window, now);
+          const amount = formatApiQuota(window, getI18nSnapshot().locale);
+          if (amount)
+            return (
+              <div key={window.id} className="col-span-full min-w-0 space-y-0.5 py-1 text-xs">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+                  <span className="min-w-0 break-words text-muted-foreground">
+                    {apiQuotaLabel(window, uiText)}
+                  </span>
+                  <span className="font-medium tabular-nums">{amount}</span>
+                </div>
+                <div className="flex items-center gap-3">
+                  <div className="min-w-0 flex-1">
+                    <WindowBar color={color} window={window} now={now} />
+                  </div>
+                  <span className="shrink-0 tabular-nums">{remainingPercent(window)}% left</span>
+                </div>
+                <div className="flex flex-wrap justify-between gap-x-2 text-muted-foreground tabular-nums">
+                  {window.observedAt ? (
+                    <span>
+                      {uiFormat("Measured at {0}", [
+                        new Date(window.observedAt).toLocaleTimeString(getI18nSnapshot().locale),
+                      ])}
+                    </span>
+                  ) : null}
+                  {resetsIn ? <span>{resetsIn}</span> : null}
+                </div>
+              </div>
+            );
           return (
             <Fragment key={window.id}>
               <span className="flex min-w-0 items-center gap-2 text-xs">

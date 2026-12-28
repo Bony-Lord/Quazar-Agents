@@ -10,6 +10,12 @@ import {
   resolveGatewayPresetEndpoint,
   type DirectChatApi,
 } from "@t3tools/contracts";
+import {
+  directChatUsage,
+  openRouterKeyUsage,
+  retryAfterTime,
+  type DirectChatUsageHandler,
+} from "./directChatUsage.ts";
 
 type ChatMessage = { readonly role: "user" | "assistant"; readonly content: string };
 type Turn = { readonly model: string; readonly messages: readonly ChatMessage[] };
@@ -26,11 +32,17 @@ class ChatFailure extends Schema.TaggedError<ChatFailure>()("DirectChatFailure",
   code: Schema.Int,
   message: Schema.String,
   resetAt: Schema.optionalKey(Schema.String),
+  modelLimit: Schema.optionalKey(Schema.Boolean),
 }) {}
 
 const isChatFailure = Schema.is(ChatFailure);
-const fail = (code: number, message: string, resetAt?: string): never => {
-  throw new ChatFailure({ code, message, ...(resetAt ? { resetAt } : {}) });
+const fail = (code: number, message: string, resetAt?: string, modelLimit = false): never => {
+  throw new ChatFailure({
+    code,
+    message,
+    ...(resetAt ? { resetAt } : {}),
+    ...(modelLimit ? { modelLimit } : {}),
+  });
 };
 const record = (value: unknown): Record<string, unknown> =>
   value && typeof value === "object" && !Array.isArray(value)
@@ -88,11 +100,56 @@ async function post(
   }
 }
 
+export async function probeDirectChatUsage(
+  api: DirectChatApi,
+  key: string,
+  signal: AbortSignal,
+  fetcher: Fetch = globalThis.fetch,
+) {
+  const service = api.service;
+  if (!key || (service !== "samp" && service !== "openrouter")) return undefined;
+  const url = REMOTE_GATEWAYS[service].url;
+  if (api.baseUrl && api.baseUrl !== url) return undefined;
+  const response = await fetcher(url + (service === "samp" ? "/models" : "/key"), {
+    method: "GET",
+    headers: { Authorization: "Bearer " + key, Accept: "application/json" },
+    redirect: "error",
+    credentials: "omit",
+    signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]),
+  });
+  const now = DateTime.toEpochMillis(DateTime.nowUnsafe());
+  if (response.ok && service === "openrouter") {
+    const data = (await readJson(response)).data;
+    if (!data || typeof data !== "object" || Array.isArray(data)) return undefined;
+    return openRouterKeyUsage(record(data), now);
+  }
+  await response.body?.cancel().catch(() => {});
+  if (service !== "samp" || (!response.ok && response.status !== 429)) return undefined;
+  return directChatUsage(
+    response.headers,
+    service,
+    undefined,
+    now,
+    response.status === 429 ? retryAfterTime(response.headers.get("retry-after"), now) : undefined,
+  );
+}
+
 async function answer(
   response: Response,
-  service?: DirectChatApi["service"],
+  service: DirectChatApi["service"],
+  model: string,
+  onUsage?: DirectChatUsageHandler,
   now = DateTime.toEpochMillis(DateTime.nowUnsafe()),
 ) {
+  const blocked = response.status === 429 || response.status === 402;
+  const retryAt = blocked ? retryAfterTime(response.headers.get("retry-after"), now) : undefined;
+  const report = directChatUsage(response.headers, service, model, now, retryAt);
+  if (onUsage && report.windows.length && (response.ok || blocked)) {
+    // A disconnected observer must not turn a completed request into a retry.
+    await Promise.resolve()
+      .then(() => onUsage(report))
+      .catch(() => {});
+  }
   const payload = await readJson(response);
   const code = record(payload.error).code;
   const choice = record(Array.isArray(payload.choices) ? payload.choices[0] : undefined);
@@ -112,23 +169,29 @@ async function answer(
     );
   if (response.status === 403)
     return fail(-32403, "HTTP 403. The provider denied access to this API or model.");
-  if (code === "PROMOTION_MODEL_LIMIT_REACHED")
-    return fail(DIRECT_CHAT_FAILURE.rateLimit, "Free model quota reached.");
-  if (response.status === 429 || response.status === 402) {
-    const retryAfter = response.headers.get("retry-after");
-    const retryAt =
-      retryAfter && /^\d+$/.test(retryAfter.trim())
-        ? now + Number(retryAfter) * 1000
-        : Date.parse(retryAfter ?? "");
+  if (blocked || code === "PROMOTION_MODEL_LIMIT_REACHED") {
+    const exhausted = report.windows.filter((window) => window.apiQuota?.remaining === 0);
+    const accountQuota =
+      response.status === 402 ||
+      code === "insufficient_quota" ||
+      exhausted.some((window) => !window.modelIds);
+    const modelLimit =
+      !accountQuota &&
+      (code === "PROMOTION_MODEL_LIMIT_REACHED" ||
+        exhausted.some((window) => window.modelIds?.includes(model)));
     const resetAt =
-      retryAt > now && retryAt <= now + 86_400_000
-        ? DateTime.formatIso(DateTime.makeUnsafe(retryAt))
-        : undefined;
-    const accountQuota = response.status === 402 || code === "insufficient_quota";
+      retryAt ??
+      exhausted
+        .flatMap((w) => (w.resetsAt && Boolean(w.modelIds) === modelLimit ? [w.resetsAt] : []))
+        .sort()
+        .at(-1);
     return fail(
       accountQuota ? DIRECT_CHAT_FAILURE.accountQuota : DIRECT_CHAT_FAILURE.rateLimit,
-      `HTTP ${response.status}. ${accountQuota ? "Account quota reached." : "Rate limit reached."}`,
+      code === "PROMOTION_MODEL_LIMIT_REACHED"
+        ? "Free model quota reached."
+        : `HTTP ${response.status}. ${accountQuota ? "Account quota reached." : "Rate limit reached."}`,
       resetAt,
+      modelLimit,
     );
   }
   if (!response.ok)
@@ -146,6 +209,7 @@ async function answer(
 export function createGigaChat(input: {
   key: string;
   fetch?: Fetch;
+  onUsage?: DirectChatUsageHandler;
   now?: () => number;
 }): Completion {
   const now = input.now ?? Date.now;
@@ -193,7 +257,8 @@ export function createGigaChat(input: {
         signal,
         180000,
       );
-      if (response.status !== 401 || i > 0) return answer(response, undefined, now());
+      if (response.status !== 401 || i > 0)
+        return answer(response, "gigachat", turn.model, input.onUsage, now());
       await response.body?.cancel().catch(() => {});
       bearer = "";
     }
@@ -210,11 +275,10 @@ export function createGigaChat(input: {
 }
 
 export function createChatCompletion(
-  input: DirectChatApi & { key?: string; fetch?: Fetch },
+  input: DirectChatApi & { key?: string; fetch?: Fetch; onUsage?: DirectChatUsageHandler },
 ): Completion {
   const { service, key } = input;
-  if (service === "gigachat")
-    return createGigaChat({ key: key ?? "", ...(input.fetch ? { fetch: input.fetch } : {}) });
+  if (service === "gigachat") return createGigaChat({ ...input, key: key ?? "" });
   return async (turn, signal) => {
     const anonymous = service === "zen" || service === "kilo";
     const local = service === "loopback";
@@ -246,7 +310,7 @@ export function createChatCompletion(
       signal,
       180000,
     );
-    return answer(response, service);
+    return answer(response, service, turn.model, input.onUsage);
   };
 }
 
@@ -360,7 +424,14 @@ export function directChatError(error: unknown) {
     ? {
         code: error.code,
         message: error.message,
-        ...(error.resetAt ? { data: { resetAt: error.resetAt } } : {}),
+        ...(error.resetAt || error.modelLimit
+          ? {
+              data: {
+                ...(error.resetAt ? { resetAt: error.resetAt } : {}),
+                ...(error.modelLimit ? { modelLimit: true } : {}),
+              },
+            }
+          : {}),
       }
     : { code: -32603, message: "Ошибка обработки прямого запроса к API." };
 }

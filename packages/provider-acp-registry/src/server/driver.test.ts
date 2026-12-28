@@ -11,6 +11,7 @@ import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEve
 import * as TestProviderHost from "@t3tools/provider-testing/TestProviderHost";
 import { AcpRegistrySettings } from "../settings.ts";
 import { describe, expect, it } from "@effect/vitest";
+import { vi } from "vite-plus/test";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
@@ -585,7 +586,7 @@ const driverLayer = TestProviderHost.layer({ runBackgroundWork: false }).pipe(
 
 it.layer(driverLayer, { excludeTestServices: true })("AcpRegistryDriver", (it) => {
   it.effect(
-    "lists direct API models without a local executable, registry probe or implicit default",
+    "loads SAMP limits with the owning key only on refresh and keeps the configured catalog",
     () =>
       Effect.gen(function* () {
         const instance = yield* AcpRegistryDriver.create({
@@ -605,11 +606,82 @@ it.layer(driverLayer, { excludeTestServices: true })("AcpRegistryDriver", (it) =
             resolve: () => Effect.die("unexpected child process"),
           }),
         );
+        const request = vi
+          .spyOn(globalThis, "fetch")
+          .mockResolvedValueOnce(
+            Response.json(
+              { data: [] },
+              {
+                headers: {
+                  "x-seen-limit-usd": "1.25",
+                  "x-seen-remaining-usd": "0.5",
+                  "x-ratelimit-limit-requests": "100",
+                  "x-ratelimit-remaining-requests": "0",
+                },
+              },
+            ),
+          )
+          .mockRejectedValue(new Error("network error"));
+        yield* Effect.addFinalizer(() => Effect.sync(() => request.mockRestore()));
+        expect((yield* instance.snapshot.getSnapshot).usageLimits?.windows).toHaveLength(0);
         const snapshot = yield* instance.snapshot.refresh;
+        expect(request).toHaveBeenCalledExactlyOnceWith(
+          "https://api.samp.team/v1/models",
+          expect.objectContaining({
+            method: "GET",
+            headers: expect.objectContaining({ Authorization: "Bearer test-only" }),
+            redirect: "error",
+            credentials: "omit",
+          }),
+        );
+        expect(snapshot.usageLimits?.windows).toMatchObject([
+          { usedPercent: 60, apiQuota: { unit: "usd", limit: 1.25, remaining: 0.5 } },
+        ]);
+        expect((yield* instance.snapshot.refresh).usageLimits).toEqual(snapshot.usageLimits);
         expect(snapshot.models.map((model) => model.slug)).toEqual(["qwen4-35b-a3b", "qwen3-max"]);
         expect(snapshot.status).toBe("ready");
         expect(snapshot.auth.status).toBe("unknown");
         expect(JSON.stringify(snapshot)).not.toContain("test-only");
+      }),
+  );
+  it.effect(
+    "keeps a budget through a partial response and removes a cap only on explicit removal",
+    () =>
+      Effect.gen(function* () {
+        const instance = yield* AcpRegistryDriver.create({
+          instanceId: identity.instanceId,
+          displayName: "OpenRouter",
+          enabled: true,
+          environment: [{ name: "MT_GATEWAY_API_KEY", value: "test-only", sensitive: true }],
+          config: decodeSettings({
+            source: "local",
+            directChat: { service: "openrouter" },
+            customModels: ["test/model"],
+          }),
+        }).pipe(
+          Effect.provideService(
+            AcpRegistrySupport.AcpRegistryCatalog,
+            catalogWithInspection({ status: "unconfigured" }),
+          ),
+        );
+        const request = vi
+          .spyOn(globalThis, "fetch")
+          .mockResolvedValueOnce(Response.json({ data: { limit: 20, limit_remaining: 0 } }))
+          .mockResolvedValueOnce(Response.json({ data: { limit: 20 } }))
+          .mockResolvedValueOnce(Response.json({ data: { limit: null, limit_remaining: null } }))
+          .mockResolvedValueOnce(Response.json({ data: { limit: 30, limit_remaining: 25 } }))
+          .mockRejectedValue(new Error("Unexpected request"));
+        yield* Effect.addFinalizer(() => Effect.sync(() => request.mockRestore()));
+        const first = (yield* instance.snapshot.refresh).usageLimits;
+        expect(first?.windows[0]?.apiQuota?.remaining).toBe(0);
+        expect((yield* instance.snapshot.refresh).usageLimits).toEqual(first);
+        expect((yield* instance.snapshot.refresh).usageLimits?.windows).toEqual([]);
+        expect((yield* instance.snapshot.refresh).usageLimits?.windows[0]?.apiQuota).toEqual({
+          unit: "usd",
+          limit: 30,
+          remaining: 25,
+          budgetScope: "openrouterPaid",
+        });
       }),
   );
   it.effect("drops cached and session-reported models when its caches are invalidated", () =>

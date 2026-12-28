@@ -45,6 +45,7 @@ import {
   buildUsageRing,
   stepUsageRingSelection,
   usageWindowPercentLabel,
+  usageWindowSummary,
 } from "./QuickUsageLimits.ring";
 
 export function QuickUsageLimits({ onOpenUsage }: { readonly onOpenUsage: () => void }) {
@@ -162,7 +163,7 @@ export function QuickUsageLimits({ onOpenUsage }: { readonly onOpenUsage: () => 
       environmentId,
       () => refreshProviders({ environmentId, input: { instanceId: source.instanceId } }),
       true,
-      liveCodex ? source.instanceId : undefined,
+      liveCodex || source.driver === "acpRegistry" ? source.instanceId : undefined,
     ).catch(() => {});
   };
   useLiveRefresh(
@@ -346,25 +347,40 @@ export function QuickUsageLimits({ onOpenUsage }: { readonly onOpenUsage: () => 
                 <div>
                   {automatic
                     ? "Auto will choose a model when you send the request."
-                    : provider?.auth.subscriptionSharing
-                      ? "MT Code has not received numeric limits for this account yet."
-                      : "The provider does not report numeric limits."}
+                    : limits?.unavailable?.reason === "probeFailed"
+                      ? uiText("Could not refresh usage limits")
+                      : limits?.unavailable?.message && provider?.driver === "acpRegistry"
+                        ? uiText(limits.unavailable.message)
+                        : provider?.auth.subscriptionSharing
+                          ? "MT Code has not received numeric limits for this account yet."
+                          : "The provider does not report numeric limits."}
                 </div>
               ) : (
                 windows.map((window) => (
                   <div key={window.id}>
-                    <div>
-                      {window.kind === "weekly"
-                        ? "Weekly limit"
-                        : window.kind === "session"
-                          ? window.windowDurationMins === 300
-                            ? "5 hours"
-                            : "Session"
-                          : window.label}
-                      {window.observedUntil === undefined
-                        ? uiFormat(": {0} remaining", [usageWindowPercentLabel(window)])
-                        : ": limit reached"}
-                    </div>
+                    {window.apiQuota ? (
+                      <div className="break-words tabular-nums">{usageWindowSummary(window)}</div>
+                    ) : (
+                      <div>
+                        {window.kind === "weekly"
+                          ? "Weekly limit"
+                          : window.kind === "session"
+                            ? window.windowDurationMins === 300
+                              ? "5 hours"
+                              : "Session"
+                            : window.label}
+                        {window.observedUntil === undefined
+                          ? uiFormat(": {0} remaining", [usageWindowPercentLabel(window)])
+                          : ": limit reached"}
+                      </div>
+                    )}
+                    {window.apiQuota && window.observedAt ? (
+                      <div className="text-muted-foreground">
+                        {uiFormat("Measured at {0}", [
+                          new Date(window.observedAt).toLocaleTimeString(getI18nSnapshot().locale),
+                        ])}
+                      </div>
+                    ) : null}
                     {window.resetsAt && Number.isFinite(Date.parse(window.resetsAt)) ? (
                       <div className="text-muted-foreground">
                         Resets:{" "}

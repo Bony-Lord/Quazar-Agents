@@ -752,63 +752,70 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
     isActive: props.isActive,
     isSelected,
   });
+  const ru = useUiLocale().startsWith("ru");
   const topStatus =
     status === "preparing" || status === "working"
       ? {
           label:
             status === "preparing"
-              ? "Setting up"
+              ? ru
+                ? "Подготовка"
+                : "Setting up"
               : thread.goal?.status === "active"
-                ? "Goal"
-                : "Working",
+                ? ru
+                  ? "Цель"
+                  : "Goal"
+                : ru
+                  ? "В работе"
+                  : "Working",
           icon: "working" as const,
           className: "text-info-foreground",
         }
       : status === "waiting"
         ? {
-            label: "Waiting",
+            label: ru ? "Ожидание" : "Waiting",
             icon: "waiting" as const,
             className: "text-muted-foreground",
           }
         : status === "approval"
           ? {
-              label: "Approval",
+              label: ru ? "Подтвердить" : "Approval",
               icon: "approval" as const,
               className: "text-warning-foreground",
             }
           : status === "input"
             ? {
-                label: "Input",
+                label: ru ? "Нужен ввод" : "Input",
                 icon: "input" as const,
                 className: "text-indigo-600 dark:text-indigo-300",
               }
             : status === "request"
               ? {
-                  label: "Request",
+                  label: ru ? "Запрос" : "Request",
                   icon: "request" as const,
                   className: "text-guest-foreground",
                 }
               : status === "limited"
                 ? {
-                    label: "Limited",
+                    label: ru ? "Лимит" : "Limited",
                     icon: "failed" as const,
                     className: "text-warning-foreground",
                   }
                 : status === "failed"
                   ? {
-                      label: "Failed",
+                      label: ru ? "Ошибка" : "Failed",
                       icon: "failed" as const,
                       className: "text-error-foreground",
                     }
                   : isWoke
                     ? {
-                        label: "Woke",
+                        label: ru ? "Снова активен" : "Woke",
                         icon: "woke" as const,
                         className: "text-warning-foreground",
                       }
                     : isUnread
                       ? {
-                          label: "Done",
+                          label: ru ? "Готово" : "Done",
                           icon: "done" as const,
                           className: "text-success-foreground",
                         }

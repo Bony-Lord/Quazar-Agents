@@ -9,12 +9,14 @@ import * as Stream from "effect/Stream";
 import * as Schema from "effect/Schema";
 import * as Option from "effect/Option";
 import { createAgent, createChatCompletion, directChatError } from "./directChat.ts";
+import type { DirectChatUsageHandler } from "./directChatUsage.ts";
 
 /** Reuse the normal ACP turn lifecycle without a subprocess, port, or credential-bearing config file. */
 export function directChatClient(input: {
   readonly models: readonly string[];
   readonly api: DirectChatApi;
   readonly key?: string;
+  readonly onUsage?: DirectChatUsageHandler;
   readonly fetch?: (url: string, init: RequestInit) => Promise<Response>;
 }) {
   return (options: AcpClient.AcpClientOptions) =>
@@ -35,6 +37,7 @@ export function directChatClient(input: {
           complete: createChatCompletion({
             ...input.api,
             ...(input.key ? { key: input.key } : {}),
+            ...(input.onUsage ? { onUsage: input.onUsage } : {}),
             ...(input.fetch ? { fetch: input.fetch } : {}),
           }),
           notify: (sessionId, text) =>

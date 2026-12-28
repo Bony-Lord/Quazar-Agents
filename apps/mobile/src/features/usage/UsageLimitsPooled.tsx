@@ -5,6 +5,8 @@ import { providerClients } from "@t3tools/client-runtime/provider-clients";
 import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
 import {
   collectLimitAccounts,
+  apiQuotaLabel,
+  formatApiQuota,
   collectExternalUsageLinks,
   collectLimitNotices,
   collectLimitPools,
@@ -183,6 +185,8 @@ function PoolWindowCard({
   const inlineReset = wide && segmentWidth >= 150;
   const inlineName = wide && segmentWidth >= 220;
   const nextRefill = pool.resets.find((reset) => reset.restoresPercent > 0);
+  const first = pool.members[0];
+  const api = first?.window.apiQuota ? first : undefined;
   const openAccount = (account: LimitAccount) =>
     navigation.navigate("SettingsUsageAccount", {
       accountKey: account.key,
@@ -195,8 +199,20 @@ function PoolWindowCard({
     <>
       <View className={wide ? "gap-1" : "flex-row items-start justify-between gap-3"}>
         <View className="gap-1">
+          {api ? (
+            <Text className="text-sm font-t3-medium text-foreground">
+              {accountName(api.account)}
+            </Text>
+          ) : null}
           {label !== null ? (
-            <Text className="text-sm font-t3-medium text-foreground">{label ?? pool.label}</Text>
+            <Text className="text-sm font-t3-medium text-foreground">
+              {api ? apiQuotaLabel(api.window) : (label ?? pool.label)}
+            </Text>
+          ) : null}
+          {api ? (
+            <Text className="text-sm tabular-nums text-foreground-muted">
+              {formatApiQuota(api.window)}
+            </Text>
           ) : null}
           <View className="flex-row items-baseline gap-1.5">
             <Text className="text-3xl font-t3-bold tabular-nums text-foreground">
@@ -580,7 +596,14 @@ export function UsageLimitAccountScreen({ route }: AccountScreenProps) {
               ) : null}
             </View>
             <View className="gap-3 rounded-[24px] border-continuous bg-grouped-card p-4">
-              <Text className="text-sm font-t3-medium text-foreground">{window.label}</Text>
+              <Text className="text-sm font-t3-medium text-foreground">
+                {apiQuotaLabel(window)}
+              </Text>
+              {window.apiQuota ? (
+                <Text className="text-base tabular-nums text-foreground">
+                  {formatApiQuota(window)}
+                </Text>
+              ) : null}
               <Text className="text-3xl font-t3-bold tabular-nums text-foreground">
                 {remainingPercent(window)}% left
               </Text>

@@ -9,6 +9,8 @@ import {
   collectLimitPools,
   cursorUsageWindowDetails,
   displayLimitWindows,
+  activeUsageWindow,
+  formatApiQuota,
   formatResetsIn,
   type LimitAccount,
   type LimitPool,
@@ -625,8 +627,17 @@ function PoolWindowCard({
 
 function PoolSection({ pool, now }: { readonly pool: LimitPool; readonly now: number }) {
   const color = barColor(pool.driver);
-  const label = providerClients.get(pool.driver)?.label ?? String(pool.driver);
-  const windows = displayLimitWindows(pool);
+  const windows = displayLimitWindows(pool).filter((entry) => !entry.members[0]?.window.apiQuota);
+  const apiAccounts = pool.accounts.flatMap((account) => {
+    const readings = account.limits.windows.filter(
+      (window) => window.apiQuota && activeUsageWindow(window, now),
+    );
+    return readings.length ? [{ account, readings }] : [];
+  });
+  const label =
+    apiAccounts.length && !windows.length
+      ? uiText("API limits")
+      : (providerClients.get(pool.driver)?.label ?? String(pool.driver));
   return (
     <section className="flex flex-col gap-3">
       <h2 className="flex items-center gap-2 text-sm font-medium text-foreground">
@@ -639,6 +650,18 @@ function PoolSection({ pool, now }: { readonly pool: LimitPool; readonly now: nu
         />
         {label}
       </h2>
+      {apiAccounts.map(({ account, readings }) => (
+        <div key={account.key} className="min-w-0 space-y-2 rounded-lg border border-border/60 p-4">
+          <AccountName account={account} className="min-w-0 truncate text-sm font-medium" />
+          <LimitWindows
+            compact
+            driver={account.driver}
+            accentColor={account.accentColor}
+            windows={readings}
+            now={now}
+          />
+        </div>
+      ))}
       {windows.map((window) => {
         const details =
           pool.driver === "cursor" ? cursorUsageWindowDetails(window.id, pool) : undefined;
@@ -822,7 +845,13 @@ function ForecastList({
 /** Share only aggregate numbers. Names, addresses, environment IDs and custom model labels stay local. */
 function accountSummary(status: ReturnType<typeof accountQuotaStatus>) {
   const lines = ["MT Code · " + uiText(quotaStates[status.state])];
-  if (status.remainingPercent !== null) {
+  const amounts = status.windows.flatMap((window) => {
+    const amount = formatApiQuota(window, getI18nSnapshot().locale);
+    return amount ? [uiText(window.label) + " · " + amount] : [];
+  });
+  if (amounts.length) {
+    lines.push(...amounts);
+  } else if (status.remainingPercent !== null) {
     lines.push(
       uiText("Account balance ") +
         status.remainingPercent.toLocaleString(getI18nSnapshot().locale, {
@@ -942,7 +971,9 @@ function AccountLimitList({
                       ? "Provider disabled"
                       : limits?.unavailable?.reason === "probeFailed"
                         ? "Could not refresh usage limits"
-                        : "Numeric limits are not available yet"}
+                        : profile.driver === "acpRegistry" && limits?.unavailable?.message
+                          ? uiText(limits.unavailable.message)
+                          : "Numeric limits are not available yet"}
                   </span>
                   {externalUsage ? (
                     <Button

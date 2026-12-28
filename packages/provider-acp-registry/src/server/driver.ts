@@ -8,6 +8,7 @@ import {
   type AcpRegistryProbeModel,
   type ServerProvider,
   type ServerProviderModel,
+  type ServerProviderUsageLimits,
 } from "@t3tools/contracts";
 import { AcpRegistrySettings } from "../settings.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -26,6 +27,8 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
 import { AcpRegistryAdapterV2Driver, type AcpRegistryAdapterV2DriverEnv } from "./adapter.ts";
+import { probeDirectChatUsage } from "./directChat.ts";
+import { mergeDirectChatUsage, type DirectChatUsageHandler } from "./directChatUsage.ts";
 import type { ProviderTextGeneration } from "@t3tools/provider-core/server/textGeneration";
 import { ProviderDriverError } from "@t3tools/provider-core/server/errors";
 import { makeManagedServerProvider } from "@t3tools/provider-core/server/managedProvider";
@@ -558,24 +561,26 @@ export const AcpRegistryDriver: ProviderDriver<AcpRegistrySettings, AcpRegistryD
       environment,
       hostEnvironment,
     );
-    const orchestrationAdapter = yield* AcpRegistryAdapterV2Driver.create({
-      instanceId,
-      displayName,
-      accentColor,
-      environment,
-      enabled,
-      config,
-    }).pipe(
-      Effect.mapError(
-        (cause) =>
-          new ProviderDriverError({
-            driver: DRIVER_KIND,
-            instanceId,
-            detail: "Failed to build ACP Registry orchestration adapter.",
-            cause,
-          }),
-      ),
-    );
+    const makeAdapter = (onDirectChatUsage?: DirectChatUsageHandler) =>
+      AcpRegistryAdapterV2Driver.create({
+        instanceId,
+        displayName,
+        accentColor,
+        environment,
+        enabled,
+        config,
+        ...(onDirectChatUsage ? { onDirectChatUsage } : {}),
+      }).pipe(
+        Effect.mapError(
+          (cause) =>
+            new ProviderDriverError({
+              driver: DRIVER_KIND,
+              instanceId,
+              detail: "Failed to build ACP Registry orchestration adapter.",
+              cause,
+            }),
+        ),
+      );
     const readinessInput = {
       ...identity,
       settings: effectiveConfig,
@@ -584,46 +589,59 @@ export const AcpRegistryDriver: ProviderDriver<AcpRegistrySettings, AcpRegistryD
     if (effectiveConfig.directChat) {
       // No registry discovery or local executable. Only the owning account's
       // explicit credential is eligible, never an inherited host variable.
-      const { service } = effectiveConfig.directChat;
+      const api = effectiveConfig.directChat;
+      const { service } = api;
       const keyName = service === "gigachat" ? "MT_GIGACHAT_KEY" : "MT_GATEWAY_API_KEY";
       const keyless = service === "loopback" || service === "kilo" || service === "zen";
-      const hasKey = environment.some(
-        (variable) => variable.name === keyName && variable.value.trim() !== "",
-      );
+      const key = environment.findLast((variable) => variable.name === keyName)?.value?.trim();
+      const hasKey = Boolean(key);
       const models = gatewayModelIds(effectiveConfig.customModels);
       const available = models.length > 0 && (keyless || hasKey);
-      const checkProvider = Effect.map(
-        DateTime.now,
-        (now) =>
-          ({
-            ...baseSnapshot({
-              ...identity,
-              settings: effectiveConfig,
-              checkedAt: DateTime.formatIso(now),
-              installed: true,
-              version: null,
-              status: available ? "ready" : "warning",
-              auth: {
-                status: keyless ? "authenticated" : hasKey ? "unknown" : "unauthenticated",
-                type: keyless ? "direct" : "apiKey",
-              },
-              ...(!available
-                ? {
-                    message: models.length
-                      ? "Добавьте ключ API для этого аккаунта."
-                      : "Укажите модели API.",
-                  }
-                : {}),
-            }),
-            models: models.map((slug, index) => ({
-              slug,
-              name: slug,
-              isCustom: true,
-              isDefault: index === 0,
-              capabilities: EMPTY_CAPABILITIES,
-            })),
-          }) satisfies ServerProvider,
-      );
+      const latest = yield* Ref.make<ServerProviderUsageLimits | undefined>(undefined);
+      const canProbe =
+        enabled && available && key && (service === "samp" || service === "openrouter");
+      const checkProvider = Effect.gen(function* () {
+        const now = yield* DateTime.now;
+        const usageLimits = yield* Ref.get(latest);
+        return {
+          ...baseSnapshot({
+            ...identity,
+            settings: effectiveConfig,
+            checkedAt: DateTime.formatIso(now),
+            installed: true,
+            version: null,
+            status: available ? "ready" : "warning",
+            auth: {
+              status: keyless ? "authenticated" : hasKey ? "unknown" : "unauthenticated",
+              type: keyless ? "direct" : "apiKey",
+            },
+            ...(!available
+              ? {
+                  message: models.length
+                    ? "Добавьте ключ API для этого аккаунта."
+                    : "Укажите модели API.",
+                }
+              : {}),
+          }),
+          usageLimits: usageLimits ?? {
+            checkedAt: DateTime.formatIso(now),
+            windows: [],
+            unavailable: {
+              reason: "unsupported",
+              message: canProbe
+                ? "Refresh to check the API budget."
+                : "No numeric limits reported by this API yet.",
+            },
+          },
+          models: models.map((slug, index) => ({
+            slug,
+            name: slug,
+            isCustom: true,
+            isDefault: index === 0,
+            capabilities: EMPTY_CAPABILITIES,
+          })),
+        } satisfies ServerProvider;
+      });
       const source = yield* makeProviderSnapshotSettingsSource(effectiveConfig);
       const snapshot = yield* makeManagedServerProvider<
         ProviderSnapshotSettings<AcpRegistrySettings>
@@ -646,6 +664,42 @@ export const AcpRegistryDriver: ProviderDriver<AcpRegistrySettings, AcpRegistryD
             }),
         ),
       );
+      const runPromise = Effect.runPromiseWith(yield* Effect.context<never>());
+      const orchestrationAdapter = yield* makeAdapter((report) =>
+        runPromise(
+          Ref.update(latest, (previous) => mergeDirectChatUsage(previous, report)).pipe(
+            Effect.andThen(snapshot.refresh),
+            Effect.asVoid,
+          ),
+        ),
+      );
+      const probePermit = yield* Semaphore.make(1);
+      const refreshBudget = Effect.gen(function* () {
+        if (!canProbe || !key) return;
+        const before = yield* Ref.get(latest);
+        const report = yield* Effect.tryPromise({
+          try: (signal) => probeDirectChatUsage(api, key, signal),
+          catch: () => "probeFailed" as const,
+        }).pipe(Effect.orElseSucceed(() => undefined));
+        const now = DateTime.formatIso(yield* DateTime.now);
+        yield* Ref.update(latest, (current) => {
+          // A completion can have spent more since this GET was sent.
+          if (current !== before) return current;
+          if (!report)
+            return (
+              current ?? {
+                checkedAt: now,
+                windows: [],
+                unavailable: { reason: "probeFailed" as const },
+              }
+            );
+          if (!report.windows.length && !report.clearedId && current) return current;
+          return mergeDirectChatUsage(current, report);
+        });
+      });
+      const refresh = probePermit.withPermits(1)(
+        refreshBudget.pipe(Effect.andThen(snapshot.refresh)),
+      );
       return {
         instanceId,
         driverKind: DRIVER_KIND,
@@ -653,11 +707,12 @@ export const AcpRegistryDriver: ProviderDriver<AcpRegistrySettings, AcpRegistryD
         displayName,
         accentColor,
         enabled,
-        snapshot,
+        snapshot: { ...snapshot, refresh, refreshUsage: Effect.void },
         orchestrationAdapter,
         textGeneration: makeUnsupportedTextGeneration(),
       } satisfies ProviderInstance;
     }
+    const orchestrationAdapter = yield* makeAdapter();
     const confirmedAuthentication =
       yield* AcpRegistryAuthenticationState.makeAcpRegistryAuthenticationState({
         cacheDir: host.paths.providerStatusCacheDir,

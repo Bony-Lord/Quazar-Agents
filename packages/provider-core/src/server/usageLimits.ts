@@ -118,6 +118,10 @@ function usageWindowEquals(a: ServerProviderUsageWindow, b: ServerProviderUsageW
     a.id === b.id &&
     a.kind === b.kind &&
     a.label === b.label &&
+    a.apiQuota?.unit === b.apiQuota?.unit &&
+    a.apiQuota?.budgetScope === b.apiQuota?.budgetScope &&
+    a.apiQuota?.limit === b.apiQuota?.limit &&
+    a.apiQuota?.remaining === b.apiQuota?.remaining &&
     a.usedPercent === b.usedPercent &&
     (a.modelIds === b.modelIds ||
       (a.modelIds !== undefined &&
@@ -169,7 +173,8 @@ export function resolveUsageLimitsAfterProbe(input: {
           (measurement) =>
             !probed.unavailable &&
             coversUsageScope(measurement, window) &&
-            Date.parse(probed.checkedAt) >= Date.parse(window.observedAt ?? published.checkedAt),
+            Date.parse(measurement.observedAt ?? probed.checkedAt) >=
+              Date.parse(window.observedAt ?? published.checkedAt),
         ),
     );
     if (liveObserved.length > 0) {

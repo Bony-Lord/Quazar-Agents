@@ -2,6 +2,7 @@ import { uiText } from "~/i18n/uiText";
 import { getI18nSnapshot } from "~/i18n/snapshot";
 import {
   activeUsageWindow,
+  isAccountUsageWindow,
   exhaustedUsageWindow,
   usageAccountIndex,
   usageBudgetBlock,
@@ -156,9 +157,7 @@ export function accountQuotaStatus(profile: ServerProvider, source: ServerProvid
           (window.observedUntil !== undefined || !limits?.unavailable),
       )
     : [];
-  const global = windows.filter(
-    (w) => !w.modelIds?.length && !w.providerIds?.length && !w.modelFamilies?.length,
-  );
+  const global = windows.filter(isAccountUsageWindow);
   const percentages = measured
     ? global.filter((w) => !w.observedUntil).map((w) => 100 - w.usedPercent)
     : [];
@@ -179,8 +178,9 @@ export function accountQuotaStatus(profile: ServerProvider, source: ServerProvid
     limits?.zeroSpendCap ||
     !!(globalEstimate?.retryAt && globalEstimate.retryAt > now);
   const partial =
-    windows.some((w) => w.usedPercent >= 100) ||
-    estimates.some((f) => f.retryAt !== null && f.retryAt > now);
+    windows.some(
+      (w) => w.usedPercent >= 100 && (w.apiQuota?.unit !== "usd" || w.apiQuota.budgetScope),
+    ) || estimates.some((f) => f.retryAt !== null && f.retryAt > now);
   const resetTimes = [
     ...windows.map((w) => Date.parse(w.resetsAt ?? w.observedUntil ?? "")),
     ...estimates.map((f) => f.retryAt ?? 0),

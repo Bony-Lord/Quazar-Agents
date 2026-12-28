@@ -37,6 +37,56 @@ function managedChatGpt(instanceId: string, displayName: string): ServerProvider
 }
 
 describe("UsageLimitsPooled ChatGPT usage card", () => {
+  it("shows individual API balances without averaging keys or mixing requests with dollars", async () => {
+    const providers = ["Alpha", "Beta"].map((name, index): ServerProvider => ({
+      ...managedChatGpt("api-samp-" + index, name),
+      driver: ProviderDriverKind.make("acpRegistry"),
+      auth: { status: "unknown", type: "apiKey" },
+      usageLimits: {
+        checkedAt,
+        windows: [
+          {
+            id: "api:samp:usd",
+            kind: "other",
+            label: "SAMP budget",
+            observedAt: checkedAt,
+            usedPercent: index ? 25 : 75,
+            apiQuota: {
+              unit: "usd",
+              limit: 2,
+              remaining: index ? 1.5 : 0.5,
+              budgetScope: "account",
+            },
+          },
+          {
+            id: "api:samp:requests:x",
+            kind: "other",
+            label: "Requests",
+            modelIds: ["model-x"],
+            observedAt: checkedAt,
+            usedPercent: 50,
+            apiQuota: { unit: "requests", limit: 180, remaining: 90 },
+          },
+        ],
+      },
+    }));
+    const presentations = new Map([
+      [
+        EnvironmentId.make("desk"),
+        {
+          entry: { target: { label: "Desk" } },
+          serverConfig: { providers },
+        },
+      ],
+    ]);
+    await using screen = await render(
+      <UsageLimitsPooled presentations={presentations} now={Date.parse(checkedAt)} />,
+    );
+    await expect.element(screen.getByText("$0.50 / $2.00").first()).toBeVisible();
+    await expect.element(screen.getByText("$1.50 / $2.00").first()).toBeVisible();
+    await expect.element(screen.getByText("90 / 180").first()).toBeVisible();
+    await expect.element(screen.getByText("Requests · model-x").first()).toBeVisible();
+  });
   it("names the managed connections it covers", async () => {
     const presentations = new Map([
       [

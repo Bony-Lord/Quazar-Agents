@@ -134,6 +134,30 @@ it("does not report spendable requests for a temporarily unavailable provider", 
   expect(forecastTotal([account(offline), { profile: offline, source: a }], now).remaining).toBe(0);
   expect(accountQuotaStatus(offline, a, now).state).toBe("unavailable");
 });
+it("keeps a spending cap from hiding available requests on a mixed API account", () => {
+  const budget = {
+    id: "api:openrouter:key:usd",
+    kind: "other",
+    label: "Key budget",
+    usedPercent: 100,
+    apiQuota: { unit: "usd", limit: 10, remaining: 0, budgetScope: "openrouterPaid" },
+  } as const;
+  const requests = {
+    ...budget,
+    id: "api:openrouter:requests:vendor/b:free",
+    label: "Requests",
+    usedPercent: 20,
+    modelIds: ["vendor/b:free"],
+    apiQuota: { unit: "requests", limit: 100, remaining: 80 },
+  } as const;
+  const api = provider("acpRegistry");
+  const usageLimits = { checkedAt: api.checkedAt, windows: [budget, requests] };
+  expect(accountQuotaStatus(api, { ...api, usageLimits }, now)).toMatchObject({
+    state: "partial",
+    remainingPercent: null,
+  });
+});
+
 it("distinguishes a limited model from the whole account, including a reset while the page is open", () => {
   const partial = {
     ...a,

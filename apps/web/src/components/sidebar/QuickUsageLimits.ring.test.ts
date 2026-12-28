@@ -34,6 +34,29 @@ function dash(visible: number): string {
 }
 
 describe("quick usage ring readings", () => {
+  it("reads exact API balances alongside percentages, separately for each model and unit", () => {
+    const dollars = usageWindow({
+      id: "samp",
+      label: "SAMP budget",
+      kind: "other",
+      usedPercent: 75,
+      apiQuota: { unit: "usd", limit: 2.5, remaining: 0.625 },
+    });
+    const tokens = usageWindow({
+      id: "tokens",
+      label: "Tokens",
+      kind: "other",
+      usedPercent: 50,
+      windowDurationMins: 1,
+      modelIds: ["my-model"],
+      apiQuota: { unit: "tokens", limit: 800, remaining: 400 },
+    });
+    const ring = buildUsageRing([dollars, tokens], now);
+    expect(ring.summary).toContain("$0.625 / $2.50");
+    expect(ring.summary).toContain("25.0%");
+    expect(ring.summary).toContain("Tokens per minute · my-model");
+    expect(ring.summary).toContain("400 / 800");
+  });
   it("rounds remaining quota to tenths, clamps ranges, and reports unknown readings", () => {
     expect(usageRemainingPercent(usageWindow({ usedPercent: 27.25 }))).toBe(72.8);
     expect(usageRemainingPercent(usageWindow({ usedPercent: 33.33 }))).toBe(66.7);

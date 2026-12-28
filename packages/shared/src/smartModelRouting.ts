@@ -385,7 +385,10 @@ function hasNewerMeasurement(
   if (!source?.usageLimits || Date.parse(source.usageLimits.checkedAt) <= at) return false;
   const target = quotaObservationTarget(scope);
   return freshUsageWindows(source, model, now).some(
-    (window) => window.usedPercent < 100 && coversUsageScope(window, target),
+    (window) =>
+      window.usedPercent < 100 &&
+      coversUsageScope(window, target) &&
+      (!window.apiQuota || !window.observedAt || Date.parse(window.observedAt) > at),
   );
 }
 
