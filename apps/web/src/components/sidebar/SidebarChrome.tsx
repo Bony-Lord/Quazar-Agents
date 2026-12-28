@@ -197,7 +197,9 @@ function SidebarBrandMark({ onBackdrop }: { onBackdrop: boolean }) {
         <AppMark className="size-5 shrink-0" aria-hidden />
         <span>
           {BRAND_MARK}{" "}
-          <span className={cn("font-medium", onBackdrop ? "text-white/85" : "text-muted-foreground")}>
+          <span
+            className={cn("font-medium", onBackdrop ? "text-white/85" : "text-muted-foreground")}
+          >
             {BRAND_LABEL}
           </span>
         </span>

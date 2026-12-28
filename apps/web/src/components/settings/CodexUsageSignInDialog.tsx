@@ -85,7 +85,9 @@ export function CodexUsageSignInDialog({
         </DialogHeader>
         <div className="space-y-3 px-6 pb-4 text-sm">
           {linked ? (
-            <p role="status">Usage limits connected. Quazar Agents will fetch them at the next check.</p>
+            <p role="status">
+              Usage limits connected. Quazar Agents will fetch them at the next check.
+            </p>
           ) : wrongEmail ? (
             <p role="status">
               A different account was selected. Sign in again with the address shown above.

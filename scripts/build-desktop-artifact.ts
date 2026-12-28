@@ -3080,8 +3080,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
         NSCalendarsUsageDescription: `Commands you run in ${productName} may need access to your calendars.`,
         NSCalendarsFullAccessUsageDescription: `Commands you run in ${productName} may need to read and write your calendar events.`,
         NSCalendarsWriteOnlyAccessUsageDescription: `Commands you run in ${productName} may need to add events to your calendars.`,
-        NSScreenCaptureUsageDescription:
-          `${productName} captures the active window when you use the window capture shortcut.`,
+        NSScreenCaptureUsageDescription: `${productName} captures the active window when you use the window capture shortcut.`,
         NSCameraUsageDescription: `${productName} lets commands run by terminals and coding agents use the camera.`,
         // macOS lists an app under Default web browser only when it opens web
         // pages as documents as well as http and https links (see protocols).

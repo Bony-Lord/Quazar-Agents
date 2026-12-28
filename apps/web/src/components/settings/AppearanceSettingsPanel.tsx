@@ -204,7 +204,9 @@ export function AppearanceSettingsPanel() {
                     }
                     control={
                       <fieldset
-                        aria-label={ru ? "Фон чата в Quazar Nebula" : "Quazar Nebula chat background"}
+                        aria-label={
+                          ru ? "Фон чата в Quazar Nebula" : "Quazar Nebula chat background"
+                        }
                         className="flex min-w-0 flex-wrap gap-1 rounded-xl border border-border/70 bg-background/70 p-1"
                       >
                         {SPACE_SCENES.map(({ value, icon: Icon, ...label }) => (
@@ -805,8 +807,8 @@ function AppIconRow() {
           {isLocalSky(selection) ? <LocalSkySettings /> : null}
           {selection === "match-artwork" ? (
             <p className="max-w-sm text-xs text-muted-foreground">
-              Keeps the Quazar Agents mark and follows your sidebar artwork, including local daylight and
-              weather. Applies to the running desktop app.
+              Keeps the Quazar Agents mark and follows your sidebar artwork, including local
+              daylight and weather. Applies to the running desktop app.
             </p>
           ) : null}
           <div className="flex items-center gap-2">

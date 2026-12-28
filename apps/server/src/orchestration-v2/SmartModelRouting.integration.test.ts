@@ -97,7 +97,8 @@ it.effect(
           const state = yield* orchestrator.getThreadProjection(threadId);
           assert.equal(state.runs.at(-1)?.modelSelection.model, expected);
           assert.equal(state.thread.modelSelection.model, model);
-          if (model === "auto") assert.equal(state.runs.at(-1)?.providerInstanceId, selection.instanceId);
+          if (model === "auto")
+            assert.equal(state.runs.at(-1)?.providerInstanceId, selection.instanceId);
           assert.isTrue(
             state.turnItems.some(
               (item) => item.type === "system_notice" && item.message.includes(expected),

@@ -157,10 +157,12 @@ export function personalizationInstructions(value: ServerSettings["agentPersonal
         JSON.stringify(parts).replaceAll("<", "\\u003c").replaceAll(">", "\\u003e")
     : "";
 }
-const skillName = (name: string) => name === "mt-guide" ? "qagents-guide" : name;
+const skillName = (name: string) => (name === "mt-guide" ? "qagents-guide" : name);
 
 /** Profiles and queued requests can still contain the pre-rename skill ID. */
-export function normalizeSkillPreferences(preferences: NonNullable<SkillPreferences>): NonNullable<SkillPreferences> {
+export function normalizeSkillPreferences(
+  preferences: NonNullable<SkillPreferences>,
+): NonNullable<SkillPreferences> {
   const normalize = (names: readonly string[]) => [...new Set(names.map(skillName))];
   if (!preferences.order.includes("mt-guide") && !preferences.disabled.includes("mt-guide")) {
     return preferences;

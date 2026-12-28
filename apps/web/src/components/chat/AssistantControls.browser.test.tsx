@@ -307,7 +307,9 @@ it("Quazar Agents mode preserves existing modes and prepares a local example wit
   const toggle = view.getByRole("switch", { name: "Quazar Assistant" });
   await expect.element(toggle).toHaveAttribute("aria-checked", "true");
   await view.getByRole("button", { name: "Вставить пример про звуки и оформление" }).click();
-  await expect.element(view.getByRole("textbox")).toHaveValue(expect.stringContaining("Quazar Agents"));
+  await expect
+    .element(view.getByRole("textbox"))
+    .toHaveValue(expect.stringContaining("Quazar Agents"));
   expect(f.command).not.toHaveBeenCalled();
   await toggle.click();
   expect(f.save).toHaveBeenCalledWith({ agentWorkModes: ["persistent"] }, expect.anything());

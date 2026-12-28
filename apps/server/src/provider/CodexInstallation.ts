@@ -213,7 +213,10 @@ export function codexManagedMaintenance(
           result.phase !== "succeeded" ||
           result.source !== "managed"
         ) {
-          return yield* installationError("update", result?.message ?? "Codex update did not finish.");
+          return yield* installationError(
+            "update",
+            result?.message ?? "Codex update did not finish.",
+          );
         }
       }),
     },

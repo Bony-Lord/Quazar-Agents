@@ -5,7 +5,17 @@ const names = (text: string, delegated = false) =>
   selectBuiltInSkills(text, undefined, false, delegated).map((skill) => skill.name);
 
 it("recognizes the product name and old requests without turning generic QA into a skill", () => {
-  for (const text of ["Configure Quazar Agents", "Как в QAgents?", "Настрой Квазар", "Как в QA подключить модель?", "Open settings in QA", "В Квазаре поменять профиль", "$mt-guide", "$qagents-guide", "in Quazar Agents"]) {
+  for (const text of [
+    "Configure Quazar Agents",
+    "Как в QAgents?",
+    "Настрой Квазар",
+    "Как в QA подключить модель?",
+    "Open settings in QA",
+    "В Квазаре поменять профиль",
+    "$mt-guide",
+    "$qagents-guide",
+    "in Quazar Agents",
+  ]) {
     expect(names(text)).toEqual(["qagents-guide"]);
   }
   expect(names("Use QA testing")).toEqual([]);

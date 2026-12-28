@@ -10,8 +10,8 @@ Quazar Agents brings coding agents, local models and web chats into one desktop 
 
 Choose one package from [Bony-Lord/Quazar-Agents releases](https://github.com/Bony-Lord/Quazar-Agents/releases/latest). These builds use the update feed from this repository.
 
-| Platform                      | File                                | Installation                                                             |
-| ----------------------------- | ----------------------------------- | ------------------------------------------------------------------------ |
+| Platform                      | File                                      | Installation                                                             |
+| ----------------------------- | ----------------------------------------- | ------------------------------------------------------------------------ |
 | Windows x64                   | `Quazar-Agents-<version>-x64.exe`         | Run the installer. Existing users can also check for updates in the app. |
 | Debian or Ubuntu x64          | `Quazar-Agents-<version>-amd64.deb`       | Install the downloaded package with your package manager.                |
 | Other Linux x64 distributions | `Quazar-Agents-<version>-x86_64.AppImage` | Make the file executable and run it.                                     |

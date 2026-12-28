@@ -136,7 +136,9 @@ describe("DesktopRemoteUpdates", () => {
         assert.equal(harness.quitAndInstalls(), 1);
         assert.isTrue(yield* Ref.get(desktopState.quitting));
         assert.deepEqual(
-          terminalReports(reports).filter((report) => report.requestId === "req-1").map((report) => report.outcome),
+          terminalReports(reports)
+            .filter((report) => report.requestId === "req-1")
+            .map((report) => report.outcome),
           ["ready-to-install"],
         );
 

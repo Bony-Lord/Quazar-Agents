@@ -32,7 +32,12 @@ NodeTest.test(
         if (method === "browser_read") return "MT_BEGIN_fixed\nГотово\nMT_END_fixed\n";
         return "";
       },
-      { site: "qwen", input: "$qagents-output Ответь коротко", token: "fixed", wait: async () => {} },
+      {
+        site: "qwen",
+        input: "$qagents-output Ответь коротко",
+        token: "fixed",
+        wait: async () => {},
+      },
     );
     NodeAssert.equal(result.answer, "Готово");
     NodeAssert.equal(calls.filter((method) => method === "browser_press_key").length, 1);

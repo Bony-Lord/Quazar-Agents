@@ -238,7 +238,10 @@ it.effect(
         expect(waiting.code).toBe("orchestration_error");
         expect(waiting.message).toContain("has Linked environments turned off");
         yield* b.settings.updateSettings({ linkedEnvironmentsEnabled: true });
-        expect(yield* probe(a)).toEqual({ caller: "Quazar Agents · Laptop", modes: "auto/default" });
+        expect(yield* probe(a)).toEqual({
+          caller: "Quazar Agents · Laptop",
+          modes: "auto/default",
+        });
       }),
     ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );

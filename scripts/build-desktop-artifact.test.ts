@@ -594,48 +594,50 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
     }),
   );
 
-  it.effect("builds both Quazar Agents Linux packages with their shared helper and fork update feed", () =>
-    Effect.gen(function* () {
-      const distro = resolveDesktopDistroIdentity("munim");
-      const config = yield* createBuildConfig(
-        "linux",
-        "AppImage",
-        "0.2.0",
-        false,
-        false,
-        undefined,
-        undefined,
-        false,
-        distro,
-        "x64",
-      );
-      assert.deepNestedPropertyVal(config, "linux.target", ["AppImage", "deb"]);
-      assert.nestedPropertyVal(config, "linux.executableName", "mtcode");
-      assert.equal(config.productName, "Quazar Agents");
-      assert.equal(config.artifactName, "Quazar-Agents-${version}-${arch}.${ext}");
-      assert.notNestedProperty(config, "appImage.artifactName");
-      assert.notNestedProperty(config, "deb.artifactName");
-      assert.deepInclude(config.extraResources as unknown[], {
-        from: "apps/desktop/prod-resources/browser-secret",
-        to: "browser-secret",
-      });
-      assert.nestedPropertyVal(config, "publish[0].owner", "Bony-Lord");
-      assert.nestedPropertyVal(config, "publish[0].repo", "Quazar-Agents");
-      const nightly = yield* createBuildConfig(
-        "linux",
-        "AppImage",
-        "0.2.0-nightly.20261226.1",
-        false,
-        false,
-        undefined,
-        undefined,
-        false,
-        distro,
-        "x64",
-      );
-      assert.nestedPropertyVal(nightly, "publish[0].releaseType", "release");
-      assert.notNestedProperty(nightly, "publish[0].channel");
-    }).pipe(Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: {} })))),
+  it.effect(
+    "builds both Quazar Agents Linux packages with their shared helper and fork update feed",
+    () =>
+      Effect.gen(function* () {
+        const distro = resolveDesktopDistroIdentity("munim");
+        const config = yield* createBuildConfig(
+          "linux",
+          "AppImage",
+          "0.2.0",
+          false,
+          false,
+          undefined,
+          undefined,
+          false,
+          distro,
+          "x64",
+        );
+        assert.deepNestedPropertyVal(config, "linux.target", ["AppImage", "deb"]);
+        assert.nestedPropertyVal(config, "linux.executableName", "mtcode");
+        assert.equal(config.productName, "Quazar Agents");
+        assert.equal(config.artifactName, "Quazar-Agents-${version}-${arch}.${ext}");
+        assert.notNestedProperty(config, "appImage.artifactName");
+        assert.notNestedProperty(config, "deb.artifactName");
+        assert.deepInclude(config.extraResources as unknown[], {
+          from: "apps/desktop/prod-resources/browser-secret",
+          to: "browser-secret",
+        });
+        assert.nestedPropertyVal(config, "publish[0].owner", "Bony-Lord");
+        assert.nestedPropertyVal(config, "publish[0].repo", "Quazar-Agents");
+        const nightly = yield* createBuildConfig(
+          "linux",
+          "AppImage",
+          "0.2.0-nightly.20261226.1",
+          false,
+          false,
+          undefined,
+          undefined,
+          false,
+          distro,
+          "x64",
+        );
+        assert.nestedPropertyVal(nightly, "publish[0].releaseType", "release");
+        assert.notNestedProperty(nightly, "publish[0].channel");
+      }).pipe(Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: {} })))),
   );
 
   it.effect("names updatable AppImages without a version and apart per channel", () =>

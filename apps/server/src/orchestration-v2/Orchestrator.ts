@@ -16351,7 +16351,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   const recoverWorkGoals = Effect.gen(function* () {
     const ids = yield* projectionStore.getRecoveryThreadIds("work-goals");
     for (const id of ids) yield* reconcileGoals(id);
-  }).pipe(Effect.catchCause((cause) => Effect.logWarning("Failed to recover Quazar Agents goals", { cause })));
+  }).pipe(
+    Effect.catchCause((cause) =>
+      Effect.logWarning("Failed to recover Quazar Agents goals", { cause }),
+    ),
+  );
 
   const handleRunUpdate = Effect.fn("Orchestrator.handleRunUpdate")(
     function* (stored: OrchestrationV2StoredEvent) {

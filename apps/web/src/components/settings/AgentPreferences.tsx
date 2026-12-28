@@ -5,7 +5,11 @@ import {
   type ServerSettingsPatch,
 } from "@t3tools/contracts";
 import { resolveAgentWorkModes } from "@t3tools/shared/agentWorkProfiles";
-import { normalizeSkillPreferences, orderedBuiltInSkills, selectBuiltInSkills } from "@t3tools/shared/builtInSkills";
+import {
+  normalizeSkillPreferences,
+  orderedBuiltInSkills,
+  selectBuiltInSkills,
+} from "@t3tools/shared/builtInSkills";
 import { ArrowDownIcon, ArrowUpIcon, ListOrderedIcon, SlidersHorizontalIcon } from "lucide-react";
 import { useState } from "react";
 import { useEnvironmentSettings, useUpdateEnvironmentSettings } from "../../hooks/useSettings";
@@ -118,7 +122,10 @@ const english = {
     "Locate entry points, dependencies and nearby tests from a project map.",
   ],
   "token-budget": ["Token budget", "Reuse verified results and read only changes."],
-  "qagents-guide": ["Using Quazar Agents", "Check available tools, profiles and permissions before acting."],
+  "qagents-guide": [
+    "Using Quazar Agents",
+    "Check available tools, profiles and permissions before acting.",
+  ],
   "model-comparison": [
     "Model comparison",
     "Compare equivalent metrics, sources and observed tests.",
@@ -241,7 +248,8 @@ export function AgentPreferencesForm({
   const [ranking, setRanking] = useState<Order | null>(null);
   const [status, setStatus] = useState<"idle" | "saving" | "error" | "saved">("idle");
   const profile = draft ?? settings.agentPersonalization ?? blank;
-  const priority = ranking ?? normalizeSkillPreferences(settings.agentSkillPreferences ?? defaultOrder);
+  const priority =
+    ranking ?? normalizeSkillPreferences(settings.agentSkillPreferences ?? defaultOrder);
   const locked = !canWrite || status === "saving";
   const dirty = skills ? ranking !== null : draft !== null;
   const ordered = orderedBuiltInSkills(priority);

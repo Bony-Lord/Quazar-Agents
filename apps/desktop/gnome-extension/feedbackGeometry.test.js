@@ -5,8 +5,12 @@ const window = (pid, title) => ({ get_pid: () => pid, get_title: () => title });
 
 it("activates only a window of the process authenticated by D-Bus", () => {
   const target = window(42, "Quazar Agents");
-  expect(findCaptureDestination([window(99, "Quazar Agents"), target], 42, "Quazar Agents")).toBe(target);
-  expect(findCaptureDestination([window(99, "Quazar Agents")], 42, "Quazar Agents")).toBeUndefined();
+  expect(findCaptureDestination([window(99, "Quazar Agents"), target], 42, "Quazar Agents")).toBe(
+    target,
+  );
+  expect(
+    findCaptureDestination([window(99, "Quazar Agents")], 42, "Quazar Agents"),
+  ).toBeUndefined();
   expect(findCaptureDestination([target], 42, "Title before navigation")).toBe(target);
 });
 

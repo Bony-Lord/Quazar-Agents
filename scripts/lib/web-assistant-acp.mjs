@@ -184,7 +184,9 @@ async function dispatch({ method, params = {} }) {
     throw Error("Обновите Quazar Agents и прикрепите файл заново для отправки в веб-чат.");
   if (plainGateway && files.length > 0) throw Error("Этот шлюз принимает только текст.");
   if (files.length === 0 && /\[Attached [^\r\n]+ is saved at: [^\r\n]+\]/u.test(text))
-    throw Error("Для отправки вложений в веб-чат обновите Quazar Agents и прикрепите файлы заново.");
+    throw Error(
+      "Для отправки вложений в веб-чат обновите Quazar Agents и прикрепите файлы заново.",
+    );
   if (!text.trim() && files.length === 0) throw Error("Введите запрос или прикрепите файл.");
   const controller = new AbortController();
   session.active = controller;

@@ -444,7 +444,11 @@ const startup = Effect.gen(function* () {
   }
 
   // Keep the installed keyring identity until Chromium has initialized safeStorage.
-  if (!environment.isPackaged || environment.distroId !== "munim" || environment.platform === "win32") {
+  if (
+    !environment.isPackaged ||
+    environment.distroId !== "munim" ||
+    environment.platform === "win32"
+  ) {
     yield* appIdentity.configure;
   }
   yield* lifecycle.register;

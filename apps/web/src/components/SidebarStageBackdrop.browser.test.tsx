@@ -33,11 +33,12 @@ it.each([
     }
     expect(ids(second).filter((id) => ids(first).includes(id))).toEqual([]);
     for (const reference of second!.querySelectorAll("[fill^='url(#'], [filter^='url(#']")) {
-      const target = (reference.getAttribute("fill") ?? reference.getAttribute("filter"))!.slice(
-        5,
-        -1,
-      );
-      expect(second!.querySelector(`#${CSS.escape(target)}`)).not.toBeNull();
+      for (const name of ["fill", "filter"]) {
+        const value = reference.getAttribute(name);
+        if (!value?.startsWith("url(#")) continue;
+        const target = value.slice(5, -1);
+        expect(second!.querySelector(`#${CSS.escape(target)}`)).not.toBeNull();
+      }
     }
   },
 );

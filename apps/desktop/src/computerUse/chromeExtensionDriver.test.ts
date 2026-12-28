@@ -124,7 +124,9 @@ filter: "Address and search bar" — 1 matching element
   it("builds a setup page whose address starts with the token", () => {
     const url = chromeSetupPageUrl("Quazar Agents is adding its Chrome extension");
     assert.ok(url.startsWith(`data:text/html,<!--${SETUP_PAGE_TOKEN}-->`));
-    assert.ok(url.includes("<title>Quazar%20Agents%20is%20adding%20its%20Chrome%20extension</title>"));
+    assert.ok(
+      url.includes("<title>Quazar%20Agents%20is%20adding%20its%20Chrome%20extension</title>"),
+    );
     assert.ok(!url.includes(" "));
   });
 });

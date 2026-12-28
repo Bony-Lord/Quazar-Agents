@@ -364,7 +364,9 @@ export const connectGatewayPreset = Effect.fn("FreeModelCatalog.connectGatewayPr
       fs.exists(configPath),
     ]).pipe(Effect.orElseSucceed(() => [false, false]));
     if (!node || !agentExists || !configExists) {
-      return yield* failure("OmniRoute and its Quazar Agents agent must be installed on this computer.");
+      return yield* failure(
+        "OmniRoute and its Quazar Agents agent must be installed on this computer.",
+      );
     }
     agent = { commandPath: node, commandArgs: [script] };
   } else if (input.presetId === "gigacode") {

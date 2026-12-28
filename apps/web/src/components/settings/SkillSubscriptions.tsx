@@ -79,8 +79,8 @@ export function SkillSubscriptions({ onSaved }: { onSaved: () => void }) {
         Skill updates
       </div>
       <p className="max-w-2xl text-xs leading-relaxed text-muted-foreground">
-        Paste a link to a single SKILL.md in a public GitHub repository. Quazar Agents will check the text and
-        show it before installation. Scripts and additional files are not downloaded.
+        Paste a link to a single SKILL.md in a public GitHub repository. Quazar Agents will check
+        the text and show it before installation. Scripts and additional files are not downloaded.
       </p>
       <form
         className="flex flex-wrap gap-2"

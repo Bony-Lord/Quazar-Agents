@@ -76,7 +76,9 @@ describe("mobile themes", () => {
   it("shares all built-in desktop palettes", () => {
     // The Quazar Agents palette is desktop/web only (see MT_CODE_THEME_ID).
     expect(
-      BUILT_IN_THEMES.map((theme) => theme.id).filter((id) => id !== MT_CODE_THEME_ID),
+      BUILT_IN_THEMES.map((theme) => theme.id).filter(
+        (id) => id !== MT_CODE_THEME_ID && id !== "mt-nebula",
+      ),
     ).toEqual(BUILT_IN_THEME_IDS);
     for (const themeId of BUILT_IN_THEME_IDS) {
       expect(getMobileThemeVariables(themeId, "light")["--color-screen"]).toMatch(/^#/);

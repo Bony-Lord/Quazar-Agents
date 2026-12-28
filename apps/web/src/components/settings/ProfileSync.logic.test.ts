@@ -192,9 +192,14 @@ it("preserves order and disabled skills across a product rename", () => {
   const plan = planProfile(loaded, DEFAULT_SERVER_SETTINGS);
   expect(plan.unknownSkills).toBe(0);
   expect(plan.patch.agentSkillPreferences).toEqual(current);
-  const exported = exportProfile({ ...settings, agentSkillPreferences: legacy }, {
-    accounts: false, preferences: true, note: "",
-  });
+  const exported = exportProfile(
+    { ...settings, agentSkillPreferences: legacy },
+    {
+      accounts: false,
+      preferences: true,
+      note: "",
+    },
+  );
   expect(exported.preferences?.agentSkillPreferences).toEqual(current);
 });
 

@@ -969,7 +969,10 @@ try {
       if (values["check-mt-assistant"]) {
         step = "checking the settings proposal and undo after reloading the packaged app";
         const prompt = received[0]?.messages?.map((message) => message.content).join("\n") ?? "";
-        if (!prompt.includes("Quazar Agents settings at turn start") || !prompt.includes("mt-settings"))
+        if (
+          !prompt.includes("Quazar Agents settings at turn start") ||
+          !prompt.includes("mt-settings")
+        )
           throw new Error("The selected setup mode did not reach the provider.");
         const card = page.locator("[data-mt-settings]").last();
         const apply = card.getByRole("button", { name: /^(Apply|Применить)$/ });
