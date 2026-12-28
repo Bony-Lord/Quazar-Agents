@@ -15,6 +15,8 @@ const desktop = vi.hoisted(() => ({
   failNextLoad: false,
   loseDisplay: false,
   phases: [] as string[],
+  actions: [] as string[],
+  scripts: [] as string[],
 }));
 vi.mock("electron", () => ({
   app: {
@@ -24,6 +26,7 @@ vi.mock("electron", () => ({
       desktop.quit = handler;
     },
   },
+  systemPreferences: { isTrustedAccessibilityClient: () => true },
   screen: { getAllDisplays: () => (desktop.loseDisplay ? [] : [{ id: 1, bounds: {} }]) },
   globalShortcut: {
     register: (_key: string, onEscape: () => void) => {
@@ -62,6 +65,8 @@ vi.mock("electron", () => ({
       isCrashed: () => false,
       executeJavaScript: async (script: string) => {
         desktop.phases.push(/dataset.phase="(\w+)"/.exec(script)?.[1] ?? "");
+        desktop.actions.push(/dataset.action="(\w+)"/.exec(script)?.[1] ?? "");
+        desktop.scripts.push(script);
       },
     };
   },
@@ -69,6 +74,10 @@ vi.mock("electron", () => ({
 
 import {
   isComputerUsePaused,
+  isComputerUseQuiet,
+  setComputerUseAppearance,
+  setComputerUseMotion,
+  setComputerUseQuiet,
   resumeComputerUse,
   startComputerActivityBridge,
 } from "./activityBridge.ts";
@@ -90,7 +99,9 @@ describe("computer control warning", () => {
     const home = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "mt-activity-test-"));
     desktop.home = home;
     const marker = NodePath.join(home, "computer-use.paused");
+    const quiet = NodePath.join(home, "computer-use.quiet");
     const previous = process.env.MTCODE_ACTIVITY_PIPE;
+    const previousDir = process.env.MTCODE_COMPUTER_CONTROL_DIR;
     let peer: NodeNet.Socket | undefined;
     try {
       NodeFS.writeFileSync(marker, "paused\n");
@@ -135,13 +146,50 @@ describe("computer control warning", () => {
       send(7);
       expect(await read()).toEqual({ id: 7, ok: true });
       expect(desktop.phases.slice(-2)).toEqual(["prepare", "active"]);
+      socket.write(JSON.stringify({ id: 71, phase: "prepare", action: "keyboard" }) + "\n");
+      expect(await read()).toEqual({ id: 71, ok: true });
+      expect(desktop.actions.at(-1)).toBe("keyboard");
+      const renders = desktop.phases.length;
+      send(72, "active");
+      expect(await read()).toEqual({ id: 72, ok: true });
+      expect(desktop.phases).toHaveLength(renders);
+      socket.write(JSON.stringify({ id: 73, phase: "prepare", action: "private payload" }) + "\n");
+      expect(await read()).toEqual({ id: 73, ok: true });
+      expect(desktop.actions.at(-1)).toBe("other");
+      setComputerUseAppearance({ mode: "space", accent: "#77ddcc" });
+      expect(desktop.scripts.at(-1)).toContain('dataset.mode="space"');
+      setComputerUseMotion(false);
+      expect(desktop.scripts.at(-1)).toContain('dataset.motion="still"');
+      setComputerUseAppearance({ mode: "light", accent: "#007755" });
+      expect(desktop.scripts.at(-1)).toContain('dataset.mode="light"');
+      expect(desktop.scripts.at(-1)).toContain('setProperty("--accent", "#007755")');
+      expect(desktop.phases.at(-1)).toBe("active");
+      const phases = desktop.phases.length;
+      setComputerUseQuiet(true);
+      setComputerUseAppearance({ mode: "dark", accent: "#b3b3b3" });
+      setComputerUseMotion(true);
+      expect(isComputerUseQuiet()).toBe(true);
+      expect(NodeFS.existsSync(quiet)).toBe(true);
+      expect(await read()).toMatchObject({ event: "escape" });
+      send(8);
+      expect(await read()).toMatchObject({ id: 8, ok: false, message: activityCopy().quiet });
+      socket.write(JSON.stringify({ id: 9, phase: "check", access: "read" }) + "\n");
+      expect(await read()).toMatchObject({ id: 9, ok: true, quiet: true });
+      send(10, "check");
+      expect(await read()).toMatchObject({ id: 10, ok: false });
+      expect(desktop.phases).toHaveLength(phases);
+      setComputerUseQuiet(false);
+      expect(NodeFS.existsSync(quiet)).toBe(false);
     } finally {
       desktop.loseDisplay = false;
       peer?.destroy();
       desktop.quit();
+      if (previousDir === undefined) delete process.env.MTCODE_COMPUTER_CONTROL_DIR;
+      else process.env.MTCODE_COMPUTER_CONTROL_DIR = previousDir;
       if (previous === undefined) delete process.env.MTCODE_ACTIVITY_PIPE;
       else process.env.MTCODE_ACTIVITY_PIPE = previous;
       NodeFS.rmSync(marker, { force: true });
+      NodeFS.rmSync(quiet, { force: true });
       NodeFS.rmdirSync(home);
     }
   });

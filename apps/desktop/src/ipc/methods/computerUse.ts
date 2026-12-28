@@ -1,4 +1,5 @@
 import {
+  ComputerUseAppearanceSchema,
   DesktopChromeExtensionInstallResultSchema,
   DesktopComputerUsePermissionsStateSchema,
   DesktopComputerUsePrivacyPaneSchema,
@@ -16,9 +17,33 @@ import * as IpcChannels from "../channels.ts";
 import * as DesktopIpc from "../DesktopIpc.ts";
 import {
   isComputerUsePaused,
+  isComputerUseQuiet,
+  setComputerUseAppearance,
+  setComputerUseQuiet,
   pauseComputerUse,
   resumeComputerUse,
 } from "../../computerUse/activityBridge.ts";
+
+export const computerUseAppearance = DesktopIpc.makeIpcMethod({
+  channel: IpcChannels.COMPUTER_USE_APPEARANCE_CHANNEL,
+  payload: ComputerUseAppearanceSchema,
+  result: Schema.Void,
+  handler: Effect.fn("desktop.ipc.computerUse.appearance")(function (appearance) {
+    return Effect.sync(() => setComputerUseAppearance(appearance));
+  }),
+});
+
+export const computerUseQuiet = DesktopIpc.makeIpcMethod({
+  channel: IpcChannels.COMPUTER_USE_QUIET_CHANNEL,
+  payload: Schema.Union([Schema.Boolean, Schema.Undefined]),
+  result: Schema.Boolean,
+  handler: Effect.fn("desktop.ipc.computerUse.quiet")(function (enabled) {
+    return Effect.sync(() => {
+      if (enabled !== undefined) setComputerUseQuiet(enabled);
+      return isComputerUseQuiet();
+    });
+  }),
+});
 
 export const computerUsePause = DesktopIpc.makeIpcMethod({
   channel: IpcChannels.COMPUTER_USE_PAUSE_CHANNEL,

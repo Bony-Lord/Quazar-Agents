@@ -29,6 +29,8 @@ import {
 import {
   getComputerUsePermissions,
   computerUsePause,
+  computerUseQuiet,
+  computerUseAppearance,
   installChromeExtension,
   openComputerUsePrivacySettings,
 } from "./methods/computerUse.ts";
@@ -195,6 +197,8 @@ export const installDesktopIpcHandlers = Effect.fn("desktop.ipc.installHandlers"
   yield* ipc.handle(profileGitHubAccount);
   yield* ipc.handle(profileSync);
   yield* ipc.handle(computerUsePause);
+  yield* ipc.handle(computerUseQuiet);
+  yield* ipc.handle(computerUseAppearance);
   yield* ipc.handle(openTerminal);
   yield* ipc.handle(requestTerminalPermission);
   yield* ipc.handle(readMedia);

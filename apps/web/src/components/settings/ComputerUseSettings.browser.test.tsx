@@ -54,6 +54,7 @@ function setup(ru = true) {
   const bridge = {
     getComputerUsePermissions: vi.fn(async () => permissions),
     computerUsePause: vi.fn(async (action?: boolean | "pause") => action === "pause"),
+    computerUseQuiet: vi.fn(async (enabled?: boolean) => enabled ?? false),
     onComputerUsePauseChange: (update: typeof notify) => {
       notify = update;
       return () => {};
@@ -79,6 +80,21 @@ it("reflects Escape, checks the result of resume and never confirms a failed cha
   await view.getByRole("button", { name: "Пауза ввода" }).click();
   await expect.element(view.getByText("Ввод приостановлен")).toBeVisible();
   expect(bridge.computerUsePause.mock.calls).toEqual([[], [true], [], ["pause"]]);
+});
+it("keeps local quiet viewing separate from the pause and remotely synced switches", async () => {
+  const { bridge } = setup();
+  using _bridge = stubGlobal("desktopBridge", bridge);
+  await using view = await render(<ComputerUseSettings />);
+  const mode = view.getByRole("switch", { name: "Не беспокоить" });
+  await expect.element(mode).toBeEnabled();
+  await mode.click();
+  await expect.element(mode).toBeChecked();
+  await expect.element(view.getByText("Только чтение окон")).toBeVisible();
+  expect(f.save).not.toHaveBeenCalled();
+  expect(bridge.computerUsePause.mock.calls).toEqual([[]]);
+  await mode.click();
+  await expect.element(mode).not.toBeChecked();
+  expect(bridge.computerUseQuiet.mock.calls).toEqual([[], [true], [false]]);
 });
 it("writes just one field, shows a rejected save and keeps the remaining switches unchanged", async () => {
   const { bridge } = setup(false);

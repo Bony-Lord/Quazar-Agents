@@ -10,6 +10,7 @@ import {
   canonicalThemePreference,
   isKnownThemePreference,
   getThemePreferenceMode,
+  getStandardPaintedThemeColors,
   getThemePreviewAppearance,
   MT_CODE_THEME_ID,
   parseThemeHalves,
@@ -21,6 +22,7 @@ import {
   THEME_APPEARANCE_MODE_STORAGE_KEY,
   THEME_FOLLOW_SYSTEM_STORAGE_KEY,
   THEME_HALVES_STORAGE_KEY,
+  themeColorToHex,
   ThemePreference,
   type ThemeAppearance,
   type ThemeHalves,
@@ -361,6 +363,24 @@ function applyTheme(theme: Theme, { suppressTransitions = false, preservePreview
     resolvedAppearance,
   );
   document.documentElement.classList.toggle("dark", resolvedAppearance === "dark");
+  // Two palettes can share the same native title bar. Sync the local warning
+  // whenever the painted palette changes, including system light/dark switches.
+  const bridge = window.desktopBridge;
+  if (bridge?.setComputerUseAppearance) {
+    const accent =
+      document.documentElement.style.getPropertyValue("--app-theme-accent") ||
+      getStandardPaintedThemeColors(resolvedAppearance).accent;
+    void bridge
+      .setComputerUseAppearance({
+        mode: appearanceMode === "space" ? "space" : resolvedAppearance,
+        accent:
+          themeColorToHex(accent)?.slice(0, 7) ??
+          (resolvedAppearance === "dark" ? "#b3b3b3" : "#505050"),
+      })
+      .catch((cause: unknown) => {
+        console.error("Could not sync computer control appearance", safeErrorLogAttributes(cause));
+      });
+  }
   lastAppliedTheme = { theme, systemDark, followSystem, appearanceMode, themeHalves };
   syncBrowserChromeTheme();
   syncDesktopTheme(theme, followSystem, appearanceMode);

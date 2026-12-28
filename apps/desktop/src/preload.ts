@@ -298,6 +298,17 @@ contextBridge.exposeInMainWorld("desktopBridge", {
   syncProfile: (request) => ipcRenderer.invoke(IpcChannels.PROFILE_SYNC_CHANNEL, request),
   desktopSetup: (request) => ipcRenderer.invoke(IpcChannels.DESKTOP_SETUP_CHANNEL, request),
   manageSkills: (request) => ipcRenderer.invoke(IpcChannels.MANAGE_SKILLS_CHANNEL, request),
+  computerUseQuiet: (enabled) =>
+    ipcRenderer.invoke(IpcChannels.COMPUTER_USE_QUIET_CHANNEL, enabled),
+  setComputerUseAppearance: (appearance) =>
+    ipcRenderer.invoke(IpcChannels.COMPUTER_USE_APPEARANCE_CHANNEL, appearance),
+  onComputerUseQuietChange: (listener) => {
+    const receive = (_event: Electron.IpcRendererEvent, enabled: unknown) => {
+      if (typeof enabled === "boolean") listener(enabled);
+    };
+    ipcRenderer.on(IpcChannels.COMPUTER_USE_QUIET_STATE_CHANNEL, receive);
+    return () => ipcRenderer.removeListener(IpcChannels.COMPUTER_USE_QUIET_STATE_CHANNEL, receive);
+  },
   computerUsePause: (resume = false) =>
     ipcRenderer.invoke(IpcChannels.COMPUTER_USE_PAUSE_CHANNEL, resume),
   onComputerUsePauseChange: (listener) => {

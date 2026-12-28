@@ -6,13 +6,19 @@ import * as NodeReadline from "node:readline";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import * as NodeOS from "node:os";
-import { app, BrowserWindow, globalShortcut, screen } from "electron";
-import { COMPUTER_USE_PAUSE_STATE_CHANNEL } from "../ipc/channels.ts";
+import { app, BrowserWindow, globalShortcut, screen, systemPreferences } from "electron";
+import type { ComputerUseAppearance } from "@t3tools/contracts";
+import {
+  COMPUTER_USE_PAUSE_STATE_CHANNEL,
+  COMPUTER_USE_QUIET_STATE_CHANNEL,
+} from "../ipc/channels.ts";
 
 import {
+  activityAction,
   activityCopy,
   activityOverlayHtml,
   activityOverlayUpdate,
+  type ActivityAction,
   type ActivityPhase as Phase,
 } from "./activityOverlay.ts";
 
@@ -24,15 +30,84 @@ const windowLoads = new Map<number, Promise<void>>();
 const peers = new Set<NodeNet.Socket>();
 const leases = new Map<NodeNet.Socket, ReturnType<typeof setTimeout>>();
 let state: Phase | null = null;
+let currentAction: ActivityAction = "other";
+let appearance: ComputerUseAppearance = { mode: "dark", accent: "#b3b3b3" };
+let motion = true;
 let finish: ReturnType<typeof setTimeout> | undefined;
 let warning: Promise<void> | undefined;
 let controlRevision = 0;
 let paused = false;
 let escRegistered = false;
 let stopMarker: string | undefined;
+let quietMarker: string | undefined;
+let quiet = false;
 
-function render(next: Phase): Promise<void> {
+function refreshAppearance() {
+  if (!state || quiet) return;
+  const script = activityOverlayUpdate(state, currentAction, appearance, motion);
+  for (const window of windows.values()) {
+    // Theme changes never open a window or renew permission to control input.
+    if (!window.isDestroyed() && window.isVisible()) {
+      void window.webContents.executeJavaScript(script).catch(() => {});
+    }
+  }
+}
+
+export function setComputerUseAppearance(next: ComputerUseAppearance) {
+  if (appearance.mode === next.mode && appearance.accent === next.accent) return;
+  appearance = next;
+  refreshAppearance();
+}
+
+export function setComputerUseMotion(enabled: boolean) {
+  if (motion === enabled) return;
+  motion = enabled;
+  refreshAppearance();
+}
+
+export function isComputerUseQuiet() {
+  return quiet;
+}
+
+function canInspectWithoutPrompt() {
+  // Query existing accessibility consent without opening a permission dialog.
+  // oxlint-disable-next-line t3code/no-global-process-runtime -- Native accessibility consent is host-specific.
+  if (NodeOS.platform() !== "darwin") return true;
+  try {
+    return systemPreferences.isTrustedAccessibilityClient(false);
+  } catch {
+    return false;
+  }
+}
+
+function cancelInput(message: string) {
+  controlRevision++;
+  warning = undefined;
+  for (const lease of leases.values()) clearTimeout(lease);
+  leases.clear();
+  const event = JSON.stringify({ event: "escape", message }) + "\n";
+  for (const peer of peers) if (!peer.destroyed) peer.write(event);
+}
+
+export function setComputerUseQuiet(enabled: boolean) {
+  if (!quietMarker) throw new Error("Computer control is not ready");
+  if (enabled === quiet) return;
+  if (enabled) {
+    NodeFS.mkdirSync(NodePath.dirname(quietMarker), { recursive: true });
+    NodeFS.writeFileSync(quietMarker, "quiet\n");
+  } else NodeFS.rmSync(quietMarker, { force: true });
+  quiet = enabled;
+  if (enabled) {
+    cancelInput(activityCopy().quiet);
+    if (finish) clearTimeout(finish);
+    closeOverlay();
+  }
+  publishFlag(COMPUTER_USE_QUIET_STATE_CHANNEL, quiet);
+}
+
+function render(next: Phase, action: ActivityAction = "other"): Promise<void> {
   state = next;
+  currentAction = action;
   const displays = screen.getAllDisplays();
   if (!displays.length) return Promise.reject(new Error("No display for the warning"));
   const drawing = displays.map(async (display) => {
@@ -63,7 +138,9 @@ function render(next: Phase): Promise<void> {
     if (window.isDestroyed() || windows.get(display.id) !== window || state === null) {
       throw new Error("Warning window closed");
     }
-    await window.webContents.executeJavaScript(activityOverlayUpdate(state));
+    await window.webContents.executeJavaScript(
+      activityOverlayUpdate(state, currentAction, appearance, motion),
+    );
     if (window.isDestroyed() || windows.get(display.id) !== window) {
       throw new Error("Warning window closed");
     }
@@ -104,12 +181,18 @@ function end(phase: "done" | "stopped"): void {
 }
 function release(peer: NodeNet.Socket): void {
   const lease = leases.get(peer);
-  if (lease) clearTimeout(lease);
+  if (!lease) return;
+  clearTimeout(lease);
   leases.delete(peer);
   if (leases.size || paused || !state || state === "done") return;
   if (finish) clearTimeout(finish);
-  void render("waiting").catch(() => {});
-  finish = setTimeout(() => end("done"), COMPUTER_IDLE_MS);
+  // Keep the action readable through quick sequences. The input lease has
+  // already ended, and a new command never waits for this visual transition.
+  const settleMs = 360;
+  finish = setTimeout(() => {
+    void render("waiting").catch(() => {});
+    finish = setTimeout(() => end("done"), COMPUTER_IDLE_MS - settleMs);
+  }, settleMs);
 }
 function keepAlive(peer: NodeNet.Socket): void {
   const lease = leases.get(peer);
@@ -119,17 +202,15 @@ function keepAlive(peer: NodeNet.Socket): void {
     setTimeout(() => release(peer), LEASE_MS),
   );
 }
-function publishPause(): void {
+function publishFlag(channel: string, value: boolean): void {
   for (const window of BrowserWindow.getAllWindows()) {
     if (!window.webContents.isDestroyed()) {
-      window.webContents.send(COMPUTER_USE_PAUSE_STATE_CHANNEL, paused);
+      window.webContents.send(channel, value);
     }
   }
 }
 export function pauseComputerUse(): void {
   if (paused) return;
-  controlRevision++;
-  warning = undefined;
   paused = true;
   if (stopMarker) {
     try {
@@ -139,17 +220,14 @@ export function pauseComputerUse(): void {
       /* In-memory pause still applies. */
     }
   }
-  for (const lease of leases.values()) clearTimeout(lease);
-  leases.clear();
-  const message = JSON.stringify({ event: "escape", message: activityCopy().paused });
-  for (const peer of peers) if (!peer.destroyed) peer.write(message + "\n");
-  publishPause();
+  cancelInput(activityCopy().paused);
+  publishFlag(COMPUTER_USE_PAUSE_STATE_CHANNEL, paused);
   if (state) end("stopped");
 }
 export function resumeComputerUse(): void {
   if (stopMarker) NodeFS.rmSync(stopMarker, { force: true });
   paused = false;
-  publishPause();
+  publishFlag(COMPUTER_USE_PAUSE_STATE_CHANNEL, paused);
 }
 export function isComputerUsePaused(): boolean {
   return paused;
@@ -180,6 +258,14 @@ export function startComputerActivityBridge(): void {
   }
   const { pipe, directory } = endpoint;
   process.env.MTCODE_ACTIVITY_PIPE = pipe;
+  const restored = app.whenReady().then(() => {
+    const home = app.getPath("userData");
+    process.env.MTCODE_COMPUTER_CONTROL_DIR = home;
+    stopMarker = NodePath.join(home, "computer-use.paused");
+    quietMarker = NodePath.join(home, "computer-use.quiet");
+    paused ||= NodeFS.existsSync(stopMarker);
+    quiet = NodeFS.existsSync(quietMarker);
+  });
   const server = NodeNet.createServer((peer) => {
     peers.add(peer);
     peer.on("error", () => {});
@@ -193,17 +279,30 @@ export function startComputerActivityBridge(): void {
         return;
       }
       void (async () => {
-        let request: { id?: number; phase?: string };
+        await restored;
+        let request: { id?: number; phase?: string; access?: string; action?: unknown };
         try {
           request = JSON.parse(line);
         } catch {
           return;
         }
         const send = (ok: boolean, message?: string) => {
-          if (!peer.destroyed) peer.write(`${JSON.stringify({ id: request.id, ok, message })}\n`);
+          if (!peer.destroyed)
+            peer.write(
+              `${JSON.stringify({ id: request.id, ok, message, quiet: quiet || undefined })}\n`,
+            );
         };
         if (paused) {
           send(false, activityCopy().paused);
+          return;
+        }
+        if (quiet) {
+          const allowed =
+            request.phase === "check" &&
+            (request.access === "metadata" ||
+              request.access === "list" ||
+              (request.access === "read" && canInspectWithoutPrompt()));
+          send(allowed, allowed ? undefined : activityCopy().quiet);
           return;
         }
         if (request.phase === "check") {
@@ -255,7 +354,10 @@ export function startComputerActivityBridge(): void {
             return;
           }
           if (!warningVisible()) throw new Error("Warning is no longer visible");
-          if (state !== "active") await render("active");
+          const action =
+            request.phase === "active" ? currentAction : activityAction(request.action);
+          if (state !== "active" || action !== currentAction) await render("active", action);
+          if (current() && !warningVisible()) throw new Error("Warning lost during activation");
           send(current());
         } catch {
           if (revision === controlRevision) {
@@ -282,10 +384,6 @@ export function startComputerActivityBridge(): void {
   server.once("close", removeEndpoint);
   server.on("error", removeEndpoint);
   server.listen(pipe).unref();
-  void app.whenReady().then(() => {
-    stopMarker = NodePath.join(app.getPath("userData"), "computer-use.paused");
-    paused ||= NodeFS.existsSync(stopMarker);
-  });
   app.once("will-quit", () => {
     closeOverlay();
     if (finish) clearTimeout(finish);

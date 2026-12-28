@@ -1,7 +1,8 @@
 import { MonitorIcon, PauseIcon, PlayIcon, RefreshCwIcon } from "lucide-react";
 import { cn } from "../../lib/utils";
-import { useComputerUsePause } from "../chat/useComputerUsePause";
+import { useComputerUsePause, useComputerUseQuiet } from "../chat/useComputerUsePause";
 import { Button } from "../ui/button";
+import { Switch } from "../ui/switch";
 
 type ControlPhase =
   | "off"
@@ -10,6 +11,7 @@ type ControlPhase =
   | "checking"
   | "failed"
   | "paused"
+  | "quiet"
   | "permission"
   | "ready";
 const copy = {
@@ -42,6 +44,12 @@ const copy = {
     "Status unavailable",
     "Проверь состояние ещё раз. Проверка не возобновляет ввод.",
     "Retry to check the status. This will not resume input.",
+  ],
+  quiet: [
+    "Только чтение окон",
+    "Window reading only",
+    "Без переключения окон, ввода, снимков и запросов разрешений. Если нужен доступ, агент дождётся ответа в чате.",
+    "No switching windows, input, screenshots or permission prompts. The agent will wait for your reply in chat.",
   ],
   paused: [
     "Ввод приостановлен",
@@ -81,23 +89,26 @@ export function ComputerControlSummary({
   const { paused, changing, supported, failure, refreshPause, changePause } = useComputerUsePause(
     enabled && desktop,
   );
+  const focus = useComputerUseQuiet(desktop);
   const phase: ControlPhase = !enabled
     ? "off"
     : !desktop
       ? "remote"
       : !supported
         ? "unsupported"
-        : failure
+        : failure || focus.failure
           ? "failed"
           : paused === true
             ? "paused"
-            : paused === null || checking
-              ? "checking"
-              : permission
-                ? "permission"
-                : "ready";
+            : focus.quiet
+              ? "quiet"
+              : paused === null || checking || (focus.supported && focus.quiet === null)
+                ? "checking"
+                : permission
+                  ? "permission"
+                  : "ready";
   const info = copy[phase];
-  const positive = phase === "ready";
+  const positive = phase === "ready" || phase === "quiet";
   const attention = phase === "permission" || phase === "paused" || phase === "failed";
   const title = info[ru ? 0 : 1];
   const resume = paused === true;
@@ -170,7 +181,37 @@ export function ComputerControlSummary({
         ) : null}
       </div>
       <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{info[ru ? 2 : 3]}</p>
-      {desktop && enabled && supported ? (
+      {focus.supported ? (
+        <div className="mt-3 flex items-center justify-between gap-3 border-t border-border/70 pt-3">
+          <div className="min-w-0">
+            <div className="text-sm font-medium">{ru ? "Не беспокоить" : "Do Not Disturb"}</div>
+            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+              {ru
+                ? "На этом компьютере. Останавливает активный ввод и отключает уведомления MT. Доступны названия окон и текст через уже выданные разрешения."
+                : "On this computer. Stops active input and mutes MT notifications. Only window titles and accessible text with existing permissions are available."}
+            </p>
+          </div>
+          {focus.failure ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => void focus.refreshQuiet()}
+            >
+              {ru ? "Проверить режим" : "Check mode"}
+            </Button>
+          ) : (
+            <Switch
+              aria-label={ru ? "Не беспокоить" : "Do Not Disturb"}
+              checked={focus.quiet === true}
+              aria-busy={focus.changing}
+              disabled={!canOperate || focus.changing || focus.quiet === null}
+              onCheckedChange={(value) => void focus.changeQuiet(Boolean(value))}
+            />
+          )}
+        </div>
+      ) : null}
+      {desktop && enabled && supported && !focus.quiet ? (
         <div className="mt-3 flex flex-wrap items-baseline gap-x-2 gap-y-1 border-t border-border/70 pt-3 text-xs leading-relaxed text-muted-foreground">
           <kbd className="rounded border border-border bg-background px-1.5 py-0.5 font-mono text-foreground">
             Esc

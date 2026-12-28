@@ -1,9 +1,13 @@
 import * as NodeAssert from "node:assert/strict";
 import * as NodeTest from "node:test";
+import * as NodeFSP from "node:fs/promises";
+import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
 import {
   normalizeWebAssistantAnswer,
   runWebAssistant,
   webConversationUrl,
+  withBrowserBridge,
 } from "./web-assistant-runner.mjs";
 
 NodeTest.test(
@@ -130,5 +134,31 @@ NodeTest.test(
       normalizeWebAssistantAnswer("Summary\n\nmt-html\n<html><body>Widget</body></html>\nNotes"),
       "Summary\n\n" + fence + "mt-html\n<html><body>Widget</body></html>\n" + fence + "\nNotes",
     );
+  },
+);
+
+NodeTest.test(
+  "quiet control stops the Chrome helper before reading a browser profile or starting a process",
+  async () => {
+    const dir = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "mt-quiet-"));
+    const file = NodePath.join(dir, "computer-use.quiet");
+    const old = process.env.MTCODE_COMPUTER_CONTROL_DIR;
+    const oldProfile = process.env.LOCALAPPDATA;
+    try {
+      process.env.MTCODE_COMPUTER_CONTROL_DIR = dir;
+      process.env.LOCALAPPDATA = dir;
+      await NodeFSP.writeFile(file, "quiet\n");
+      await NodeAssert.rejects(
+        withBrowserBridge(() => NodeAssert.fail("browser opened")),
+        /Do Not Disturb/,
+      );
+    } finally {
+      if (old === undefined) delete process.env.MTCODE_COMPUTER_CONTROL_DIR;
+      else process.env.MTCODE_COMPUTER_CONTROL_DIR = old;
+      if (oldProfile === undefined) delete process.env.LOCALAPPDATA;
+      else process.env.LOCALAPPDATA = oldProfile;
+      await NodeFSP.unlink(file);
+      await NodeFSP.rmdir(dir);
+    }
   },
 );

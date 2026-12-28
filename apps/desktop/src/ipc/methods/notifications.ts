@@ -6,6 +6,7 @@ import {
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
+import { isComputerUseQuiet } from "../../computerUse/activityBridge.ts";
 import * as DesktopNotifications from "../../notifications/DesktopNotifications.ts";
 import * as IpcChannels from "../channels.ts";
 import * as DesktopIpc from "../DesktopIpc.ts";
@@ -16,6 +17,7 @@ export const showDesktopNotification = DesktopIpc.makeIpcMethod({
   result: DesktopNotificationShowResultSchema,
   handler: Effect.fn("desktop.ipc.notifications.show")(function* (input) {
     const notifications = yield* DesktopNotifications.DesktopNotifications;
+    if (isComputerUseQuiet()) return "suppressed" as const;
     return yield* notifications.show(input);
   }),
 });

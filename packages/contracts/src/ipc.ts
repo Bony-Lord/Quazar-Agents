@@ -111,6 +111,11 @@ export const DesktopUpdateStatusSchema = Schema.Literals([
 ]);
 export const DesktopRuntimeArchSchema = Schema.Literals(["arm64", "x64", "other"]);
 export const DesktopThemeSchema = Schema.Literals(["light", "dark", "system"]);
+export const ComputerUseAppearanceSchema = Schema.Struct({
+  mode: Schema.Literals(["light", "dark", "space"]),
+  accent: Schema.String.check(Schema.isPattern(/^#[0-9a-f]{6}$/i)),
+});
+export type ComputerUseAppearance = typeof ComputerUseAppearanceSchema.Type;
 export const DesktopUpdateChannelSchema = Schema.Literals(["latest", "nightly"]);
 export const DesktopAppStageLabelSchema = Schema.Literals(["Alpha", "Beta", "Dev", "Nightly"]);
 
@@ -1425,6 +1430,9 @@ export interface DesktopBridge {
   listExternalBrowsers?: () => Promise<readonly ExternalBrowserOption[]>;
   computerUsePause?: (resume?: boolean | "pause") => Promise<boolean>;
   onComputerUsePauseChange?: (listener: (paused: boolean) => void) => () => void;
+  computerUseQuiet?: (enabled?: boolean) => Promise<boolean>;
+  setComputerUseAppearance?: (appearance: ComputerUseAppearance) => Promise<void>;
+  onComputerUseQuietChange?: (listener: (enabled: boolean) => void) => () => void;
   /** Reads http(s) media in the main process, outside renderer CORS and CSP; null on network failure. */
   readMedia: (url: string) => Promise<DesktopMediaRead | null>;
   openSystemSettings: (pane: SystemSettingsPane) => Promise<boolean>;

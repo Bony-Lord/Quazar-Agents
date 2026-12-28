@@ -370,7 +370,25 @@ export async function runWebAssistant(
   }
 }
 
+async function requireBrowserAccess() {
+  const dir =
+    process.env.MTCODE_COMPUTER_CONTROL_DIR ?? NodePath.join(process.env.APPDATA ?? "", "mt");
+  const present = async (name) => {
+    try {
+      await NodeFSP.access(NodePath.join(dir, name));
+      return true;
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+      return false;
+    }
+  };
+  if (await present("computer-use.quiet"))
+    throw Error("Do Not Disturb is on. Wait for the user in MT Code before opening Chrome.");
+  if (await present("computer-use.paused"))
+    throw Error("Computer Use is paused. Resume it in MT Code before using the web helper.");
+}
 export async function withBrowserBridge(run, { signal } = {}) {
+  await requireBrowserAccess();
   const binary =
     process.env.MTCODE_BROWSER_MCP ??
     NodePath.join(
@@ -387,7 +405,6 @@ export async function withBrowserBridge(run, { signal } = {}) {
     "com.munim.mtcode.desktop.json",
   );
   const profile = await NodeFSP.readFile(profilePath, "utf8").then(JSON.parse);
-  const paused = NodePath.join(process.env.APPDATA ?? "", "mt", "computer-use.paused");
   const env = {
     ...process.env,
     COMPUTER_USE_PROFILE: JSON.stringify({
@@ -448,17 +465,11 @@ export async function withBrowserBridge(run, { signal } = {}) {
     });
     child.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n');
     return await run(async (name, args) => {
-      if (
-        name !== "browser_close_tab" &&
-        (await NodeFSP.access(paused).then(
-          () => true,
-          () => false,
-        ))
-      ) {
-        throw Error("Computer Use is paused. Resume it in MT Code before using the web helper.");
-      }
       for (let attempt = 0; ; attempt++) {
-        if (name !== "browser_close_tab") signal?.throwIfAborted();
+        if (name !== "browser_close_tab") {
+          signal?.throwIfAborted();
+          await requireBrowserAccess();
+        }
         const result = await request("tools/call", { name, arguments: args });
         const text =
           result.content

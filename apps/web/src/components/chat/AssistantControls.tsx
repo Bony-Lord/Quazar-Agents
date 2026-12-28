@@ -34,7 +34,7 @@ import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { MtAssistantSwitch } from "./MtAssistantSwitch";
 import { VoiceInputSetup } from "./VoiceInputSetup";
 import { assistantActivity, assistantGuidance } from "./assistantControls.logic";
-import { useComputerUsePause } from "./useComputerUsePause";
+import { useComputerUsePause, useComputerUseQuiet } from "./useComputerUsePause";
 import type { workPanelRunState } from "./workPanel.logic";
 
 const sendingAtom = Atom.family((_key: string) => Atom.make(false).pipe(Atom.keepAlive));
@@ -82,6 +82,7 @@ export default function AssistantControls({
     changePause,
     refreshPause,
   } = useComputerUsePause(local && desktopEnabled);
+  const focus = useComputerUseQuiet(local && desktopEnabled);
   const [sending, setSending] = useAtom(sendingAtom(scopedThreadKey(threadRef)));
   const [stopping, setStopping] = useState(false);
   const [error, setError] = useState("");
@@ -128,7 +129,15 @@ export default function AssistantControls({
     !speech.blocksSubmission &&
     !pending &&
     !!text.trim() &&
-    !(desktop && local && (paused !== false || changingPause || failure));
+    !(
+      desktop &&
+      local &&
+      (paused !== false ||
+        changingPause ||
+        failure ||
+        focus.changing ||
+        (focus.supported && focus.quiet === null))
+    );
   const last = projection.messages.findLast((message) => message.role === "assistant")?.text;
   const excerpt = last
     ?.split(/(?:\x60{3,}|~{3,})mt-(?:panel|settings|html)/, 1)[0]
@@ -164,13 +173,17 @@ export default function AssistantControls({
             ? ru
               ? "Управление приостановлено"
               : "Desktop paused"
-            : desktop
+            : desktop && focus.quiet
               ? ru
-                ? "Ввод разрешён"
-                : "Input allowed"
-              : ru
-                ? "Сообщение в чат"
-                : "Chat message";
+                ? "Только чтение окон"
+                : "Window reading only"
+              : desktop
+                ? ru
+                  ? "Ввод разрешён"
+                  : "Input allowed"
+                : ru
+                  ? "Сообщение в чат"
+                  : "Chat message";
   const allow = () => readEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const submit = async () => {
     if (!safeToSend || !allow()) return;
@@ -187,7 +200,7 @@ export default function AssistantControls({
             messageId: newMessageId(),
             role: "user",
             attachments: [],
-            text: assistantGuidance(original, desktop, ru, mtAssistantActive),
+            text: assistantGuidance(original, desktop, ru, mtAssistantActive, focus.quiet === true),
           },
           runtimeMode: projection.thread.runtimeMode,
           interactionMode: projection.thread.interactionMode,
@@ -334,7 +347,33 @@ export default function AssistantControls({
                   : "Pause PC"}
           </button>
         ) : null}
-        {desktop && local && !paused && !checking && !failure ? (
+        {focus.supported && desktop ? (
+          <button
+            type="button"
+            className="flex w-full items-center justify-between gap-2 rounded-lg border border-border px-2.5 py-1.5 text-xs hover:bg-muted aria-pressed:bg-accent"
+            disabled={!canOperate || focus.changing || (!focus.failure && focus.quiet === null)}
+            aria-pressed={focus.quiet === true}
+            onClick={() =>
+              void (focus.failure ? focus.refreshQuiet() : focus.changeQuiet(!focus.quiet))
+            }
+          >
+            <span>{ru ? "Не беспокоить" : "Do Not Disturb"}</span>
+            <span className="text-2xs text-muted-foreground">
+              {focus.failure
+                ? ru
+                  ? "Проверить"
+                  : "Retry"
+                : focus.quiet
+                  ? ru
+                    ? "Только чтение"
+                    : "Read only"
+                  : ru
+                    ? "Выкл."
+                    : "Off"}
+            </span>
+          </button>
+        ) : null}
+        {desktop && local && !paused && !checking && !failure && !focus.quiet ? (
           <span className="w-full text-2xs text-muted-foreground">
             <kbd className="rounded border border-border px-1 text-foreground">Esc</kbd>{" "}
             {ru

@@ -4,6 +4,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import { setActivityLanguage } from "../../computerUse/activityOverlay.ts";
+import { setComputerUseMotion } from "../../computerUse/activityBridge.ts";
 import * as ElectronApp from "../../electron/ElectronApp.ts";
 import * as DesktopClientSettings from "../../settings/DesktopClientSettings.ts";
 import * as DesktopSnapShot from "../../snapShot/DesktopSnapShot.ts";
@@ -28,6 +29,7 @@ export const getClientSettings = DesktopIpc.makeIpcMethod({
     const clientSettings = yield* DesktopClientSettings.DesktopClientSettings;
     const settings = Option.getOrNull(yield* clientSettings.get);
     yield* applyActivityLanguage(settings?.language ?? "en");
+    setComputerUseMotion(!settings || settings.nebulaEffects === "cinematic");
     return settings;
   }),
 });
@@ -41,6 +43,7 @@ export const setClientSettings = DesktopIpc.makeIpcMethod({
     const snapShot = yield* DesktopSnapShot.DesktopSnapShot;
     yield* clientSettings.set(settings);
     yield* applyActivityLanguage(settings.language);
+    setComputerUseMotion(settings.nebulaEffects === "cinematic");
     yield* snapShot.configure(settings);
   }),
 });

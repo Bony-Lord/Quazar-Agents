@@ -1025,7 +1025,9 @@ try {
       if (relative.startsWith("..") || NodePath.isAbsolute(relative) || !relative)
         throw new Error("Computer Use checks need an isolated desktop profile.");
       const marker = NodePath.join(userData, "computer-use.paused");
-      if (NodeFS.existsSync(marker)) throw new Error("Unexpected existing computer pause marker.");
+      const quietMarker = NodePath.join(userData, "computer-use.quiet");
+      if (NodeFS.existsSync(marker) || NodeFS.existsSync(quietMarker))
+        throw new Error("Unexpected existing computer input restriction.");
       const openControl = async () => {
         await page.evaluate(() => {
           window.location.hash = "/settings/computer-use";
@@ -1092,13 +1094,34 @@ try {
         .click();
       await ready.waitFor({ timeout: STEP_TIMEOUT_MS });
       if (NodeFS.existsSync(marker)) throw new Error("Resume left the pause marker in place.");
+      step = "checking Do Not Disturb, persistence and restoration";
+      const quietSwitch = page.getByRole("switch", {
+        name: values.russian ? "Не беспокоить" : "Do Not Disturb",
+        exact: true,
+      });
+      if (await quietSwitch.isChecked()) throw new Error("Unexpected Do Not Disturb on first use.");
+      await quietSwitch.click();
+      const quiet = page.locator('[data-computer-control="quiet"]');
+      await quiet.waitFor({ timeout: STEP_TIMEOUT_MS });
+      if (!NodeFS.existsSync(quietMarker) || NodeFS.existsSync(marker))
+        throw new Error("Do Not Disturb and Pause are not independent.");
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await openControl();
+      await quiet.waitFor({ timeout: STEP_TIMEOUT_MS });
+      if (!(await quietSwitch.isChecked())) throw new Error("Do Not Disturb lost on reload.");
+      await quiet.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: NodePath.join(artifactsDir, "computer-use-quiet.png") });
+      await quietSwitch.click();
+      await ready.waitFor({ timeout: STEP_TIMEOUT_MS });
+      if (NodeFS.existsSync(quietMarker) || NodeFS.existsSync(marker))
+        throw new Error("Disabling Do Not Disturb left an input restriction.");
       if (!enabled) {
         await toggle.click();
         await page.locator('[data-computer-control="off"]').waitFor({ timeout: STEP_TIMEOUT_MS });
       }
       await returnToChat();
       console.log(
-        "Computer Use pause, renderer reload, resume and restoration passed without controlling the host.",
+        "Computer Use pause, Do Not Disturb, reload and restoration passed without controlling the host.",
       );
     }
     if (values["check-profile-transfer"]) {

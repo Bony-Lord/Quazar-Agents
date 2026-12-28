@@ -41,5 +41,8 @@ describe("floating assistant", () => {
     expect(assistantGuidance("  ", true, false)).toBe("");
     expect(assistantGuidance("ввод", true, true)).toContain("ввод\n\nУправление ПК");
     expect(assistantGuidance("check", true, false)).toContain("Respect permissions");
+    const reading = assistantGuidance("inspect", true, false, false, true);
+    expect(reading).toContain("ocr=never");
+    expect(reading).not.toContain("Desktop control.");
   });
 });

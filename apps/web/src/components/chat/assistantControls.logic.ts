@@ -71,6 +71,7 @@ export function assistantGuidance(
   desktop: boolean,
   ru: boolean,
   mtAssistant = false,
+  quiet = false,
 ): string {
   const message = text.trim();
   if (!message) return "";
@@ -82,7 +83,13 @@ export function assistantGuidance(
         : "MT Code Assistant mode. Treat the MT Code app as the target window. Read its current state and settings first, then configure it with allowed tools. Do not refuse only because entering the MT Code window is needed. If a capability or permission is missing, name the exact blocker and continue with available steps. Never bypass OS permissions, credentials, security prompts or VPN controls.",
     );
   }
-  if (desktop) {
+  if (quiet && (desktop || mtAssistant)) {
+    guidance.push(
+      ru
+        ? "Не беспокоить. Можно только прочитать список приложений и доступный текст окна через list_apps и get_app_state с ocr=never. Не меняй фокус, сеанс, буфер обмена, ввод и настройки. Не открывай окна, запросы разрешений и снимки. Если этого недостаточно, дождись ответа пользователя в чате."
+        : "Do Not Disturb. Only use list_apps and get_app_state with ocr=never to read accessible text. Do not change focus, session, clipboard, input, or settings. Do not open windows or permission prompts or take screenshots. If blocked, wait for the user in chat.",
+    );
+  } else if (desktop) {
     guidance.push(
       ru
         ? "Управление ПК. В рамках разрешений используй инструменты приложения и идентификаторы элементов. Проверяй результат действий, делай снимки только при необходимости. При паузе прекрати ввод."

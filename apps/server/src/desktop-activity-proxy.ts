@@ -38,6 +38,56 @@ const CONTROL_TOOLS = new Set([
 export const isComputerControlTool = (name: unknown): boolean =>
   typeof name === "string" && CONTROL_TOOLS.has(name);
 
+// Send only the icon category. Never forward a tool argument or a window title.
+function actionIcon(name: string | undefined) {
+  switch (name?.replace(/^browser_/, "")) {
+    case "click":
+    case "right_click":
+    case "drag":
+    case "hover":
+      return "pointer";
+    case "type":
+    case "type_text":
+    case "fill":
+    case "press_key":
+    case "set_value":
+      return "keyboard";
+    case "get_app_state":
+    case "screenshot":
+    case "zoom":
+      return "inspect";
+    case "scroll":
+      return "scroll";
+    default:
+      return "other";
+  }
+}
+
+const passiveStateFields = new Set([
+  "app",
+  "window_id",
+  "windows_only",
+  "query",
+  "max_depth",
+  "max_elements",
+  "offscreen",
+  "ocr",
+]);
+
+// Classify locally. The activity pipe never needs app names, window titles,
+// user text, or the actual contents of an accessibility query.
+function inspectionAccess(name: string | undefined, args: Record<string, unknown> | undefined) {
+  const keys = Object.keys(args ?? {});
+  if (name === "list_apps" && !keys.length) return "list";
+  if (
+    name === "get_app_state" &&
+    (args?.ocr === undefined || args.ocr === "never") &&
+    keys.every((key) => passiveStateFields.has(key))
+  )
+    return "read";
+  return "input";
+}
+
 export function runDesktopActivityProxy(binary: string, args: readonly string[] = []): void {
   const environment = { ...process.env };
   delete environment.ELECTRON_RUN_AS_NODE;
@@ -67,7 +117,7 @@ export function runDesktopActivityProxy(binary: string, args: readonly string[] 
   const requests = new Map<
     number,
     {
-      resolve: (result: { ok: boolean; message?: string }) => void;
+      resolve: (result: { ok: boolean; message?: string; quiet?: boolean }) => void;
       reject: (cause: Error) => void;
       timer: ReturnType<typeof setTimeout>;
     }
@@ -134,21 +184,23 @@ export function runDesktopActivityProxy(binary: string, args: readonly string[] 
     });
     return connection;
   };
-  const notify = async (phase: string) => {
+  const notify = async (phase: string, access?: string, action?: string) => {
     if (!pipe) return { ok: true };
     await connect();
-    return await new Promise<{ ok: boolean; message?: string }>((resolve, reject) => {
-      const id = ++sequence,
-        timer = setTimeout(
-          () => {
-            requests.delete(id);
-            reject(Error("Activity warning unavailable"));
-          },
-          phase === "active" ? 2500 : 5000,
-        );
-      requests.set(id, { resolve, reject, timer });
-      socket!.write(`${JSON.stringify({ id, scopeId, phase })}\n`);
-    });
+    return await new Promise<{ ok: boolean; message?: string; quiet?: boolean }>(
+      (resolve, reject) => {
+        const id = ++sequence,
+          timer = setTimeout(
+            () => {
+              requests.delete(id);
+              reject(Error("Activity warning unavailable"));
+            },
+            phase === "active" ? 2500 : 5000,
+          );
+        requests.set(id, { resolve, reject, timer });
+        socket!.write(`${JSON.stringify({ id, scopeId, phase, access, action })}\n`);
+      },
+    );
   };
   let checking = false;
   const heartbeat = setInterval(() => {
@@ -229,6 +281,8 @@ export function runDesktopActivityProxy(binary: string, args: readonly string[] 
   let inputQueue = Promise.resolve();
   const input = NodeReadline.createInterface({ input: process.stdin, crlfDelay: Infinity });
   input.on("line", (line) => {
+    // A queued command must not survive Escape followed by a quick resume.
+    const version = escapeVersion;
     inputQueue = inputQueue
       .then(async () => {
         let request: {
@@ -241,7 +295,10 @@ export function runDesktopActivityProxy(binary: string, args: readonly string[] 
         } catch {
           return;
         }
-        const version = escapeVersion;
+        if (version !== escapeVersion && request.method === "tools/call") {
+          if (request.id !== undefined) refuse(request.id, stopped);
+          return;
+        }
         if (request.method === "initialize") initialize = request;
         if (request.method === "notifications/initialized") initialized = line;
         let control = false;
@@ -258,17 +315,31 @@ export function runDesktopActivityProxy(binary: string, args: readonly string[] 
         }
         try {
           if ((!child && request.method !== "initialize") || request.method === "tools/call") {
-            const permission = await notify("check");
+            const access =
+              request.method === "tools/call"
+                ? inspectionAccess(request.params?.name, request.params?.arguments)
+                : "metadata";
+            const permission = await notify("check", access);
             if (!permission.ok || version !== escapeVersion) {
               if (request.id !== undefined)
                 rejectRequest(request.id, request.method, permission.message ?? stopped);
               return;
             }
+            if (permission.quiet && access === "read" && request.params) {
+              // Bound the default tree, keeping explicit narrow queries intact.
+              request.params.arguments = {
+                max_elements: 180,
+                max_depth: 12,
+                ...request.params.arguments,
+                ocr: "never",
+              };
+              line = JSON.stringify(request);
+            }
           }
           if (closed) return;
           const native = child ?? (await startChild(request.method !== "initialize"));
           if (control) {
-            const permission = await notify("prepare");
+            const permission = await notify("prepare", undefined, actionIcon(request.params?.name));
             if (!permission.ok) {
               refuse(request.id, permission.message ?? stopped);
               return;
