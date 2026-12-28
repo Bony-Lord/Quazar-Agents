@@ -454,6 +454,46 @@ it("keeps live pixels local during dictation and sends only the selected still",
   expect(f.command).toHaveBeenCalledOnce();
 });
 
+it("analyzes selected windows only on opt-in, keeps replies out of chat and cancels on pause", async () => {
+  setup();
+  const host = windowBridge();
+  const pending = deferred<{ hint: string }>();
+  const request = vi.fn(async (input: { action: string; requestId: string }) => {
+    if (input.action === "cancelWindowHint") return {};
+    return pending.promise;
+  });
+  using _bridge = stubGlobal("desktopBridge", { ...host.bridge, desktopSetup: request });
+  const surface = document.createElement("canvas");
+  surface.width = 480;
+  surface.height = 270;
+  surface.getContext("2d")!.fillRect(0, 0, 480, 270);
+  const stream = surface.captureStream(5);
+  using picker = vi.spyOn(navigator.mediaDevices, "getDisplayMedia").mockResolvedValue(stream);
+  await using view = await render(<Harness busy={false} />);
+  const button = (name: string) => view.getByRole("button", { name, exact: true });
+  await button("Показать одно окно").click();
+  await expect.element(button("Включить подсказки Ollama")).toBeVisible();
+  expect(picker).toHaveBeenCalledOnce();
+  expect(request).not.toHaveBeenCalled();
+  await button("Включить подсказки Ollama").click();
+  await vi.waitFor(() => expect(request).toHaveBeenCalledOnce(), { timeout: 4000 });
+  expect(request.mock.calls[0]![0]).toMatchObject({
+    action: "windowHint",
+    jpeg: expect.stringMatching(/^\/9j\//),
+    locale: "ru",
+  });
+  expect(view.container.querySelector("img")).toBeNull();
+  await act(async () => host.pause());
+  expect(request).toHaveBeenLastCalledWith({
+    action: "cancelWindowHint",
+    requestId: request.mock.calls[0]![0].requestId,
+  });
+  await act(async () => pending.resolve({ hint: "stale hint" }));
+  expect(stream.getTracks()[0]!.readyState).toBe("ended");
+  expect(view.container.textContent).not.toContain("stale hint");
+  expect(f.command).not.toHaveBeenCalled();
+});
+
 it("releases the stream and offers retry if the first video sample fails", async () => {
   setup();
   const host = windowBridge();

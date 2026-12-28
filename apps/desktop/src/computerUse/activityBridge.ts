@@ -36,6 +36,7 @@ let motion = true;
 let finish: ReturnType<typeof setTimeout> | undefined;
 let warning: Promise<void> | undefined;
 let controlRevision = 0;
+let windowAnalysis: AbortController | undefined;
 let paused = false;
 let escRegistered = false;
 let stopMarker: string | undefined;
@@ -75,6 +76,12 @@ export function isComputerUseQuiet() {
   return quiet;
 }
 
+// Invalidate outstanding local analysis even if the user immediately resumes.
+export function windowHintSignal(): AbortSignal | undefined {
+  if (!stopMarker || paused || quiet) return;
+  return (windowAnalysis ??= new AbortController()).signal;
+}
+
 function canInspectWithoutPrompt() {
   // Query existing accessibility consent without opening a permission dialog.
   // oxlint-disable-next-line t3code/no-global-process-runtime -- Native accessibility consent is host-specific.
@@ -88,6 +95,8 @@ function canInspectWithoutPrompt() {
 
 function cancelInput(message: string) {
   controlRevision++;
+  windowAnalysis?.abort();
+  windowAnalysis = undefined;
   warning = undefined;
   for (const lease of leases.values()) clearTimeout(lease);
   leases.clear();
@@ -391,6 +400,7 @@ export function startComputerActivityBridge(): void {
   server.on("error", removeEndpoint);
   server.listen(pipe).unref();
   app.once("will-quit", () => {
+    windowAnalysis?.abort();
     closeOverlay();
     if (finish) clearTimeout(finish);
     for (const lease of leases.values()) clearTimeout(lease);

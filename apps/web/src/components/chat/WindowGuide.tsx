@@ -1,8 +1,9 @@
 import { CameraIcon, MonitorUpIcon, XIcon } from "lucide-react";
 import { type Ref, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
-import type { UploadChatImageAttachment } from "@t3tools/contracts";
+import { WINDOW_HINT_MODEL, type UploadChatImageAttachment } from "@t3tools/contracts";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { observeWindow, windowRegions, windowStill, type WindowChange } from "./windowGuide.logic";
+import { startWindowHints, type HintStatus } from "./windowHints";
 
 type Props = {
   ref: Ref<{ stop: () => void }>;
@@ -12,15 +13,75 @@ type Props = {
   onFrame: (frame: UploadChatImageAttachment | null) => void;
 };
 
+function OllamaHints({
+  ru,
+  status,
+  active,
+  toggle,
+}: {
+  ru: boolean;
+  status: HintStatus | null;
+  active: boolean;
+  toggle: () => void;
+}) {
+  const t = (russian: string, english: string) => (ru ? russian : english);
+  const messages = {
+    off: t(
+      "При включении Ollama получает уменьшенные кадры этого окна после заметных изменений.",
+      "When enabled, local Ollama receives small frames of this window after significant changes.",
+    ),
+    waiting: t("Жду, пока окно перестанет меняться…", "Waiting for a stable view…"),
+    reading: t(
+      "Анализ на ПК. Первый запуск может занять минуту…",
+      "Analyzing locally. First use may take a minute…",
+    ),
+    unavailable: t(
+      "Проверь Ollama и установи " + WINDOW_HINT_MODEL + " в локальных моделях.",
+      "Check Ollama and install " + WINDOW_HINT_MODEL + " under Local models.",
+    ),
+    failed: t(
+      "Не удалось получить подсказку. Включи ещё раз.",
+      "No hint available. Enable to retry.",
+    ),
+  };
+  const result = typeof status === "object" ? status : null;
+  return (
+    <div className="mt-1 flex flex-col gap-1 rounded-md bg-muted/50 px-2 py-1 text-2xs leading-snug">
+      <button
+        type="button"
+        className="flex items-center justify-between gap-2 rounded py-1 text-left font-medium hover:text-primary"
+        aria-pressed={active}
+        onClick={toggle}
+      >
+        {active
+          ? t("Отключить подсказки Ollama", "Stop Ollama hints")
+          : t("Включить подсказки Ollama", "Enable Ollama hints")}
+        <span className="shrink-0 text-muted-foreground" aria-hidden="true">
+          {result?.elapsedMs !== undefined
+            ? result.elapsedMs + t(" мс", " ms")
+            : t("На ПК", "Local")}
+        </span>
+      </button>
+      <div className="max-h-16 overflow-y-auto break-words text-muted-foreground" role="status">
+        {result?.text ?? messages[typeof status === "string" ? status : "off"]}
+      </div>
+    </div>
+  );
+}
+
 export function WindowGuide({ ref, ru, sending, frame, onFrame }: Props) {
   const video = useRef<HTMLVideoElement>(null);
   const session = useRef<AbortController | null>(null);
+  const analysis = useRef<ReturnType<typeof startWindowHints> | null>(null);
+  const [hint, setHint] = useState<HintStatus | null>(null);
+  const setup = window.desktopBridge?.desktopSetup;
   const [phase, setPhase] = useState<"off" | "selecting" | "live" | "failed">("off");
   const [area, setArea] = useState<WindowChange | null>(null);
   const [snapshotFailed, setSnapshotFailed] = useState(false);
   const stop = useStableCallback((failed = false) => {
     session.current?.abort();
     session.current = null;
+    setHint(null);
     onFrame(null);
     setArea(null);
     setSnapshotFailed(false);
@@ -95,6 +156,8 @@ export function WindowGuide({ ref, ru, sending, frame, onFrame }: Props) {
         "abort",
         () => {
           owner.clearTimeout(startup);
+          analysis.current?.dispose();
+          analysis.current = null;
           cancelSample?.();
           owner.clearTimeout(fade);
           target.srcObject = null;
@@ -115,6 +178,7 @@ export function WindowGuide({ ref, ru, sending, frame, onFrame }: Props) {
           fade = owner.setTimeout(() => setArea(null), 1500);
         },
         () => stop(true),
+        () => analysis.current?.changed(),
       );
       // The first sample is synchronous and may already have stopped the stream.
       if (signal.aborted) {
@@ -127,6 +191,26 @@ export function WindowGuide({ ref, ru, sending, frame, onFrame }: Props) {
     }
   };
   const live = phase === "live";
+  const analyzing = hint !== null && hint !== "failed" && hint !== "unavailable";
+  const toggleHints = () => {
+    analysis.current?.dispose();
+    analysis.current = null;
+    setHint(null);
+    const target = video.current;
+    const owner = target?.ownerDocument.defaultView;
+    if (analyzing || !setup || !target || !owner || !live || !session.current) return;
+    analysis.current = startWindowHints({
+      owner,
+      ru,
+      request: setup,
+      change: setHint,
+      capture: () => {
+        if (target.ownerDocument.hidden || !target.isConnected || !session.current)
+          throw new Error("Inactive window preview");
+        return windowStill(target, 768).dataUrl.slice("data:image/jpeg;base64,".length);
+      },
+    });
+  };
   const selecting = phase === "selecting";
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Keep the live preview and frame controls in view while the draft stays pinned.
   useLayoutEffect(() => {
@@ -175,11 +259,14 @@ export function WindowGuide({ ref, ru, sending, frame, onFrame }: Props) {
           </button>
         )}
       </div>
-      <div className={live ? "mt-1 flex justify-center" : "hidden"}>
+      <div
+        data-guide-preview=""
+        className={live ? "mt-1 flex items-center justify-center gap-2" : "hidden"}
+      >
         <div className="relative min-w-0 overflow-hidden rounded-md">
           <video
             ref={video}
-            className={frame ? "block max-h-20 max-w-full" : "block max-h-28 max-w-full"}
+            className="block max-w-full"
             muted
             playsInline
             aria-label={ru ? "Выбранное окно" : "Selected window"}
@@ -198,6 +285,31 @@ export function WindowGuide({ ref, ru, sending, frame, onFrame }: Props) {
             />
           ) : null}
         </div>
+        {frame && live ? (
+          <div className="flex w-[45%] shrink-0 flex-col items-center overflow-hidden rounded-md border border-primary/30 bg-muted">
+            <img
+              className="min-h-0 flex-1 object-contain"
+              src={frame.dataUrl}
+              alt={ru ? "Кадр в черновике" : "Frame in draft"}
+              aria-description={
+                ru
+                  ? "Этот кадр получит модель при отправке сообщения."
+                  : "This frame will go to the model when you send the message."
+              }
+            />
+            <div className="flex w-full items-center justify-between gap-1 bg-primary/10 pl-1.5 text-2xs font-medium text-foreground">
+              <span className="truncate">{ru ? "Кадр в чат" : "Frame to send"}</span>
+              <button
+                type="button"
+                className="shrink-0 rounded p-1 hover:bg-muted"
+                aria-label={ru ? "Убрать кадр" : "Remove frame"}
+                onClick={() => onFrame(null)}
+              >
+                <XIcon size={14} />
+              </button>
+            </div>
+          </div>
+        ) : null}
       </div>
       {live ? (
         <div className="mt-1 flex flex-wrap items-center justify-between gap-1">
@@ -236,34 +348,16 @@ export function WindowGuide({ ref, ru, sending, frame, onFrame }: Props) {
           </button>
         </div>
       ) : null}
-      {frame && live ? (
-        <div className="mt-2 flex items-center gap-2 rounded-md bg-muted p-1.5">
-          <img
-            className="max-h-16 w-20 object-contain"
-            src={frame.dataUrl}
-            alt={ru ? "Кадр в черновике" : "Frame in draft"}
-          />
-          <span className="min-w-0 flex-1 text-2xs">
-            {ru
-              ? "Этот кадр получит модель при отправке сообщения."
-              : "This frame will go to the model when you send the message."}
-          </span>
-          <button
-            type="button"
-            className="shrink-0 p-1"
-            aria-label={ru ? "Убрать кадр" : "Remove frame"}
-            onClick={() => onFrame(null)}
-          >
-            <XIcon size={14} />
-          </button>
-        </div>
-      ) : (
+      {live && setup ? (
+        <OllamaHints ru={ru} status={hint} active={analyzing} toggle={toggleHints} />
+      ) : null}
+      {!live ? (
         <p className="mt-1 text-2xs leading-snug text-muted-foreground">
           {ru
-            ? "Без записи и звука. Модель увидит только кадр, который ты прикрепишь и отправишь."
-            : "No recording or audio. The model sees only a frame you attach and send."}
+            ? "Без записи и звука. В чат попадёт только кадр, который ты прикрепишь и отправишь."
+            : "No recording or audio. Only a frame you attach and send goes to chat."}
         </p>
-      )}
+      ) : null}
       {phase === "failed" || snapshotFailed ? (
         <p role="alert" className="mt-1 text-destructive">
           {snapshotFailed

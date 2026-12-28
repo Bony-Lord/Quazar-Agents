@@ -42,6 +42,8 @@ const { values } = NodeUtil.parseArgs({
     "check-account-menu": { type: "boolean" },
     "check-computer-use": { type: "boolean" },
     "check-window-guide": { type: "boolean" },
+    // Explicit local-only check. Requires an installed vision model, never downloads one.
+    "check-ollama-hints": { type: "boolean" },
     "check-viewer-zoom": { type: "boolean" },
     "check-team": { type: "boolean" },
     "check-catalog": { type: "boolean" },
@@ -1119,7 +1121,8 @@ try {
         throw new Error("Opening comparison triggered a model request.");
       console.log("Model comparison and custom model lookup passed without a live model request.");
     }
-    if (values["check-computer-use"] || values["check-window-guide"]) {
+    const checkGuide = values["check-window-guide"] || values["check-ollama-hints"];
+    if (values["check-computer-use"] || checkGuide) {
       step = "checking Computer Use status and pause in a disposable profile";
       const userData = await app.evaluate(({ app }) => app.getPath("userData"));
       const relative = NodePath.relative(home, userData);
@@ -1216,7 +1219,7 @@ try {
       await ready.waitFor({ timeout: STEP_TIMEOUT_MS });
       if (NodeFS.existsSync(quietMarker) || NodeFS.existsSync(marker))
         throw new Error("Disabling Do Not Disturb left an input restriction.");
-      if (values["check-window-guide"]) {
+      if (checkGuide) {
         step = "checking synthetic window sharing and stopping live tracks";
         await returnToChat();
         const before = received.length;
@@ -1224,9 +1227,16 @@ try {
           app,
           page,
           NodePath.join(artifactsDir, "window-guide.png"),
+          values["check-ollama-hints"] ?? false,
         );
-        console.log("Generated window change to hint (ms), no model calls:", delays.join(", "));
-        if (received.length !== before) throw new Error("Local preview made a model request.");
+        console.log("Generated window change to highlight (ms):", delays.highlights.join(", "));
+        if (delays.hints.length)
+          console.log(
+            "Generated window change to local Ollama hint (ms):",
+            delays.hints.join(", "),
+          );
+        if (received.length !== before)
+          throw new Error("Local preview made a chat provider request.");
         await openControl();
         await ready.waitFor({ timeout: STEP_TIMEOUT_MS });
       }

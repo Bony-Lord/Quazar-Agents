@@ -1192,8 +1192,28 @@ export type DesktopMediaRead = typeof DesktopMediaReadSchema.Type;
 export const SystemSettingsPaneSchema = Schema.Literals(["full-disk-access"]);
 export type SystemSettingsPane = typeof SystemSettingsPaneSchema.Type;
 
-export const LOCAL_MODEL_IDS = ["gemma3:1b", "qwen2.5-coder:3b", "qwen3:8b"] as const;
+// The unqualified 2b tag can resolve to the thinking variant, which may
+// exhaust a small response budget before it returns any visible text.
+export const WINDOW_HINT_MODEL = "qwen3-vl:2b-instruct";
+export const LOCAL_MODEL_IDS = [
+  "gemma3:1b",
+  "qwen2.5-coder:3b",
+  "qwen3:8b",
+  WINDOW_HINT_MODEL,
+] as const;
+const hintRequestId = Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9-]{1,64}$/u));
+export const WindowHintRequest = Schema.Union([
+  Schema.Struct({
+    action: Schema.Literal("windowHint"),
+    requestId: hintRequestId,
+    locale: Schema.Literals(["ru", "en"]),
+    jpeg: Schema.String.check(Schema.isMaxLength(1_000_000)),
+  }),
+  Schema.Struct({ action: Schema.Literal("cancelWindowHint"), requestId: hintRequestId }),
+]);
+export type WindowHintRequest = typeof WindowHintRequest.Type;
 export const DesktopSetupRequest = Schema.Union([
+  WindowHintRequest,
   Schema.Struct({
     action: Schema.Literals(["listModels", "cancelPull", "pullStatus", "githubAccounts"]),
   }),
@@ -1222,6 +1242,7 @@ export const DesktopSetupResult = Schema.Struct({
   pulling: Schema.optionalKey(Schema.String),
   elapsedMs: Schema.optionalKey(Schema.Number),
   matched: Schema.optionalKey(Schema.Boolean),
+  hint: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(320))),
   accounts: Schema.optionalKey(
     Schema.Array(Schema.Struct({ login: Schema.String, active: Schema.Boolean })),
   ),

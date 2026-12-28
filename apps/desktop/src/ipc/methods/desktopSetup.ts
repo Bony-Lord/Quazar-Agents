@@ -7,11 +7,13 @@ import { DesktopAppSettings } from "../../settings/DesktopAppSettings.ts";
 import * as IpcChannels from "../channels.ts";
 import * as DesktopIpc from "../DesktopIpc.ts";
 import { setupCommands } from "./setupCommands.ts";
-import { localModels } from "./localModels.ts";
+import { localModels, localWindowHints } from "./localModels.ts";
+import { windowHintSignal } from "../../computerUse/activityBridge.ts";
 
 import { DesktopEnvironment } from "../../app/DesktopEnvironment.ts";
 let setup: ReturnType<typeof setupCommands> | undefined;
 const models = localModels();
+const hints = localWindowHints();
 
 export const desktopSetup = DesktopIpc.makeIpcMethod({
   channel: IpcChannels.DESKTOP_SETUP_CHANNEL,
@@ -27,6 +29,9 @@ export const desktopSetup = DesktopIpc.makeIpcMethod({
       !(yield* (yield* DesktopAppSettings).get).localEnvironmentEnabled
     )
       return { error: "denied" as const };
+    if (input.action === "windowHint" || input.action === "cancelWindowHint") {
+      return yield* Effect.promise(() => hints(input, windowHintSignal()));
+    }
     const { platform } = yield* DesktopEnvironment;
     const programs = (setup ??= setupCommands(undefined, platform));
     if (input.action === "githubAccounts")

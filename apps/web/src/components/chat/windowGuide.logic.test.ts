@@ -31,7 +31,8 @@ describe("window change localization", () => {
       } as unknown as HTMLVideoElement;
       const seen: number[] = [];
       const fail = vi.fn();
-      const stop = observeWindow(video, (change) => seen.push(change.region), fail);
+      const onSceneChange = vi.fn();
+      const stop = observeWindow(video, (change) => seen.push(change.region), fail, onSceneChange);
       const change = (x: number, y: number) => {
         vi.advanceTimersByTime(75);
         block(pixels, x, y, 6, 6);
@@ -43,7 +44,10 @@ describe("window change localization", () => {
       expect(seen).toEqual([0]);
       vi.advanceTimersByTime(100);
       expect(seen).toEqual([0, 8]);
+      expect(onSceneChange).not.toHaveBeenCalled();
+      block(pixels, 10, 4, 18, 19);
       change(66, 2);
+      expect(onSceneChange).toHaveBeenCalledOnce();
       stop();
       vi.advanceTimersByTime(500);
       expect(seen).toEqual([0, 8]);

@@ -90,6 +90,19 @@
 [data-guide-body] > :not([role="log"]) {
   flex-shrink: 0;
 }
+[data-guide-body]:has([data-window-guide="live"]) {
+  container-type: size;
+}
+/* Leave room for the controls and a readable hint above the pinned draft. */
+[data-window-guide="live"] [data-guide-preview] {
+  --preview-height: clamp(54px, 100cqh - 158px, 168px);
+}
+[data-guide-preview] video {
+  max-height: var(--preview-height, 112px);
+}
+[data-guide-preview] > div:has(img) {
+  height: var(--preview-height, 80px);
+}
 [data-guide-body]:has([data-window-guide="live"]) [data-guide-info] {
   display: none;
 }

@@ -102,6 +102,7 @@ export function observeWindow(
   video: HTMLVideoElement,
   onChange: (area: WindowChange) => void,
   onError: () => void,
+  onSceneChange?: () => void,
 ) {
   const canvas = video.ownerDocument.createElement("canvas");
   canvas.width = width;
@@ -137,6 +138,10 @@ export function observeWindow(
         // Retain just the newest bounds. A static desktop may never send
         // another frame after a rapid change, so flush on a one-shot timer.
         if (area) {
+          // A clock or caret may merit an outline, but not a fresh model call.
+          if (onSceneChange && columns.reduce((n, value) => n + value, 0) >= 64) {
+            onSceneChange();
+          }
           pending = area;
           if (timer === undefined) {
             const delay = lastPaint + hintIntervalMs - owner.performance.now();
@@ -162,10 +167,10 @@ export function observeWindow(
   };
 }
 
-export function windowStill(video: HTMLVideoElement): UploadChatImageAttachment {
+export function windowStill(video: HTMLVideoElement, edge = 1440): UploadChatImageAttachment {
   const { videoWidth: w, videoHeight: h } = video;
   if (!w || !h || video.readyState < 2) throw new Error("No current frame");
-  const scale = Math.min(1, 1440 / Math.max(w, h));
+  const scale = Math.min(1, edge / Math.max(w, h));
   const canvas = video.ownerDocument.createElement("canvas");
   canvas.width = Math.max(1, Math.round(w * scale));
   canvas.height = Math.max(1, Math.round(h * scale));

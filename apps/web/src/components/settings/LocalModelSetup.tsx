@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   LOCAL_MODEL_IDS,
+  WINDOW_HINT_MODEL,
   type DesktopSetupRequest,
   type GatewayConnectInput,
 } from "@t3tools/contracts";
@@ -44,6 +45,13 @@ export function LocalModelSetup({
       description: t(
         "Дополнение и объяснение кода. Проверяйте изменения в нескольких файлах тестами.",
         "Code completion and explanations. Test changes spanning multiple files.",
+      ),
+    },
+    [WINDOW_HINT_MODEL]: {
+      size: t("≈ 1,9 ГБ", "≈ 1.9 GB"),
+      description: t(
+        "Локальные подсказки для выбранного окна. Включаются в помощнике. Мелкий текст и детали модель может прочитать неверно.",
+        "Local hints for one window. Turn them on in the assistant. Small text and details may be misread.",
       ),
     },
     "qwen3:8b": {

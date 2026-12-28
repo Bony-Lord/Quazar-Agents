@@ -75,6 +75,7 @@ vi.mock("electron", () => ({
 import {
   isComputerUsePaused,
   isComputerUseQuiet,
+  windowHintSignal,
   setComputerUseAppearance,
   setComputerUseMotion,
   setComputerUseQuiet,
@@ -165,7 +166,11 @@ describe("computer control warning", () => {
       expect(desktop.scripts.at(-1)).toContain('setProperty("--accent", "#007755")');
       expect(desktop.phases.at(-1)).toBe("active");
       const phases = desktop.phases.length;
+      const localAnalysis = windowHintSignal();
+      expect(localAnalysis?.aborted).toBe(false);
       setComputerUseQuiet(true);
+      expect(localAnalysis?.aborted).toBe(true);
+      expect(windowHintSignal()).toBeUndefined();
       setComputerUseAppearance({ mode: "dark", accent: "#b3b3b3" });
       setComputerUseMotion(true);
       expect(isComputerUseQuiet()).toBe(true);
@@ -179,6 +184,8 @@ describe("computer control warning", () => {
       expect(await read()).toMatchObject({ id: 10, ok: false });
       expect(desktop.phases).toHaveLength(phases);
       setComputerUseQuiet(false);
+      expect(windowHintSignal()?.aborted).toBe(false);
+      expect(localAnalysis?.aborted).toBe(true);
       expect(NodeFS.existsSync(quiet)).toBe(false);
     } finally {
       desktop.loseDisplay = false;
