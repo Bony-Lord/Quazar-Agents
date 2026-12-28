@@ -12206,6 +12206,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
 
           if (
             activePermissionMode === "bypassPermissions" &&
+            callbackOptions.matchedAskRule === undefined &&
             ProviderAdapter.autoApprovesProviderRequests(context.input.runtimePolicy)
           ) {
             return callbackOptions.signal.aborted || (yield* Ref.get(activeTurn)) !== context
