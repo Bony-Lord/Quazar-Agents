@@ -4,7 +4,8 @@ import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
-import { runConfiguredWebAssistant, sites } from "./web-assistant-runner.mjs";
+import { resolveWebSite, runConfiguredWebAssistant, sites } from "./web-assistant-runner.mjs";
+import { readWebSites } from "./web-assistant-sites.mjs";
 import { webModels, webRoot } from "./web-assistant-layout.mjs";
 import { openWebStudio } from "./web-assistant-studio.mjs";
 import { repairWebAssistant } from "./web-assistant-repair.mjs";
@@ -33,7 +34,7 @@ async function catalog() {
         name: site.name,
         site: modelId,
       }))
-    : webModels(sites);
+    : webModels({ ...sites, ...(await readWebSites()) });
 }
 async function sessionModels(session) {
   const entries = await catalog();
@@ -145,7 +146,9 @@ async function dispatch({ method, params = {} }) {
     const saved = JSON.parse(
       await NodeFSP.readFile(NodePath.join(sessionsRoot, sessionId + ".json"), "utf8"),
     );
-    if (!Object.hasOwn(definitions, saved.site)) throw Error("Модель чата недоступна.");
+    if (plainGateway) {
+      if (!Object.hasOwn(definitions, saved.site)) throw Error("Модель чата недоступна.");
+    } else await resolveWebSite(saved.site);
     sessions.set(sessionId, { ...saved, cwd: params.cwd ?? saved.cwd, active: null });
     return { models: await sessionModels(saved) };
   }
@@ -186,6 +189,7 @@ async function dispatch({ method, params = {} }) {
   const controller = new AbortController();
   session.active = controller;
   try {
+    const config = plainGateway ? definitions[session.site] : await resolveWebSite(session.site);
     if (!plainGateway && files.length === 0 && /^@(web|layout|models)$/iu.test(text.trim())) {
       const command = text.trim().toLowerCase();
       if (command !== "@models") {
@@ -214,7 +218,7 @@ async function dispatch({ method, params = {} }) {
     if (pendingIssue?.status === "open") {
       notify(
         sessionId,
-        `Напоминание: проблема ${definitions[session.site].name} ещё не подтверждена как исправленная. ${pendingIssue.reason}\n\n`,
+        `Напоминание: проблема ${config.name} ещё не подтверждена как исправленная. ${pendingIssue.reason}\n\n`,
       );
     }
     const requestRepair = /^\s*@ass?istant\b/i.test(text);
@@ -283,7 +287,7 @@ async function dispatch({ method, params = {} }) {
     const answer =
       result.status === "completed"
         ? result.answer
-        : `Чат ${definitions[session.site].name} остановился на этапе ${result.stage}. ${result.reason}${result.submitMayHaveHappened ? " Запрос мог быть отправлен. Проверь чат на сайте перед повтором." : result.attachmentTransferMayHaveStarted ? " Сайт мог начать загрузку вложений." : ""}`;
+        : `Чат ${config.name} остановился на этапе ${result.stage}. ${result.reason}${result.submitMayHaveHappened ? " Запрос мог быть отправлен. Проверь чат на сайте перед повтором." : result.attachmentTransferMayHaveStarted ? " Сайт мог начать загрузку вложений." : ""}`;
     notify(sessionId, result.siteError ? answer + "\n\n" + result.siteError : answer);
     if (result.status === "completed") {
       if (!plainGateway) await resolveWebIssue(issuesRoot, session.site);

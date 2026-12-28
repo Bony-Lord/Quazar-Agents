@@ -4,6 +4,7 @@ import {
   type DesktopSetupRequest,
   type DesktopSetupResult,
 } from "@t3tools/contracts";
+import { downloadPercent } from "@t3tools/shared/downloadProgress";
 
 const base = "http://127.0.0.1:11434/api/";
 type Json = Record<string, unknown>;
@@ -131,16 +132,14 @@ export function localModels(request: typeof fetch = fetch) {
             if (!line.trim()) continue;
             const data = decode(line);
             success = data.status === "success";
-            if (
-              typeof data.total === "number" &&
-              data.total > 0 &&
-              typeof data.completed === "number" &&
-              data.completed >= 0
-            )
-              active.progress = Math.min(
-                100,
-                Math.floor((1000 * data.completed) / data.total) / 10,
-              );
+            // Ollama reports one layer at a time. A finished layer is followed
+            // by other files, verification and an update to the local catalog.
+            const progress = downloadPercent(
+              typeof data.completed === "number" ? data.completed : undefined,
+              typeof data.total === "number" ? data.total : undefined,
+            );
+            if (progress === null || progress === 100 || success) delete active.progress;
+            else active.progress = progress;
           }
           if (done) break;
         }
@@ -150,6 +149,7 @@ export function localModels(request: typeof fetch = fetch) {
       if (abort.signal.aborted) return { error: "cancelled" };
       if (!success) return { error: "failed" };
       const models = await list();
+      if (abort.signal.aborted) return { error: "cancelled" };
       return models.includes(model) ? { models } : { error: "failed" };
     } catch {
       return { error: abort.signal.aborted ? "cancelled" : "failed" };

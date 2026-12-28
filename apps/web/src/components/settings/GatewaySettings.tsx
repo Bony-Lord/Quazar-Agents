@@ -1,10 +1,11 @@
-import { uiText } from "~/i18n/uiText";
+import { uiFormat, uiText } from "~/i18n/uiText";
 import { useState } from "react";
 import {
   gatewayServices,
   FREE_CHAT_SERVICES,
   SAMP_MODEL_TIERS,
   type EnvironmentId,
+  type FreeModelCheck,
   type GatewayConnectInput,
 } from "@t3tools/contracts";
 import { serverEnvironment } from "../../state/server";
@@ -19,6 +20,7 @@ import {
   apiConnection,
   apiDefaults,
   existingApiAccounts,
+  freeModelMatches,
   type ApiChoice,
   type ApiAccountTemplate,
   type ApiAccounts,
@@ -181,10 +183,101 @@ function ConnectionForm({
                 ? "Only text models with a confirmed zero price. Requires your OpenRouter key."
                 : "Enter comma-separated model IDs or leave blank to load the catalog."}
       </div>
+      <p className="text-xs text-muted-foreground">
+        {uiText(
+          choice === "samp"
+            ? "MT reads the remaining budget from SAMP when you refresh limits and after chat requests."
+            : choice === "openrouter"
+              ? "MT shows a spending cap for this key when OpenRouter reports one."
+              : "After a reply, MT shows request and token limits when the API reports them.",
+        )}
+      </p>
       <Button size="sm" type="submit" disabled={disabled || !draft}>
         {selected ? "Update account" : "Add account"}
       </Button>
     </form>
+  );
+}
+
+const checkLabels = {
+  connected: "Test passed",
+  limited: "Rate limit reached (429)",
+  denied: "Access denied (401/403)",
+  skipped: "Skipped to preserve account settings",
+  unavailable: "No usable response",
+  empty: "No verified free text models",
+} as const;
+
+export function FreeModelCatalog({
+  accounts,
+  checks,
+}: {
+  accounts: ApiAccounts;
+  checks: readonly FreeModelCheck[];
+}) {
+  const [query, setQuery] = useState("");
+  const matches = freeModelMatches(accounts, query);
+  if (!checks.length && !matches.length && !query) return null;
+  return (
+    <div className="min-w-0 space-y-2 px-3 py-2 text-sm">
+      {checks.length > 0 && (
+        <div role="status" className="space-y-1">
+          {checks.map(({ service, status, count, model }) => (
+            <div className="flex flex-wrap items-baseline gap-x-2" key={service}>
+              <span className="font-medium">{FREE_CHAT_SERVICES[service].label}</span>
+              <span
+                className={
+                  status === "limited" || status === "denied"
+                    ? "text-warning"
+                    : "text-muted-foreground"
+                }
+              >
+                {uiText(checkLabels[status])}
+              </span>
+              {model && <span className="break-all text-xs text-muted-foreground">{model}</span>}
+              {count > 0 && (
+                <span className="text-xs text-muted-foreground">
+                  {uiFormat("{0} in the catalog", [count])}
+                </span>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+      {(matches.length > 0 || query) && (
+        <details>
+          <summary className="cursor-pointer font-medium">
+            {uiText("Search connected free models")}
+          </summary>
+          <Input
+            type="search"
+            className="my-2"
+            aria-label={uiText("Filter free models")}
+            placeholder={uiText("Model or service name")}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+          <p className="mb-1 text-xs text-muted-foreground">
+            {matches.length
+              ? uiFormat("{0} matches. Choose a model in the chat. Availability can change.", [
+                  matches.length,
+                ])
+              : uiText("No matching free models.")}
+          </p>
+          <ul className="max-h-52 overflow-y-auto">
+            {matches.map(({ service, model }) => (
+              <li
+                key={service + "/" + model}
+                className="flex flex-wrap justify-between gap-x-2 py-1 text-xs"
+              >
+                <span className="select-text break-all font-mono">{model}</span>
+                <span className="text-muted-foreground">{service}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </div>
   );
 }
 
@@ -205,6 +298,7 @@ export function GatewaySettings({
   const [choice, setChoice] = useState<ApiChoice>("samp");
   const [pending, setPending] = useState<"install" | "refresh" | "connect" | null>(null);
   const [notice, setNotice] = useState("");
+  const [checks, setChecks] = useState<readonly FreeModelCheck[]>([]);
   const disabled = !canConnect || pending !== null;
   const run = async (
     action: "install" | "refresh" | "connect",
@@ -213,6 +307,7 @@ export function GatewaySettings({
     if (disabled) return false;
     setPending(action);
     setNotice("");
+    if (action !== "connect") setChecks([]);
     try {
       const result = await update({
         environmentId,
@@ -227,26 +322,8 @@ export function GatewaySettings({
       });
       if (result._tag !== "Success") return false;
       if (action === "install") {
-        const instances: ApiAccounts = result.value.providerInstances;
-        const summary = Object.entries(FREE_CHAT_SERVICES).map(([service, { label, id }]) => {
-          const account = instances[id];
-          const config = account?.config as {
-            directChat?: { service?: string };
-            customModels?: unknown;
-          };
-          const count =
-            config?.directChat?.service === service && Array.isArray(config.customModels)
-              ? config.customModels.length
-              : 0;
-          return (
-            label +
-            " · " +
-            (account?.enabled && !account.hidden && !account.freeAccountPaused && count
-              ? count + uiText(" in the catalog")
-              : uiText("unavailable"))
-          );
-        });
-        setNotice(summary.join("   /   "));
+        setChecks(result.value.freeModelChecks ?? []);
+        if (!result.value.freeModelChecks) setNotice(uiText("Catalogs updated."));
       } else
         setNotice(
           action === "connect"
@@ -313,6 +390,7 @@ export function GatewaySettings({
           </div>
         }
       />
+      <FreeModelCatalog accounts={accounts} checks={checks} />
       {local && canConnect && (
         <LocalModelSetup
           accounts={accounts}

@@ -148,6 +148,152 @@ function strictSecretReferencePaths(
 }
 
 it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings", (it) => {
+  it.effect("rejects stale catalog writes after a concurrent edit or removal", () =>
+    Effect.gen(function* () {
+      const service = yield* ServerSettingsModule.ServerSettingsService;
+      const id = ProviderInstanceId.make("mt-free-kilo");
+      const instance = {
+        driver: ProviderDriverKind.make("acpRegistry"),
+        enabled: true,
+        accountTier: "free" as const,
+        config: { customModels: ["existing"] },
+      };
+      const update = { operation: "upsert" as const, instanceId: id, instance };
+      const created = yield* service.updateProviderInstance(update, {}, null);
+      const last = created.providerInstances[id]!;
+      yield* Effect.flip(service.updateProviderInstance(update, {}, null));
+      const next = yield* service.updateProviderInstance(
+        { ...update, instance: { ...instance, hidden: true } },
+        {},
+        last,
+      );
+      assert.isTrue(next.providerInstances[id]?.hidden);
+      yield* Effect.flip(service.updateProviderInstance(update, {}, last));
+      assert.isTrue((yield* service.getSettings).providerInstances[id]?.hidden);
+      yield* service.updateProviderInstance({ operation: "removeHidden", instanceId: id });
+      yield* Effect.flip(service.updateProviderInstance(update, {}, last));
+      assert.isUndefined((yield* service.getSettings).providerInstances[id]);
+    }).pipe(Effect.provide(layerServerSettingsWithSecrets())),
+  );
+  it.effect("keeps a disabled account disabled on restore and blocks internal quota logins", () =>
+    Effect.gen(function* () {
+      const service = yield* ServerSettingsModule.ServerSettingsService;
+      const id = ProviderInstanceId.make("codex_hidden_disabled");
+      const quota = codexQuotaInstanceId(id);
+      const login = { driver: ProviderDriverKind.make("codex"), enabled: false, hidden: true };
+      yield* service.updateProviderInstance({
+        operation: "create",
+        instanceId: id,
+        instance: login,
+      });
+      yield* service.updateProviderInstance({
+        operation: "create",
+        instanceId: quota,
+        instance: { ...login, config: { usageProfile: true } },
+      });
+      for (const operation of ["restoreHidden", "removeHidden"] as const) {
+        yield* Effect.flip(service.updateProviderInstance({ operation, instanceId: quota }));
+        yield* Effect.flip(
+          service.updateProviderInstance({ operation, instanceId: id }, { providerInstances: {} }),
+        );
+      }
+      const next = yield* service.updateProviderInstance({
+        operation: "restoreHidden",
+        instanceId: id,
+      });
+      assert.deepEqual(next.providerInstances[id], { ...login, hidden: false });
+      assert.isTrue(next.providerInstances[quota]?.hidden);
+    }).pipe(Effect.provide(layerServerSettingsWithSecrets())),
+  );
+  it.effect(
+    "restores only the latest hidden login and forgets its model references on confirmed removal",
+    () =>
+      Effect.gen(function* () {
+        const service = yield* ServerSettingsModule.ServerSettingsService;
+        const driver = ProviderDriverKind.make("codex");
+        const id = ProviderInstanceId.make("codex_hidden");
+        const kept = ProviderInstanceId.make("codex_other");
+        const projectId = ProjectId.make("project-hidden");
+        const selected = { instanceId: id, model: "custom" };
+        const other = { instanceId: kept, model: "other" };
+        const login = {
+          driver,
+          hidden: true,
+          enabled: true,
+          displayName: "Latest",
+          config: { isolatedLogin: true },
+        };
+        yield* service.updateProviderInstance({
+          operation: "create",
+          instanceId: kept,
+          instance: { driver },
+        });
+        yield* service.updateProviderInstance({
+          operation: "create",
+          instanceId: id,
+          instance: login,
+        });
+        const restored = yield* service.updateProviderInstance({
+          operation: "restoreHidden",
+          instanceId: id,
+        });
+        assert.deepEqual(restored.providerInstances[id], { ...login, hidden: false });
+        yield* Effect.flip(
+          service.updateProviderInstance({ operation: "removeHidden", instanceId: id }),
+        );
+        assert.isDefined((yield* service.getSettings).providerInstances[id]);
+        yield* service.updateProviderInstance({
+          operation: "upsert",
+          instanceId: id,
+          instance: login,
+        });
+        yield* service.updateSettings({
+          defaultModelSelection: selected,
+          fallbackModelSelection: other,
+          speechPostProcessingModelSelection: selected,
+          webAssistantRepairSelection: selected,
+          reviewGuideModelSelection: selected,
+          sourceControlWriterModelSelection: selected,
+          pullRequestRankingModelSelection: selected,
+          favorites: [
+            { provider: id, model: "gone" },
+            { provider: kept, model: "kept" },
+          ],
+          providerModelPreferences: { [id]: { hiddenModels: ["old"], modelOrder: ["old"] } },
+          projectSettingsOverrides: {
+            [projectId]: {
+              defaultModelSelection: selected,
+              textGenerationModelSelection: selected,
+              sourceControlWriterModelSelection: selected,
+              reviewGuideModelSelection: other,
+              providerInstances: { [id]: { enabled: true }, [kept]: { enabled: false } },
+            },
+          },
+        });
+        const removed = yield* service.updateProviderInstance({
+          operation: "removeHidden",
+          instanceId: id,
+        });
+        assert.isUndefined(removed.providerInstances[id]);
+        assert.isDefined(removed.providerInstances[kept]);
+        assert.deepEqual(removed.fallbackModelSelection, other);
+        assert.deepEqual(removed.favorites, [{ provider: kept, model: "kept" }]);
+        assert.isUndefined(removed.providerModelPreferences?.[id]);
+        assert.isUndefined(removed.webAssistantRepairSelection);
+        assert.isNull(removed.speechPostProcessingModelSelection);
+        assert.isNull(removed.reviewGuideModelSelection);
+        assert.isNull(removed.sourceControlWriterModelSelection);
+        assert.isNull(removed.pullRequestRankingModelSelection);
+        assert.deepEqual(removed.projectSettingsOverrides[projectId], {
+          reviewGuideModelSelection: other,
+          providerInstances: { [kept]: { enabled: false } },
+        });
+        yield* Effect.flip(
+          service.updateProviderInstance({ operation: "restoreHidden", instanceId: id }),
+        );
+        assert.isUndefined((yield* service.getSettings).providerInstances[id]);
+      }).pipe(Effect.provide(layerServerSettingsWithSecrets())),
+  );
   it.effect.each(["at the deadline", "on startup"] as const)(
     "expires an isolated Codex login and its quota login %s",
     (when) =>

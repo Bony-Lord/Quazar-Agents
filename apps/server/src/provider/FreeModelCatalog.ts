@@ -4,6 +4,7 @@ import {
   freeCatalogService,
   FREE_CHAT_SERVICES,
   type FreeChatService,
+  type FreeModelCheck,
   type ProviderInstanceConfig,
   ProviderDriverKind,
   isAnonymousFreeModel,
@@ -22,6 +23,7 @@ import {
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import { resolveCommandPath } from "@t3tools/shared/shell";
 import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Option from "effect/Option";
@@ -218,12 +220,20 @@ const probeFreeService = Effect.fn("FreeModelCatalog.probeFreeService")(function
         redirect: "error",
         credentials: "omit",
       }),
-      Effect.flatMap(HttpClientResponse.filterStatusOk),
-      Effect.flatMap((result) => result.json),
+      Effect.flatMap(
+        Effect.fnUntraced(function* (result) {
+          if (result.status === 429) return "limited" as const;
+          if (result.status === 401 || result.status === 403) return "denied" as const;
+          if (result.status < 200 || result.status >= 300) return "unavailable" as const;
+          const decoded = decodeProbe(yield* result.json);
+          return Option.isSome(decoded) && decoded.value.choices[0]?.message.content.trim()
+            ? ("connected" as const)
+            : ("unavailable" as const);
+        }),
+      ),
       Effect.timeout("15 seconds"),
     );
-  const decoded = decodeProbe(response);
-  return Option.isSome(decoded) && Boolean(decoded.value.choices[0]?.message.content.trim());
+  return response;
 });
 
 const discoverFree = (service: FreeChatService) =>
@@ -233,8 +243,15 @@ const discoverFree = (service: FreeChatService) =>
 
 export const installFreeModels = Effect.fn("FreeModelCatalog.install")(function* () {
   const settingsService = yield* ServerSettingsService;
-  const config = yield* ServerConfig;
   const before = yield* settingsService.getSettings;
+  const checks: FreeModelCheck[] = [];
+  const canUpdate = (previous: ProviderInstanceConfig | undefined, service: FreeChatService) =>
+    !previous ||
+    (freeCatalogService(previous) === service &&
+      previous.enabled &&
+      previous.accountTier === "free" &&
+      !previous.hidden &&
+      !previous.freeAccountPaused);
   const results = yield* Effect.forEach(
     freeServices,
     (service) =>
@@ -243,36 +260,32 @@ export const installFreeModels = Effect.fn("FreeModelCatalog.install")(function*
         const instanceId = ProviderInstanceId.make(spec.id);
         const previous = before.providerInstances[instanceId];
         // Never resurrect disabled profiles or overwrite an unrelated provider.
-        if (
-          previous &&
-          (freeCatalogService(previous) !== service ||
-            !previous.enabled ||
-            previous.hidden ||
-            previous.freeAccountPaused)
-        )
-          return undefined;
-        const ids = yield* discoverFree(service);
+        if (!canUpdate(previous, service))
+          return { service, instanceId, status: "skipped" as const, models: [] };
+        const ids = yield* discoverFree(service).pipe(Effect.orElseSucceed(() => undefined));
+        if (!ids) return { service, instanceId, status: "unavailable" as const, models: [] };
         const probe = ids.includes(spec.probe) ? spec.probe : ids[0];
-        if (!probe || !(yield* probeFreeService(service, probe))) return undefined;
-        return { service, instanceId, models: [probe, ...ids.filter((id) => id !== probe)] };
-      }).pipe(Effect.catch(() => Effect.undefined)),
+        if (!probe) return { service, instanceId, status: "empty" as const, models: [] };
+        const status = yield* probeFreeService(service, probe).pipe(
+          Effect.orElseSucceed(() => "unavailable" as const),
+        );
+        return {
+          service,
+          instanceId,
+          status,
+          models: [probe, ...ids.filter((id) => id !== probe)],
+        };
+      }),
     { concurrency: 2 },
   );
 
-  let connected = 0;
-  for (const entry of results) {
-    if (!entry) continue;
-    const { service, instanceId, models } = entry;
-    const previous = (yield* settingsService.getSettings).providerInstances[instanceId];
-    if (
-      previous &&
-      (freeCatalogService(previous) !== service ||
-        !previous.enabled ||
-        previous.hidden ||
-        previous.freeAccountPaused)
-    )
+  for (const { service, instanceId, models, status } of results) {
+    const outcome = { service, count: models.length, ...(models[0] ? { model: models[0] } : {}) };
+    if (status !== "connected") {
+      checks.push({ ...outcome, status });
       continue;
-    if (!previous && before.providerInstances[instanceId]) continue;
+    }
+    const previous = before.providerInstances[instanceId];
     const { label } = FREE_CHAT_SERVICES[service];
     const instance: ProviderInstanceConfig = previous
       ? {
@@ -292,17 +305,18 @@ export const installFreeModels = Effect.fn("FreeModelCatalog.install")(function*
             customModels: models,
           },
         };
-    yield* settingsService.updateProviderInstance({ operation: "upsert", instanceId, instance });
-    connected++;
+    const result = yield* settingsService
+      .updateProviderInstance({ operation: "upsert", instanceId, instance }, {}, previous ?? null)
+      .pipe(
+        Effect.as(status),
+        Effect.catchIf(
+          (e) => e.operation === "stale-provider-instance",
+          () => Effect.succeed("skipped" as const),
+        ),
+      );
+    checks.push({ ...outcome, status: result });
   }
-  if (!connected)
-    return yield* new ServerSettingsError({
-      settingsPath: config.settingsPath,
-      operation: "connect-gateway",
-      detail:
-        "Нет доступных бесплатных сервисов. Проверьте отключённые аккаунты, доступ к сети и лимиты. Ваши подключения сохранены.",
-    });
-  return yield* settingsService.getSettings;
+  return { ...(yield* settingsService.getSettings), freeModelChecks: checks };
 });
 
 export const connectGatewayPreset = Effect.fn("FreeModelCatalog.connectGatewayPreset")(function* (
@@ -324,7 +338,11 @@ export const connectGatewayPreset = Effect.fn("FreeModelCatalog.connectGatewayPr
       detail,
     });
   const upsert = (instance: NonNullable<typeof current>) =>
-    service.updateProviderInstance({ operation: "upsert", instanceId, instance });
+    service.updateProviderInstance(
+      { operation: "upsert", instanceId, instance },
+      {},
+      current ?? null,
+    );
 
   if (input.presetId === "omniroute" && current?.driver === "acpRegistry") {
     const { freeAccountPaused: _paused, ...instance } = current;
@@ -486,16 +504,7 @@ export const syncFreeModelCatalogs = Effect.fn("FreeModelCatalog.sync")(function
       failed.push(id);
       continue;
     }
-    const latest = (yield* service.getSettings).providerInstances[instanceId];
-    if (
-      !latest?.enabled ||
-      latest.hidden ||
-      latest.freeAccountPaused ||
-      latest.accountTier !== "free" ||
-      freeCatalogService(latest) !== source
-    )
-      continue;
-    const config = latest.config as Record<string, unknown>;
+    const config = instance.config as Record<string, unknown>;
     const old = config.customModels;
     if (
       Array.isArray(old) &&
@@ -503,14 +512,25 @@ export const syncFreeModelCatalogs = Effect.fn("FreeModelCatalog.sync")(function
       models.every((model, index) => model === old[index])
     )
       continue;
-    yield* service.updateProviderInstance({
-      operation: "upsert",
-      instanceId,
-      instance: {
-        ...latest,
-        config: { ...config, customModels: models },
-      },
-    });
+    yield* service
+      .updateProviderInstance(
+        {
+          operation: "upsert",
+          instanceId,
+          instance: {
+            ...instance,
+            config: { ...config, customModels: models },
+          },
+        },
+        {},
+        instance,
+      )
+      .pipe(
+        Effect.catchIf(
+          (e) => e.operation === "stale-provider-instance",
+          () => Effect.void,
+        ),
+      );
   }
   const openRouterIds = Object.keys(settings.providerInstances).filter((id) =>
     /^openrouter-free(?:-[a-z0-9-]+)?$/u.test(id),
@@ -526,6 +546,8 @@ export const syncFreeModelCatalogs = Effect.fn("FreeModelCatalog.sync")(function
       );
     if (
       !instance?.enabled ||
+      instance.hidden ||
+      instance.freeAccountPaused ||
       (!gatewayChat &&
         (instance.driver !== "opencode" ||
           (instance.config as { configuredCatalogOnly?: boolean })?.configuredCatalogOnly !== true))
@@ -637,21 +659,28 @@ export const syncFreeModelCatalogs = Effect.fn("FreeModelCatalog.sync")(function
       if (!customModels.length) return;
       if ((yield* fs.readFileString(filename)) !== originalText) return;
       const latest = (yield* service.getSettings).providerInstances[instanceId];
-      if (latest?.driver !== instance.driver) return;
+      if (!latest || !Equal.equals(latest, instance)) return;
       const nextText = yield* encodeJson(native);
       yield* writeFileStringAtomically({ filePath: filename, contents: nextText });
       const modelSettings = gatewayChat
         ? customModels.map((model) => (typeof model === "string" ? model : model.slug))
         : customModels;
       yield* service
-        .updateProviderInstance({
-          operation: "upsert",
-          instanceId,
-          instance: {
-            ...latest,
-            config: { ...(latest.config as Record<string, unknown>), customModels: modelSettings },
+        .updateProviderInstance(
+          {
+            operation: "upsert",
+            instanceId,
+            instance: {
+              ...latest,
+              config: {
+                ...(latest.config as Record<string, unknown>),
+                customModels: modelSettings,
+              },
+            },
           },
-        })
+          {},
+          latest,
+        )
         .pipe(
           Effect.catch((cause) =>
             Effect.gen(function* () {

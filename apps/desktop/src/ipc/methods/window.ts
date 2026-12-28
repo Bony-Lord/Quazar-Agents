@@ -6,6 +6,8 @@ import {
   DesktopEnvironmentBootstrapSchema,
   DesktopMediaReadSchema,
   DesktopThemeSchema,
+  DesktopWebChatRequest,
+  DesktopWebChatResult,
   EDITORS,
   EditorId,
   ExternalBrowserOption,
@@ -51,8 +53,7 @@ import {
 import * as ElectronTheme from "../../electron/ElectronTheme.ts";
 import * as ElectronWindow from "../../electron/ElectronWindow.ts";
 import * as Electron from "electron";
-import { isWebChatInstance } from "@t3tools/contracts";
-import { launchWebChat } from "../../webChat/launchWebChat.ts";
+import { configureWebChatSites, launchWebChat } from "../../webChat/launchWebChat.ts";
 import * as MacPermissions from "../../permissions/MacPermissions.ts";
 import { safariPermissionCheck } from "../../preview/BrowserImport/SafariPermission.ts";
 import * as IpcChannels from "../channels.ts";
@@ -387,17 +388,8 @@ export const openExternal = DesktopIpc.makeIpcMethod({
 
 export const webChat = DesktopIpc.makeIpcMethod({
   channel: IpcChannels.WEB_CHAT_CHANNEL,
-  payload: Schema.Struct({
-    site: Schema.Literals(["chatgpt", "gemini", "qwen", "deepseek", "glm", "grok"]),
-    mode: Schema.Literals(["open", "layout", "setup"]),
-    profileId: Schema.optionalKey(Schema.String.check(Schema.makeFilter(isWebChatInstance))),
-  }),
-  result: Schema.Struct({
-    changed: Schema.Boolean,
-    script: Schema.optionalKey(Schema.String),
-    runtime: Schema.optionalKey(Schema.String),
-    error: Schema.optionalKey(Schema.String),
-  }),
+  payload: DesktopWebChatRequest,
+  result: DesktopWebChatResult,
   handler: Effect.fn("desktop.ipc.window.webChat")(function* (input) {
     const app = yield* DesktopAppSettings.DesktopAppSettings;
     if (!(yield* app.get).localEnvironmentEnabled)
@@ -411,6 +403,11 @@ export const webChat = DesktopIpc.makeIpcMethod({
     if (!(yield* fs.exists(script).pipe(Effect.orElseSucceed(() => false))))
       return { changed: false, error: "Компонент веб-чатов не найден. Обновите MT Code." };
     if (input.mode === "setup") return { changed: false, script, runtime: process.execPath };
+    if (input.mode === "sites" || input.mode === "addSite" || input.mode === "removeSite") {
+      return yield* Effect.promise(() =>
+        configureWebChatSites(env.path.join(dir, "web-assistant-sites.mjs"), input),
+      );
+    }
     const { site, mode } = input;
     return yield* Effect.promise(() =>
       launchWebChat(env.path.join(dir, "web-assistant-studio.mjs"), site, mode, input.profileId),

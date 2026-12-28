@@ -544,6 +544,53 @@ describe("EnvironmentProviderSettings routing", () => {
 });
 
 describe("EnvironmentProviderSettings provider list", () => {
+  it("shows a separate hidden account list, guards deletion and excludes internal quota profiles", async () => {
+    await setup();
+    const driver = ProviderDriverKind.make("codex");
+    const hidden = { driver, enabled: true, hidden: true };
+    state.settings = {
+      ...DEFAULT_UNIFIED_SETTINGS,
+      providerInstances: {
+        [codexId]: { driver, enabled: true },
+        [customId]: { ...hidden, displayName: "Archived work" },
+        [ProviderInstanceId.make("quota-hidden")]: {
+          ...hidden,
+          config: { usageProfile: true },
+          displayName: "Internal meter",
+        },
+        [ProviderInstanceId.make("disabled")]: {
+          driver,
+          enabled: false,
+          displayName: "Other disabled",
+        },
+      },
+    };
+    await using _screen = await render(panel());
+    await userEvent.click(button("Hidden accounts (1)"));
+    await expect.element(button("Restore Archived work")).toBeVisible();
+    await expect.element(button("Restore Internal meter")).not.toBeInTheDocument();
+    await expect.element(button("Restore Other disabled")).not.toBeInTheDocument();
+    await userEvent.click(button("Restore Archived work"));
+    await vi.waitFor(() =>
+      expect(state.mutateProviderInstance).toHaveBeenCalledWith({
+        operation: "restoreHidden",
+        instanceId: customId,
+      }),
+    );
+    state.mutateProviderInstance.mockClear();
+    state.confirm.mockResolvedValue(false);
+    await userEvent.click(button("Delete Archived work"));
+    await vi.waitFor(() => expect(state.confirm).toHaveBeenCalledOnce());
+    expect(state.mutateProviderInstance).not.toHaveBeenCalled();
+    state.confirm.mockResolvedValue(true);
+    await userEvent.click(button("Delete Archived work"));
+    await vi.waitFor(() =>
+      expect(state.mutateProviderInstance).toHaveBeenCalledWith({
+        operation: "removeHidden",
+        instanceId: customId,
+      }),
+    );
+  });
   it("finds a disabled imported profile before its driver reports and removes only that account after confirmation", async () => {
     await setup();
     state.settings = {
@@ -621,10 +668,10 @@ describe("EnvironmentProviderSettings provider list", () => {
         expect.any(Object),
       );
       await vi.waitFor(() =>
-        expect(state.mutateProviderInstance).toHaveBeenCalledWith(
-          { operation: "upsert", instanceId: customId, instance: { ...profile, hidden: false } },
-          expect.any(Object),
-        ),
+        expect(state.mutateProviderInstance).toHaveBeenCalledWith({
+          operation: "restoreHidden",
+          instanceId: customId,
+        }),
       );
       expect(state.mutateProviderInstance).toHaveBeenCalledOnce();
       state.mutateProviderInstance.mockClear();
@@ -637,7 +684,7 @@ describe("EnvironmentProviderSettings provider list", () => {
       await userEvent.click(select("Private work"), { button: "right" });
       await vi.waitFor(() =>
         expect(state.mutateProviderInstance).toHaveBeenCalledWith({
-          operation: "remove",
+          operation: "removeHidden",
           instanceId: customId,
         }),
       );

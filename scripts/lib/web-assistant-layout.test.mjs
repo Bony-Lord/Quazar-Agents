@@ -11,7 +11,8 @@ import {
   webProfileRoot,
   validateLayout,
 } from "./web-assistant-layout.mjs";
-import { sites } from "./web-assistant-runner.mjs";
+import { sites, runConfiguredWebAssistant, webConversationUrl } from "./web-assistant-runner.mjs";
+import { configureWebSites, readWebSites } from "./web-assistant-sites.mjs";
 const assert = NodeAssert.default;
 const { test } = NodeTest;
 const { mkdtemp, rm } = NodeFSP;
@@ -34,6 +35,62 @@ const layout = {
   models: ["First", "Second"],
   defaultModel: "First",
 };
+
+test("custom sites stay in one profile, require a mapping and cannot replace built-in sites", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "mt-custom-sites-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const profile = "web-ai-12345678-9abc-4def-8123-456789012345";
+  const account = webProfileRoot(profile, root);
+  const save = (url, name = "") =>
+    configureWebSites({ mode: "addSite", url, name, profileId: profile }, root);
+  for (const url of [
+    "http://chat.example",
+    "file:///test",
+    "javascript:alert(1)",
+    "https://u:p@chat.example",
+    "https://example.com/?token=s",
+    "https://example.com/#auth",
+    "https://chat.example\\@bad",
+    "https://foo\n.example",
+  ]) {
+    await assert.rejects(save(url));
+  }
+  const added = await save("chat.example/app");
+  assert.match(added.selected, /^custom-[a-f0-9]{24}$/u);
+  const id = added.selected;
+  assert.deepEqual(added.sites, [
+    { id, name: "chat.example", url: "https://chat.example/app", mapped: false },
+  ]);
+  assert.deepEqual(await readWebSites(root), {});
+  const renamed = await save("https://chat.example/app", "My AI");
+  assert.equal(renamed.sites.length, 1);
+  assert.equal(renamed.selected, id);
+  assert.equal(renamed.sites[0].name, "My AI");
+  await assert.rejects(
+    configureWebSites({ mode: "removeSite", site: "chatgpt", profileId: profile }, root),
+  );
+  const unmapped = await runConfiguredWebAssistant(id, "do not send", {
+    root: account,
+    open: () => assert.fail("not configured"),
+  });
+  assert.equal(unmapped.status, "needs_help");
+  assert.equal(unmapped.submitMayHaveHappened, false);
+  const url = "https://chat.example/app";
+  await saveLayout(id, url, { ...layout, origin: "https://chat.example" }, account);
+  const configs = await readWebSites(account);
+  assert.equal((await webModels(configs, account)).length, 3);
+  assert.equal(
+    webConversationUrl(id, "https://chat.example/c/first?token=redacted", configs[id]),
+    "https://chat.example/c/first",
+  );
+  assert.equal(webConversationUrl(id, "https://other.example/c/first", configs[id]), undefined);
+  const listed = await configureWebSites({ mode: "sites", profileId: profile }, root);
+  assert.equal(listed.sites[0].mapped, true);
+  await configureWebSites({ mode: "removeSite", site: id, profileId: profile }, root);
+  assert.deepEqual(await readWebSites(account), {});
+  await assert.rejects(runConfiguredWebAssistant(id, "removed", { root: account }));
+  assert.equal((await save(url)).sites[0].mapped, true);
+});
 
 test("separates saved logins and model choices, resetting only one profile", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "mt-chat-profiles-"));

@@ -2103,6 +2103,7 @@ export const ServerSettingsOperation = Schema.Literals([
   "normalize",
   "check-exists",
   "create-provider-instance",
+  "stale-provider-instance",
   "read-file",
   "read-provider-history",
   "read-project-settings",
@@ -2140,6 +2141,8 @@ export class ServerSettingsError extends Schema.TaggedError<ServerSettingsError>
   },
 ) {
   override get message(): string {
+    if (this.operation === "stale-provider-instance")
+      return "The account changed. Refresh the account list and try again.";
     if (this.operation === "connect-gateway")
       return this.detail ?? "Could not connect the gateway.";
     if (this.operation === "refresh-free-models") {

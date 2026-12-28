@@ -4149,6 +4149,7 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
     "web-assistant-repair.mjs",
     "web-assistant-issues.mjs",
     "web-assistant-layout.mjs",
+    "web-assistant-sites.mjs",
     "web-assistant-studio.mjs",
     "economical-router.mjs",
   ]) {

@@ -1,6 +1,11 @@
 import { expect, it } from "vite-plus/test";
 import { buildGatewayConnectionPlan, ProviderDriverKind } from "@t3tools/contracts";
-import { apiConnection, existingApiAccounts, accountTemplate } from "./GatewaySettings.logic";
+import {
+  apiConnection,
+  existingApiAccounts,
+  accountTemplate,
+  freeModelMatches,
+} from "./GatewaySettings.logic";
 
 const base = {
   choice: "samp",
@@ -18,6 +23,50 @@ const accounts = {
   "api-samp": first.plan.providerInstance,
   "api-samp-second": { ...first.plan.providerInstance, displayName: "Work" },
 };
+
+it("searches only active free catalogs by service and model, even with multiple profiles", () => {
+  const instance = {
+    driver: ProviderDriverKind.make("acpRegistry"),
+    enabled: true,
+    accountTier: "free",
+    config: {
+      directChat: { service: "kilo" },
+      customModels: ["demo/alpha:free", "other:free", "paid"],
+    },
+  } as const;
+  const catalog = {
+    one: instance,
+    two: instance,
+    hidden: { ...instance, hidden: true },
+    paused: { ...instance, freeAccountPaused: true },
+    off: { ...instance, enabled: false },
+    paid: { ...instance, accountTier: "paid-api" as const },
+    foreign: {
+      ...instance,
+      config: {
+        ...instance.config,
+        directChat: { service: "kilo", baseUrl: "https://example.invalid" },
+      },
+    },
+    ...accounts,
+  };
+  expect(freeModelMatches(catalog, "  alpha KILO ")).toEqual([
+    { service: "Kilo", model: "demo/alpha:free" },
+  ]);
+  expect(freeModelMatches(catalog, "")).toHaveLength(2);
+  expect(freeModelMatches(catalog, "paid")).toEqual([]);
+  expect(
+    freeModelMatches(
+      {
+        hidden: catalog.hidden,
+        paused: catalog.paused,
+        off: catalog.off,
+        foreign: catalog.foreign,
+      },
+      "",
+    ),
+  ).toEqual([]);
+});
 
 it("pins the service URL and offers to add another account by default", () => {
   expect(apiConnection({ ...base, separate: true })?.accountId).toBe("second");

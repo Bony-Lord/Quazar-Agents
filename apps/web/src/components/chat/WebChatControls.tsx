@@ -1,44 +1,115 @@
 import { uiText } from "~/i18n/uiText";
-import { type ProviderInstanceId, type EnvironmentId } from "@t3tools/contracts";
+import type {
+  DesktopWebChatRequest,
+  DesktopWebChatSite,
+  ProviderInstanceId,
+  EnvironmentId,
+} from "@t3tools/contracts";
 import { GlobeIcon, MousePointerClickIcon } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { Button } from "../ui/button";
+import { Input } from "../ui/input";
 import { toastManager } from "../ui/toast";
 import { WebAppLinks } from "./WebAppLinks";
 import { webSites } from "./modelCatalogBrand";
 
-export function WebChatControls({
-  environmentId,
-  model,
-  profileId,
-  disabled = false,
-}: {
+type WebChatProps = {
   environmentId: EnvironmentId;
   profileId: ProviderInstanceId;
   model?: string;
   disabled?: boolean;
-}) {
+  connect?: (() => Promise<boolean>) | undefined;
+};
+
+export function WebChatControls(props: WebChatProps) {
+  // An editor, an outstanding request and a custom site's URL belong to one login.
+  return <WebChatProfile key={JSON.stringify([props.environmentId, props.profileId])} {...props} />;
+}
+
+function WebChatProfile({
+  environmentId,
+  model,
+  profileId,
+  disabled = false,
+  connect,
+}: WebChatProps) {
   const [picked, setPicked] = useState("chatgpt");
   const [pending, setPending] = useState(false);
+  const [custom, setCustom] = useState<readonly DesktopWebChatSite[]>([]);
+  const [edit, setEdit] = useState<"add" | "remove" | null>(null);
+  const [name, setName] = useState("");
+  const [url, setUrl] = useState("");
+  const [error, setError] = useState("");
   const refresh = useAtomCommand(serverEnvironment.refreshProviders, { reportFailure: true });
   const site = model?.split("/")[0] ?? picked;
-  const config = webSites[site];
-  if (!config || typeof window === "undefined" || !window.desktopBridge?.webChat) return null;
   const compact = model !== undefined;
-  const open = async (mode: "open" | "layout") => {
-    const launch = window.desktopBridge?.webChat;
-    if (!launch || pending) return;
+  const needSites = !compact || site.startsWith("custom-");
+  const launch = typeof window !== "undefined" ? window.desktopBridge?.webChat : undefined;
+  const siteRevision = useRef(0);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Subscribe to the current desktop profile's site list while the controls need it. A completed edit supersedes an older read.
+  useEffect(() => {
+    if (!launch || !needSites) return;
+    const revision = ++siteRevision.current;
+    void launch({ mode: "sites", profileId })
+      .then((result) => {
+        if (revision !== siteRevision.current) return;
+        if (result.error) setError(result.error);
+        setCustom(result.sites ?? []);
+      })
+      .catch(() => {
+        if (revision === siteRevision.current) setError(uiText("Could not load web chats."));
+      });
+    return () => {
+      siteRevision.current++;
+    };
+  }, [launch, needSites, profileId]);
+  const added = custom.find((entry) => entry.id === site);
+  const config = added ?? webSites[site];
+  if (!config || !launch) return null;
+  const reload = async () =>
+    refresh({ environmentId, input: { instanceId: profileId, refreshModels: true } });
+  const changeSite = async (
+    input: Extract<DesktopWebChatRequest, { mode: "addSite" | "removeSite" }>,
+  ) => {
+    if (pending || disabled) return;
     setPending(true);
+    setError("");
     try {
+      if (input.mode === "addSite" && connect && !(await connect())) return;
+      const result = await launch(input);
+      if (result.error || !result.sites) {
+        setError(result.error ?? uiText("Could not update web chats."));
+        return;
+      }
+      siteRevision.current++;
+      setCustom(result.sites);
+      setPicked(result.selected ?? "chatgpt");
+      setEdit(null);
+      setName("");
+      setUrl("");
+      await reload();
+    } catch {
+      setError(uiText("Could not update web chats."));
+    } finally {
+      setPending(false);
+    }
+  };
+  const open = async (mode: "open" | "layout") => {
+    if (pending || disabled) return;
+    setPending(true);
+    setError("");
+    try {
+      if (connect && !(await connect())) return;
       const result = await launch({ site, mode, profileId });
       if (result.error) throw Error(result.error);
       if (result.changed) {
-        const updated = await refresh({
-          environmentId,
-          input: { instanceId: profileId, refreshModels: true },
-        });
+        if (added && !compact) {
+          const listed = await launch({ mode: "sites", profileId });
+          if (listed.sites) setCustom(listed.sites);
+        }
+        const updated = await reload();
         if (updated._tag !== "Failure")
           toastManager.add({
             type: "success",
@@ -63,19 +134,42 @@ export function WebChatControls({
     <div className="flex min-w-0 flex-wrap items-center gap-1">
       {!compact ? (
         <select
-          aria-label="Web chat site"
-          className="h-8 rounded-md border border-border bg-background px-2 text-sm"
+          aria-label={uiText("Web chat site")}
+          className="h-8 max-w-56 rounded-md border border-border bg-background px-2 text-sm"
           disabled={pending || disabled}
           value={picked}
-          onChange={(event) => setPicked(event.target.value)}
+          onChange={(event) => {
+            setPicked(event.target.value);
+            setEdit(null);
+            setError("");
+          }}
         >
           {Object.entries(webSites).map(([id, entry]) => (
             <option key={id} value={id}>
               {entry.name}
             </option>
           ))}
+          {custom.map((entry) => (
+            <option key={entry.id} value={entry.id}>
+              {entry.name} · {new URL(entry.url).hostname}
+            </option>
+          ))}
         </select>
       ) : null}
+      {!compact && (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={disabled || pending}
+          onClick={() => {
+            setEdit("add");
+            setError("");
+          }}
+        >
+          {uiText("Add site")}
+        </Button>
+      )}
       <Button
         type="button"
         size="sm"
@@ -101,6 +195,119 @@ export function WebChatControls({
         {compact ? null : "Layout"}
       </Button>
       {compact ? null : <WebAppLinks disabled={disabled} app={config} />}
+      {!compact && added && !edit && (
+        <>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost-destructive"
+            disabled={disabled || pending}
+            onClick={() => setEdit("remove")}
+          >
+            {uiText("Remove site")}
+          </Button>
+          <p className="w-full break-all text-xs text-muted-foreground">{added.url}</p>
+          <p className="w-full text-xs text-muted-foreground">
+            {added.mapped
+              ? uiText("Layout saved")
+              : uiText("Open Layout, sign in and mark the chat controls before sending a message.")}
+          </p>
+        </>
+      )}
+      {!compact && edit === "add" && (
+        <form
+          className="mt-1 grid w-full min-w-0 gap-2 rounded-md border border-border p-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (url.trim())
+              void changeSite({ mode: "addSite", profileId, name: name.trim(), url: url.trim() });
+          }}
+        >
+          <label className="grid gap-1 text-xs">
+            {uiText("Web chat URL")}
+            <Input
+              required
+              type="text"
+              inputMode="url"
+              maxLength={2048}
+              value={url}
+              placeholder="https://chat.example.com/"
+              autoComplete="off"
+              disabled={pending || disabled}
+              onChange={(event) => setUrl(event.target.value)}
+            />
+          </label>
+          <label className="grid gap-1 text-xs">
+            {uiText("Site name (optional)")}
+            <Input
+              maxLength={70}
+              value={name}
+              disabled={pending || disabled}
+              onChange={(event) => setName(event.target.value)}
+            />
+          </label>
+          <p className="text-xs text-muted-foreground">
+            {uiText(
+              "Use the HTTPS start page without sign-in tokens. The site has its own browser profile.",
+            )}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" size="sm" disabled={pending || disabled || !url.trim()}>
+              {uiText("Save site")}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={pending}
+              onClick={() => {
+                setEdit(null);
+                setUrl("");
+                setName("");
+                setError("");
+              }}
+            >
+              {uiText("Cancel")}
+            </Button>
+          </div>
+        </form>
+      )}
+      {!compact && edit === "remove" && added && (
+        <div className="mt-1 w-full space-y-2 rounded-md border border-border p-3">
+          <p className="text-sm">
+            {added.name} ·{" "}
+            {uiText("Remove from the list? Sign-in, layout and chat history will be kept.")}
+          </p>
+          <div className="flex gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost-destructive"
+              disabled={pending || disabled}
+              onClick={() => void changeSite({ mode: "removeSite", profileId, site })}
+            >
+              {uiText("Confirm removal")}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={pending}
+              onClick={() => {
+                setEdit(null);
+                setError("");
+              }}
+            >
+              {uiText("Cancel")}
+            </Button>
+          </div>
+        </div>
+      )}
+      {!compact && error && (
+        <p role="alert" className="w-full text-xs text-destructive">
+          {error}
+        </p>
+      )}
       {pending && !compact ? (
         <span className="text-xs text-muted-foreground">Close the site window after setup</span>
       ) : null}

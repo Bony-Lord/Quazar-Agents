@@ -73,6 +73,41 @@ it("reports progress, prevents duplicate downloads and aborts the active operati
   expect(await pending).toEqual({ error: "cancelled" });
   expect(send).toHaveBeenCalledOnce();
 });
+it("rounds current layer progress and waits for verification after a completed layer", async () => {
+  const { readable, writable } = new TransformStream<Uint8Array>();
+  const writer = writable.getWriter();
+  const line = (completed: number) =>
+    writer.write(
+      new TextEncoder().encode(JSON.stringify({ status: "pulling", total: 400, completed }) + "\n"),
+    );
+  const run = localModels(async () => new Response(readable));
+  const pending = run(pull);
+  await line(115);
+  await vi.waitFor(async () =>
+    expect(await run({ action: "pullStatus" })).toEqual({ pulling: model, progress: 28.8 }),
+  );
+  await line(400);
+  await vi.waitFor(async () =>
+    expect(await run({ action: "pullStatus" })).toEqual({ pulling: model }),
+  );
+  await writer.close();
+  expect(await pending).toEqual({ error: "failed" });
+});
+
+it("honors cancellation while confirming that Ollama installed the model", async () => {
+  const verified = Promise.withResolvers<Response>();
+  const send = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(new Response('{"status":"success"}'))
+    .mockReturnValueOnce(verified.promise);
+  const run = localModels(send);
+  const pending = run(pull);
+  await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+  await run({ action: "cancelPull" });
+  verified.resolve(list());
+  expect(await pending).toEqual({ error: "cancelled" });
+});
+
 it("only runs a fixed local smoke test on installed models and returns no generated text", async () => {
   const send = vi
     .fn<typeof fetch>()

@@ -78,6 +78,15 @@ export const FREE_CHAT_SERVICES = {
 } as const;
 export type FreeChatService = keyof typeof FREE_CHAT_SERVICES;
 
+/** Result of the explicit one-shot connection check. Never persisted with account settings. */
+export const FreeModelCheck = Schema.Struct({
+  service: Schema.Literals(["kilo", "zen"]),
+  status: Schema.Literals(["connected", "skipped", "empty", "limited", "denied", "unavailable"]),
+  count: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  model: Schema.optionalKey(Schema.String),
+});
+export type FreeModelCheck = typeof FreeModelCheck.Type;
+
 /** Match only fixed free-catalog endpoints, including profiles saved before baseUrl was explicit. */
 export function freeCatalogService(instance: ProviderInstanceConfig | undefined) {
   const config = instance?.config;

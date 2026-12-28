@@ -188,7 +188,7 @@ import {
   ProviderUploadFeedbackResult,
 } from "./provider.ts";
 import { ProviderInstanceId, ProviderInstanceMutation } from "./providerInstance.ts";
-import { GatewayConnectInput } from "./gatewayPresets.ts";
+import { FreeModelCheck, GatewayConnectInput } from "./gatewayPresets.ts";
 import {
   GuestShareCreateError,
   GuestShareCreateInput,
@@ -983,7 +983,10 @@ const WsServerUpdateSettingsRpc = Rpc.make(WS_METHODS.serverUpdateSettings, {
     refreshFreeModels: Schema.optionalKey(Schema.Boolean),
     gatewayConnection: Schema.optionalKey(GatewayConnectInput),
   }),
-  success: ServerSettings,
+  success: Schema.Struct({
+    ...ServerSettings.fields,
+    freeModelChecks: Schema.optionalKey(Schema.Array(FreeModelCheck)),
+  }),
   error: Schema.Union([ServerSettingsError, EnvironmentAuthorizationError]),
 });
 

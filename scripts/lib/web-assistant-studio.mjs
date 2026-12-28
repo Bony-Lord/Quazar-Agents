@@ -7,7 +7,7 @@ import {
   saveLayout,
   validateLayout,
 } from "./web-assistant-layout.mjs";
-import { sites, webConversationUrl } from "./web-assistant-runner.mjs";
+import { resolveWebSite, webConversationUrl } from "./web-assistant-runner.mjs";
 
 const { pathToFileURL } = NodeURL;
 const { setTimeout: delay } = NodeTimersPromises;
@@ -488,7 +488,7 @@ export function mountStudio({ origin, name, roles, saved, expanded }) {
 }
 
 export async function connectStudio(page, site, { expanded = true, root, onSaved } = {}) {
-  const config = sites[site];
+  const config = await resolveWebSite(site, root);
   const origin = new URL(config.url).origin;
   const cdp = await page.context().newCDPSession(page);
   let contextId;
@@ -548,7 +548,7 @@ export async function openWebStudio(
   site,
   { expanded = true, conversationUrl, signal, root, open = openSiteBrowser, onReady } = {},
 ) {
-  if (!Object.hasOwn(sites, site)) throw Error("Неизвестный веб-чат.");
+  const config = await resolveWebSite(site, root);
   signal?.throwIfAborted();
   const context = await open(site, { headless: false, root });
   const close = () => context.close().catch(() => {});
@@ -558,7 +558,7 @@ export async function openWebStudio(
     const page = context.pages()[0] ?? (await context.newPage());
     const studio = await connectStudio(page, site, { expanded, root });
     await page
-      .goto(webConversationUrl(site, conversationUrl) ?? sites[site].url, {
+      .goto(webConversationUrl(site, conversationUrl, config) ?? config.url, {
         waitUntil: "domcontentloaded",
         timeout: 40_000,
       })

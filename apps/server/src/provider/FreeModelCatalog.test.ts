@@ -377,6 +377,10 @@ it.effect(
       const existing = { driver: ProviderDriverKind.make("codex"), enabled: true };
       yield* Effect.gen(function* () {
         const settings = yield* installFreeModels();
+        expect(settings.freeModelChecks).toEqual([
+          { service: "kilo", status: "connected", count: 2, model: "kilo-auto/free" },
+          { service: "zen", status: "limited", count: 1, model: "big-pickle" },
+        ]);
         expect(settings.providerInstances[main]).toEqual(existing);
         expect(settings.providerInstances[id]).toMatchObject({
           driver: "acpRegistry",
@@ -397,7 +401,12 @@ it.effect(
           instanceId: id,
           instance: { ...settings.providerInstances[id]!, enabled: false },
         });
-        yield* Effect.flip(installFreeModels());
+        const checkedAgain = yield* installFreeModels();
+        expect(checkedAgain.freeModelChecks.map((entry) => entry.status)).toEqual([
+          "skipped",
+          "limited",
+        ]);
+        expect(yield* service.getSettings).not.toHaveProperty("freeModelChecks");
         expect((yield* service.getSettings).providerInstances[id]?.enabled).toBe(false);
         expect(requests.filter((s) => s.startsWith("POST") && s.includes("kilo.ai"))).toHaveLength(
           1,

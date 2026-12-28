@@ -2772,11 +2772,18 @@ export const layerWsRpc = (
                 detail: "Connect the gateway in a separate settings request.",
               });
             }
-            const connected = yield* (
-              gatewayConnection === undefined
-                ? installFreeChatModels()
-                : connectGatewayPreset(gatewayConnection)
-            ).pipe(Effect.provide(FetchHttpClient.layer));
+            if (gatewayConnection === undefined) {
+              const { freeModelChecks, ...settings } = yield* installFreeChatModels().pipe(
+                Effect.provide(FetchHttpClient.layer),
+              );
+              return {
+                ...ServerSettings.redactServerSettingsForClient(settings, settingsClient),
+                freeModelChecks,
+              };
+            }
+            const connected = yield* connectGatewayPreset(gatewayConnection).pipe(
+              Effect.provide(FetchHttpClient.layer),
+            );
             return ServerSettings.redactServerSettingsForClient(connected, settingsClient);
           }
           const deviceHosts = patch.deviceHosts

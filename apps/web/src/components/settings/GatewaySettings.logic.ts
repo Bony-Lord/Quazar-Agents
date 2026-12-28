@@ -4,6 +4,10 @@ import {
   gatewayServices,
   normalizeGatewayBaseUrl,
   gatewayModelIds,
+  FREE_CHAT_SERVICES,
+  freeCatalogService,
+  isAnonymousFreeModel,
+  isFreeOpenRouterModel,
   GIGACHAT_PERSONAL_MODELS,
   LOCAL_OPENAI_COMPATIBLE_BASE_URL,
   REMOTE_GATEWAYS,
@@ -15,6 +19,42 @@ import {
 
 export type ApiChoice = GatewayServiceId | "gigachat" | "loopback";
 export type ApiAccounts = Readonly<Record<string, ProviderInstanceConfig>>;
+
+export function freeModelMatches(accounts: ApiAccounts, query: string) {
+  const terms = query.toLowerCase().trim().split(/\s+/u).filter(Boolean);
+  const matches = new Map<string, { service: string; model: string }>();
+  for (const account of Object.values(accounts)) {
+    if (
+      !account.enabled ||
+      account.hidden ||
+      account.freeAccountPaused ||
+      account.accountTier !== "free"
+    )
+      continue;
+    const source = freeCatalogService(account);
+    if (!source) continue;
+    const service =
+      source === "openrouter-free"
+        ? REMOTE_GATEWAYS[source].label
+        : FREE_CHAT_SERVICES[source].label;
+    const config = account.config as { customModels?: unknown };
+    if (!Array.isArray(config.customModels)) continue;
+    for (const model of gatewayModelIds(
+      config.customModels.filter((v): v is string => typeof v === "string"),
+    )) {
+      if (
+        source === "openrouter-free"
+          ? !isFreeOpenRouterModel(model)
+          : !isAnonymousFreeModel(source, model)
+      )
+        continue;
+      const key = service + " " + model;
+      if (terms.every((term) => key.toLowerCase().includes(term)))
+        matches.set(key, { service, model });
+    }
+  }
+  return [...matches.values()];
+}
 
 export function apiDefaults(choice: ApiChoice) {
   if (choice === "loopback")

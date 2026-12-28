@@ -17,6 +17,7 @@ import { ModelComparison } from "./ModelComparison";
 import { accountTemplate, apiDefaults, type ApiAccountTemplate } from "./GatewaySettings.logic";
 import {
   isWebChatInstance,
+  isProviderQuotaProfile,
   isManagedDriverAllowed,
   freeCatalogService,
   AuthSettingsWriteScope,
@@ -701,6 +702,7 @@ export function EnvironmentProviderSettings({
   const [accountDriver, setAccountDriver] = useState<ProviderDriverKind>();
   const [isAddCodexAccountOpen, setIsAddCodexAccountOpen] = useState(false);
   const [showHiddenProviders, setShowHiddenProviders] = useState(false);
+  const [showHiddenAccounts, setShowHiddenAccounts] = useState(false);
   const [showProviderSettings, setShowProviderSettings] = useState(targetInstanceId === undefined);
   const [changingVisibility, setChangingVisibility] = useState(false);
   const [quickQuotaLogin, setQuickQuotaLogin] = useState<ServerProvider | null>(null);
@@ -838,8 +840,18 @@ export function EnvironmentProviderSettings({
     ProviderDriverKind,
     Array<[ProviderInstanceId, ProviderInstanceConfig]>
   >();
+  const hiddenAccounts: InstanceRow[] = [];
   for (const [rawId, instance] of Object.entries(settings.providerInstances ?? {})) {
+    if (isProviderQuotaProfile(instance)) continue;
     const driver = instance.driver;
+    if (instance.hidden) {
+      hiddenAccounts.push({
+        instanceId: rawId as ProviderInstanceId,
+        explicitInstance: instance,
+        driver,
+        isDefault: rawId === defaultInstanceIdForDriver(driver),
+      });
+    }
     const list = instancesByDriver.get(driver) ?? [];
     list.push([rawId as ProviderInstanceId, instance]);
     instancesByDriver.set(driver, list);
@@ -852,6 +864,16 @@ export function EnvironmentProviderSettings({
   );
 
   const lookup = new Map(serverProviders.map((provider) => [provider.instanceId, provider]));
+  const hiddenSearch = accountSearch.trim().toLowerCase();
+  const matchingHiddenAccounts =
+    showHiddenAccounts && hiddenSearch
+      ? hiddenAccounts.filter(({ instanceId, explicitInstance, driver }) =>
+          [instanceId, driver, explicitInstance?.displayName, lookup.get(instanceId)?.auth.email]
+            .join(" ")
+            .toLowerCase()
+            .includes(hiddenSearch),
+        )
+      : hiddenAccounts;
   const rows: InstanceRow[] = [];
   let hiddenAccountCount = 0;
   const isVisibleInstance = (
@@ -1052,7 +1074,7 @@ export function EnvironmentProviderSettings({
         if (confirmed._tag !== "Success" || !confirmed.value) return false;
       }
       const updateResult = await persistProviderInstance({
-        operation: "remove",
+        operation: instance.hidden ? "removeHidden" : "remove",
         instanceId,
       });
       if (updateResult._tag === "Failure") {
@@ -1143,7 +1165,8 @@ export function EnvironmentProviderSettings({
   const connectWeb = async (another = false) => {
     const webId = another ? ProviderInstanceId.make("web-ai-" + randomUUID()) : activeWebId;
     const webInstance = settings.providerInstances[webId];
-    if (connectingWeb || !canManageProviders || readOnly || !window.desktopBridge?.webChat) return;
+    if (connectingWeb || !canManageProviders || readOnly || !window.desktopBridge?.webChat)
+      return false;
     setConnectingWeb(true);
     try {
       const { script, runtime, error } = await window.desktopBridge.webChat({
@@ -1210,12 +1233,14 @@ export function EnvironmentProviderSettings({
         title: uiText("Web chats connected"),
         description: uiText("Choose a site and open the layout editor."),
       });
+      return true;
     } catch (cause) {
       toastManager.add({
         type: "error",
         title: uiText("Could not connect web chats"),
         description: cause instanceof Error ? cause.message : uiText("Check provider access."),
       });
+      return false;
     } finally {
       setConnectingWeb(false);
     }
@@ -1301,14 +1326,30 @@ export function EnvironmentProviderSettings({
   const selectedAddAction = selectedRow && addAccountAction(selectedRow);
 
   const changeAccountVisibility = async (row: InstanceRow) => {
-    if (readOnly || changingVisibility) return;
+    if (readOnly || !canManageProviders || changingVisibility) return;
     const instance = row.explicitInstance ?? { driver: row.driver };
     setChangingVisibility(true);
     try {
-      const hidden = !instance.hidden;
+      if (instance.hidden) {
+        const result = await persistProviderInstance({
+          operation: "restoreHidden",
+          instanceId: row.instanceId,
+        });
+        if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+          const error = squashAtomCommandFailure(result);
+          toastManager.add({
+            type: "error",
+            title: uiText("Could not restore the account"),
+            description:
+              error instanceof Error
+                ? uiText(error.message)
+                : uiText("The settings update failed."),
+          });
+        }
+        return;
+      }
       if (
-        (await persistInstance(row.instanceId, { ...instance, hidden })) &&
-        hidden &&
+        (await persistInstance(row.instanceId, { ...instance, hidden: true })) &&
         selectedRow?.instanceId === row.instanceId
       ) {
         setShowProviderSettings(true);
@@ -1648,6 +1689,79 @@ export function EnvironmentProviderSettings({
                       </option>
                     ))}
                   </select>
+                  {hiddenAccounts.length > 0 && (
+                    <>
+                      <button
+                        type="button"
+                        aria-expanded={showHiddenAccounts}
+                        className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-xs hover:bg-muted/40 aria-expanded:bg-muted"
+                        onClick={() => setShowHiddenAccounts((value) => !value)}
+                      >
+                        {uiFormat("Hidden accounts ({0})", [hiddenAccounts.length])}
+                        <span aria-hidden>{showHiddenAccounts ? "−" : "+"}</span>
+                      </button>
+                      {showHiddenAccounts && (
+                        <ul className="divide-y divide-border/60 rounded-md border border-border/60">
+                          {!matchingHiddenAccounts.length && (
+                            <li className="p-2 text-xs text-muted-foreground">
+                              {uiText("No matching accounts")}
+                            </li>
+                          )}
+                          {matchingHiddenAccounts.map((row) => {
+                            const instance = row.explicitInstance!;
+                            const name = providerInstanceName(instance);
+                            const disabled =
+                              readOnly ||
+                              !canManageProviders ||
+                              changingVisibility ||
+                              removingProvider;
+                            return (
+                              <li key={row.instanceId} className="space-y-1 px-2 py-2 text-xs">
+                                <div className="wrap-anywhere font-medium">{name}</div>
+                                <div className="wrap-anywhere text-2xs text-muted-foreground">
+                                  {lookup.get(row.instanceId)?.auth.email || row.instanceId}
+                                </div>
+                                {!resolveProviderInstanceEnabled(instance) && (
+                                  <div className="text-2xs text-muted-foreground">
+                                    {uiText("Restoring keeps this account disabled.")}
+                                  </div>
+                                )}
+                                <div className="flex flex-wrap gap-1">
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    aria-label={uiFormat("Restore {0}", [name])}
+                                    disabled={disabled}
+                                    onClick={() => void changeAccountVisibility(row)}
+                                  >
+                                    {uiText("Restore")}
+                                  </Button>
+                                  {!row.isDefault && (
+                                    <Button
+                                      size="sm"
+                                      variant="ghost-destructive"
+                                      aria-label={uiFormat("Delete {0}", [name])}
+                                      disabled={disabled}
+                                      onClick={async () => {
+                                        setChangingVisibility(true);
+                                        try {
+                                          await deleteInstance(row.instanceId, instance);
+                                        } finally {
+                                          setChangingVisibility(false);
+                                        }
+                                      }}
+                                    >
+                                      {uiText("Delete")}
+                                    </Button>
+                                  )}
+                                </div>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      )}
+                    </>
+                  )}
                   {hiddenAccountCount > 0 && (
                     <button
                       type="button"
@@ -2064,7 +2178,13 @@ export function EnvironmentProviderSettings({
                 key={activeWebId}
                 profileId={activeWebId}
                 environmentId={environmentId}
-                disabled={readOnly || !canManageProviders || connectingWeb}
+                connect={activeWebInstance?.enabled ? undefined : () => connectWeb()}
+                disabled={
+                  readOnly ||
+                  !canManageProviders ||
+                  connectingWeb ||
+                  (!activeWebInstance && !canAddProvider)
+                }
               />
             }
           />

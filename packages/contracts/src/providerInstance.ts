@@ -115,6 +115,18 @@ export const ProviderInstanceConfig = Schema.Struct({
 });
 export type ProviderInstanceConfig = typeof ProviderInstanceConfig.Type;
 
+/** Separate quota sign-ins belong to their parent account, never to the list of user logins. */
+export function isProviderQuotaProfile(instance: ProviderInstanceConfig): boolean {
+  const { config } = instance;
+  return (
+    instance.driver === "codex" &&
+    typeof config === "object" &&
+    config !== null &&
+    "usageProfile" in config &&
+    config.usageProfile === true
+  );
+}
+
 export const ProviderInstanceMutation = Schema.Union([
   Schema.Struct({
     operation: Schema.Literal("create"),
@@ -127,7 +139,7 @@ export const ProviderInstanceMutation = Schema.Union([
     instance: ProviderInstanceConfig,
   }),
   Schema.Struct({
-    operation: Schema.Literal("remove"),
+    operation: Schema.Literals(["remove", "restoreHidden", "removeHidden"]),
     instanceId: ProviderInstanceId,
   }),
 ]);

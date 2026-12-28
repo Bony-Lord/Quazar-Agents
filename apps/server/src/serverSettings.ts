@@ -13,6 +13,7 @@ import {
   type ProviderInstanceMutation,
   defaultInstanceIdForDriver,
   isProviderDriverKind,
+  isProviderQuotaProfile,
   ProviderDriverKind,
   ProviderInstanceId,
   resolveProviderInstanceEnabled,
@@ -260,6 +261,13 @@ export function applyProviderInstanceMutation(
   }
   const id = mutation.instanceId;
   const entry = Object.hasOwn(providerInstances, id) ? providerInstances[id] : undefined;
+  if (mutation.operation !== "remove") {
+    if (!entry?.hidden || isProviderQuotaProfile(entry)) return settings;
+    if (mutation.operation === "restoreHidden") {
+      providerInstances[id] = { ...entry, hidden: false };
+      return { ...settings, providerInstances };
+    }
+  }
   delete providerInstances[id];
   // A default slot is reset. Real account removal also clears settings that target it.
   if (!entry || id === defaultInstanceIdForDriver(entry.driver)) {
@@ -278,32 +286,55 @@ export function applyProviderInstanceMutation(
   delete providerRuntimeModeDefaults[id];
   const projectSettingsOverrides = { ...settings.projectSettingsOverrides };
   for (const [rawId, project] of Object.entries(projectSettingsOverrides)) {
-    if (!project?.providerInstances || !Object.hasOwn(project.providerInstances, id)) continue;
-    const providerOverrides = { ...project.providerInstances };
-    delete providerOverrides[id];
-    projectSettingsOverrides[ProjectId.make(rawId)] = {
-      ...project,
-      providerInstances: providerOverrides,
-    };
+    if (!project) continue;
+    const remaining = { ...project };
+    if (project.providerInstances && Object.hasOwn(project.providerInstances, id)) {
+      const providerOverrides = { ...project.providerInstances };
+      delete providerOverrides[id];
+      remaining.providerInstances = providerOverrides;
+    }
+    for (const key of [
+      "defaultModelSelection",
+      "textGenerationModelSelection",
+      "sourceControlWriterModelSelection",
+      "reviewGuideModelSelection",
+    ] as const) {
+      if (project[key]?.instanceId === id) delete remaining[key];
+    }
+    projectSettingsOverrides[ProjectId.make(rawId)] = remaining;
   }
+  const providerModelPreferences = settings.providerModelPreferences && {
+    ...settings.providerModelPreferences,
+  };
+  if (providerModelPreferences) delete providerModelPreferences[id];
   const updated = {
     ...settings,
     providerInstances,
     providerRuntimeModeDefaults,
     projectSettingsOverrides,
-    defaultModelSelection:
-      settings.defaultModelSelection?.instanceId === id ? null : settings.defaultModelSelection,
-    fallbackModelSelection:
-      settings.fallbackModelSelection?.instanceId === id ? null : settings.fallbackModelSelection,
+    providerModelPreferences,
+    favorites: settings.favorites?.filter((item) => item.provider !== id) ?? null,
   };
+  for (const key of [
+    "defaultModelSelection",
+    "fallbackModelSelection",
+    "speechPostProcessingModelSelection",
+    "sourceControlWriterModelSelection",
+    "reviewGuideModelSelection",
+    "pullRequestRankingModelSelection",
+  ] as const) {
+    if (updated[key]?.instanceId === id) updated[key] = null;
+  }
+  if (updated.webAssistantRepairSelection?.instanceId === id)
+    delete updated.webAssistantRepairSelection;
+  if (
+    updated.textGenerationModelSelection.instanceId === id &&
+    !Object.hasOwn(updated.textGenerators, id)
+  )
+    updated.textGenerationModelSelection = DEFAULT_SERVER_SETTINGS.textGenerationModelSelection;
   const quotaId = entry.driver === "codex" ? codexQuotaInstanceId(id) : undefined;
   const quota = quotaId === undefined ? undefined : providerInstances[quotaId];
-  return quotaId &&
-    quota?.driver === "codex" &&
-    typeof quota.config === "object" &&
-    quota.config !== null &&
-    "usageProfile" in quota.config &&
-    quota.config.usageProfile === true
+  return quotaId && quota && isProviderQuotaProfile(quota)
     ? applyProviderInstanceMutation(updated, { operation: "remove", instanceId: quotaId })
     : updated;
 }
@@ -346,7 +377,38 @@ function ensureProviderInstanceMutationAllowed(
   settings: ServerSettings,
   mutation: ProviderInstanceMutation,
   settingsPath: string,
+  patch: ServerSettingsPatch,
+  expected?: ProviderInstanceConfig | null,
 ): Effect.Effect<void, ServerSettingsError> {
+  if (
+    expected !== undefined &&
+    !Equal.equals(settings.providerInstances[mutation.instanceId] ?? null, expected)
+  )
+    return Effect.fail(
+      new ServerSettingsError({
+        settingsPath,
+        operation: "stale-provider-instance",
+        providerInstanceId: mutation.instanceId,
+      }),
+    );
+  if (mutation.operation === "restoreHidden" || mutation.operation === "removeHidden") {
+    const entry = settings.providerInstances[mutation.instanceId];
+    if (
+      !entry?.hidden ||
+      isProviderQuotaProfile(entry) ||
+      patch.providerInstances !== undefined ||
+      (mutation.operation === "removeHidden" &&
+        mutation.instanceId === defaultInstanceIdForDriver(entry.driver))
+    ) {
+      return Effect.fail(
+        new ServerSettingsError({
+          settingsPath,
+          operation: "stale-provider-instance",
+          providerInstanceId: mutation.instanceId,
+        }),
+      );
+    }
+  }
   if (
     mutation.operation === "create" &&
     Object.hasOwn(settings.providerInstances, mutation.instanceId)
@@ -381,6 +443,8 @@ export class ServerSettingsService extends Context.Service<
     readonly updateProviderInstance: (
       mutation: ProviderInstanceMutation,
       patch?: ServerSettingsPatch,
+      /** Local catalog writes compare the pre-fetch row inside the writer lock. Null requires an empty slot. */
+      expected?: ProviderInstanceConfig | null,
     ) => Effect.Effect<ServerSettings, ServerSettingsError>;
 
     readonly withSettingsSnapshot: <A, E, R>(
@@ -444,10 +508,16 @@ const makeTest = Effect.fn("serverSettings.makeTest")(function* (
       updateTestSettings((currentSettings) =>
         Effect.succeed(applyServerSettingsPatch(currentSettings, patch)),
       ),
-    updateProviderInstance: (mutation, patch = {}) =>
+    updateProviderInstance: (mutation, patch = {}, expected) =>
       updateTestSettings((currentSettings) =>
         Effect.gen(function* () {
-          yield* ensureProviderInstanceMutationAllowed(currentSettings, mutation, "test settings");
+          yield* ensureProviderInstanceMutationAllowed(
+            currentSettings,
+            mutation,
+            "test settings",
+            patch,
+            expected,
+          );
           const patched = applyServerSettingsPatch(currentSettings, patch);
           return applyProviderInstanceMutation(patched, mutation);
         }),
@@ -1691,15 +1761,27 @@ const make = Effect.gen(function* () {
           Effect.as(applyServerSettingsPatch(current, patch)),
         ),
       ),
-    updateProviderInstance: (mutation, patch = {}) =>
+    updateProviderInstance: (mutation, patch = {}, expected) =>
       updateAndPersistSettings(
         patch,
         (current) =>
           Effect.gen(function* () {
             yield* ensureSecretProviderWritesAllowed(patch, settingsPath);
-            yield* ensureProviderInstanceMutationAllowed(current, mutation, settingsPath);
+            // Catalog work starts from an effective snapshot. Compare the same representation,
+            // including stored credentials, only when the persisted row alone cannot decide.
+            const comparable =
+              expected && !Equal.equals(current.providerInstances[mutation.instanceId], expected)
+                ? toEffective(yield* materializeSettingsSecrets(current))
+                : current;
+            yield* ensureProviderInstanceMutationAllowed(
+              comparable,
+              mutation,
+              settingsPath,
+              patch,
+              expected,
+            );
             if (
-              mutation.operation !== "remove" &&
+              "instance" in mutation &&
               mutation.instance.expiresAt !== undefined &&
               (mutation.instance.driver !== "codex" ||
                 mutation.instanceId === "codex" ||
@@ -1714,7 +1796,9 @@ const make = Effect.gen(function* () {
             const patched = applyServerSettingsPatch(current, patch);
             return applyProviderInstanceMutation(patched, mutation);
           }),
-        mutation.operation === "remove" ? mutation.instanceId : undefined,
+        mutation.operation === "remove" || mutation.operation === "removeHidden"
+          ? mutation.instanceId
+          : undefined,
       ),
     withSettingsSnapshot,
     get streamChanges() {

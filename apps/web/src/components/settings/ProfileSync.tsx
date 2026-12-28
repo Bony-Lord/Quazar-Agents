@@ -495,7 +495,7 @@ export function ProfileSyncForm({ ru, settings, sync, apply, environmentId }: Pr
                       ? t("Новый, выключен", "New, disabled")
                       : t("Обновить название", "Rename")}{" "}
                     · {change.instanceId}
-                    {change.operation !== "remove" &&
+                    {"instance" in change &&
                       change.instance.displayName &&
                       " · " + change.instance.displayName}
                   </li>

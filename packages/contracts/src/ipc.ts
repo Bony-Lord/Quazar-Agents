@@ -5,6 +5,7 @@ import type { PreviewCaptureFailureEncoded } from "./previewCapture.ts";
 import { SnapShotSource } from "./chatAttachment.ts";
 import { EnvironmentId, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
 import { BrowserProfileId } from "./browserProfile.ts";
+import { isWebChatInstance } from "./providerInstance.ts";
 import type {
   BrowserImportResult,
   BrowserImportSource,
@@ -1308,6 +1309,50 @@ export const DesktopProfileSyncResult = Schema.Union([
 ]);
 export type DesktopProfileSyncResult = typeof DesktopProfileSyncResult.Type;
 
+const webProfileId = Schema.String.check(Schema.makeFilter(isWebChatInstance));
+const customWebSiteId = Schema.String.check(Schema.isPattern(/^custom-[a-f0-9]{24}$/u));
+const webSiteName = Schema.String.check(Schema.isMaxLength(70));
+const webSiteUrl = Schema.String.check(Schema.isMaxLength(2048));
+export const DesktopWebChatRequest = Schema.Union([
+  Schema.Struct({
+    mode: Schema.Literals(["open", "layout", "setup"]),
+    site: Schema.Union([
+      Schema.Literals(["chatgpt", "gemini", "qwen", "deepseek", "glm", "grok"]),
+      customWebSiteId,
+    ]),
+    profileId: Schema.optionalKey(webProfileId),
+  }),
+  Schema.Struct({ mode: Schema.Literal("sites"), profileId: webProfileId }),
+  Schema.Struct({
+    mode: Schema.Literal("addSite"),
+    profileId: webProfileId,
+    name: webSiteName,
+    url: webSiteUrl,
+  }),
+  Schema.Struct({
+    mode: Schema.Literal("removeSite"),
+    profileId: webProfileId,
+    site: customWebSiteId,
+  }),
+]);
+export type DesktopWebChatRequest = typeof DesktopWebChatRequest.Type;
+export const DesktopWebChatSite = Schema.Struct({
+  id: customWebSiteId,
+  name: webSiteName,
+  url: webSiteUrl,
+  mapped: Schema.Boolean,
+});
+export type DesktopWebChatSite = typeof DesktopWebChatSite.Type;
+export const DesktopWebChatResult = Schema.Struct({
+  changed: Schema.Boolean,
+  selected: Schema.optionalKey(customWebSiteId),
+  sites: Schema.optionalKey(Schema.Array(DesktopWebChatSite)),
+  script: Schema.optionalKey(Schema.String),
+  runtime: Schema.optionalKey(Schema.String),
+  error: Schema.optionalKey(Schema.String),
+});
+export type DesktopWebChatResult = typeof DesktopWebChatResult.Type;
+
 export interface DesktopBridge {
   profileGitHubAccount?: () => Promise<{ login: string } | { error: "cli" | "github" }>;
   syncProfile?: (request: DesktopProfileSyncRequest) => Promise<DesktopProfileSyncResult>;
@@ -1412,17 +1457,8 @@ export interface DesktopBridge {
   receiveProviderAuthCallback: (authorizationUrl: string) => Promise<string>;
   cancelProviderAuthCallback: (authorizationUrl: string) => Promise<void>;
   openExternal: (url: string) => Promise<boolean>;
-  /** Open a supported web chat in an isolated browser profile, or locate the bundled ACP entry. */
-  webChat?: (input: {
-    readonly site: string;
-    readonly mode: "open" | "layout" | "setup";
-    readonly profileId?: string;
-  }) => Promise<{
-    readonly changed: boolean;
-    readonly script?: string;
-    readonly runtime?: string;
-    readonly error?: string;
-  }>;
+  /** Manage web chats and their isolated browser profiles on this desktop. */
+  webChat?: (input: DesktopWebChatRequest) => Promise<DesktopWebChatResult>;
   /** Opens a private browser window to choose another account without shared cookies. */
   openRegularExternal?: (url: string) => Promise<boolean>;
   openPrivateExternal?: (url: string) => Promise<boolean>;

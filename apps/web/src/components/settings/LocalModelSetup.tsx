@@ -58,16 +58,21 @@ export function LocalModelSetup({
   useEffect(() => {
     if (!setup || pending?.action !== "pull") return;
     let live = true;
-    const id = window.setInterval(() => {
+    let timer: number;
+    const poll = () => {
       void setup({ action: "pullStatus" })
         .then((data) => {
           if (live && data.pulling === pending.model) setProgress(data.progress);
         })
-        .catch(() => undefined);
-    }, 1000);
+        .catch(() => undefined)
+        .finally(() => {
+          if (live) timer = window.setTimeout(poll, 1000);
+        });
+    };
+    timer = window.setTimeout(poll, 1000);
     return () => {
       live = false;
-      window.clearInterval(id);
+      window.clearTimeout(timer);
     };
   }, [setup, pending]);
   if (!setup) return null;
@@ -219,7 +224,15 @@ export function LocalModelSetup({
               {pulling ? (
                 <>
                   <span className="text-xs">
-                    {progress === undefined ? t("Ожидание…", "Waiting…") : progress + "%"}
+                    {progress === undefined
+                      ? t("Обработка файлов…", "Processing files…")
+                      : t("Текущий файл", "Current file") +
+                        " · " +
+                        progress.toLocaleString(ru ? "ru" : "en", {
+                          minimumFractionDigits: 1,
+                          maximumFractionDigits: 1,
+                        }) +
+                        "%"}
                   </span>
                   <Button
                     size="sm"

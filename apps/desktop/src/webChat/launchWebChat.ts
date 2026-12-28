@@ -1,7 +1,29 @@
 // @effect-diagnostics nodeBuiltinImport:off -- Electron's Node child uses a bidirectional IPC channel.
 import * as NodeChildProcess from "node:child_process";
+import * as NodeURL from "node:url";
+import type { DesktopWebChatRequest, DesktopWebChatResult } from "@t3tools/contracts";
 
 const active = new Set<string>();
+
+export async function configureWebChatSites(
+  modulePath: string,
+  input: Extract<DesktopWebChatRequest, { mode: "sites" | "addSite" | "removeSite" }>,
+): Promise<DesktopWebChatResult> {
+  if (input.mode === "removeSite" && active.has(input.profileId + "/" + input.site))
+    return { changed: false, error: "Сначала закройте окно этого сайта." };
+  try {
+    // Load only MT's bundled module. The renderer never supplies a module or filesystem path.
+    const api: { configureWebSites: (value: typeof input) => Promise<DesktopWebChatResult> } =
+      await import(NodeURL.pathToFileURL(modulePath).href);
+    return await api.configureWebSites(input);
+  } catch (error) {
+    const message =
+      error instanceof Error && !("code" in error)
+        ? error.message
+        : "Не удалось обновить список веб-чатов.";
+    return { changed: false, error: message };
+  }
+}
 
 /** One profile per site. The helper owns its Chrome child and closes it on IPC disconnect. */
 export async function launchWebChat(

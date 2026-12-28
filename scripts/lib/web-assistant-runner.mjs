@@ -7,6 +7,7 @@ import * as NodeReadline from "node:readline";
 import * as NodeTimersPromises from "node:timers/promises";
 import * as NodeURL from "node:url";
 import { readLayout, runMappedWebAssistant } from "./web-assistant-layout.mjs";
+import { readWebSite } from "./web-assistant-sites.mjs";
 
 export const sites = {
   chatgpt: {
@@ -113,15 +114,26 @@ const conversationPaths = {
   grok: /^\/(?:c|chat)\/[a-z0-9-]+\/?$/i,
 };
 
-export function webConversationUrl(site, value) {
-  if (!value || !Object.hasOwn(sites, site)) return undefined;
+export async function resolveWebSite(site, root) {
+  const config = Object.hasOwn(sites, site) ? sites[site] : await readWebSite(site, root);
+  if (!config) throw Error("Неизвестный веб-чат.");
+  return config;
+}
+
+export function webConversationUrl(
+  site,
+  value,
+  config = Object.hasOwn(sites, site) ? sites[site] : undefined,
+) {
+  if (!value || !config) return undefined;
+  const path = conversationPaths[site] ?? /^\/(?:c|chat|conversation|thread)\/[a-z0-9_-]+\/?$/iu;
   const url = URL.parse(value);
   if (
     !url ||
     url.username ||
     url.password ||
-    url.origin !== new URL(sites[site].url).origin ||
-    !conversationPaths[site].test(url.pathname)
+    url.origin !== new URL(config.url).origin ||
+    !path.test(url.pathname)
   )
     return undefined;
   return url.origin + url.pathname;
@@ -499,8 +511,7 @@ export async function runConfiguredWebAssistant(
   input,
   { signal, conversationUrl, attachments, model, root, open } = {},
 ) {
-  if (!Object.hasOwn(sites, site)) throw Error("Неизвестный веб-чат.");
-  const config = sites[site];
+  const config = await resolveWebSite(site, root);
   try {
     const layout = await readLayout(site, config.url, root);
     if (layout) {
@@ -515,18 +526,21 @@ export async function runConfiguredWebAssistant(
         model,
         open,
         root,
-        url: webConversationUrl(site, conversationUrl) ?? config.url,
+        url: webConversationUrl(site, conversationUrl, config) ?? config.url,
       });
       return {
         ...result,
         site,
         mapped: true,
         ...(result.answer ? { answer: normalizeWebAssistantAnswer(result.answer) } : {}),
-        conversationUrl: webConversationUrl(site, result.conversationUrl),
+        conversationUrl: webConversationUrl(site, result.conversationUrl, config),
       };
     }
     if (model) throw Error("Модель больше не привязана к этому сайту. Обновите разметку.");
-    if (process.env.MT_WEB_AI_PROFILE && process.env.MT_WEB_AI_PROFILE !== "web-ai")
+    if (
+      !Object.hasOwn(sites, site) ||
+      (process.env.MT_WEB_AI_PROFILE && process.env.MT_WEB_AI_PROFILE !== "web-ai")
+    )
       throw Error(
         "Для отдельного аккаунта откройте @layout и сохраните разметку сайта перед отправкой.",
       );
