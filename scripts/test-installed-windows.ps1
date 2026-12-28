@@ -10,7 +10,10 @@ if (!$IsWindows -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:GITHUB_
     throw 'The installation and upgrade checks require a fresh GitHub-hosted Windows runner.'
 }
 $release = (Resolve-Path -LiteralPath $ReleaseDirectory).Path
-$homeDir = Join-Path $env:RUNNER_TEMP "mt-lifecycle-$Scenario"
+# NSIS starts the new app via the shell (StdUtils.ExecShellAsUser). The
+# shell need not inherit the temporary T3CODE_HOME from the old process.
+# Use the disposable account's empty default home for all three launches.
+$homeDir = Join-Path $env:USERPROFILE '.mt'
 $exe = Join-Path $env:LOCALAPPDATA 'Programs/MTCode/MT Code.exe'
 if ((Test-Path -LiteralPath $homeDir) -or (Test-Path -LiteralPath $exe) -or (Get-Process -Name 'MT Code' -ErrorAction SilentlyContinue)) {
     throw 'Expected a fresh machine with no previous MT installation or test profile.'
@@ -55,20 +58,31 @@ if ($Scenario -eq 'clean') {
 # Waiting for the updater's own relaunch is essential. Launching the executable
 # ourselves here could mask a successful replacement followed by a startup crash.
 $deadline = [DateTime]::UtcNow.AddMinutes(3)
-$trace = Join-Path $homeDir 'mt/userdata/logs/desktop.trace.ndjson'
+$trace = Join-Path $homeDir 'userdata/logs/desktop.trace.ndjson'
+$lastObservation = ''
+$observedWindows = 0
 $ready = $null
 do {
-    $candidates = @(Get-Process -Name 'MT Code' -ErrorAction SilentlyContinue | Where-Object {
+    $processes = @(Get-Process -Name 'MT Code' -ErrorAction SilentlyContinue)
+    $product = if (Test-Path -LiteralPath $exe -PathType Leaf) {
+        [System.Diagnostics.FileVersionInfo]::GetVersionInfo($exe).ProductVersion
+    } else { 'installing' }
+    $candidates = @($processes | Where-Object {
         $_.Path -eq $exe -and $_.MainWindowHandle -ne 0 -and $_.Responding
     })
+    $observation = "product=$product, processes=$($processes.Count), responsive=$($candidates.Count), profile trace=$(Test-Path -LiteralPath $trace)"
+    if ($observation -ne $lastObservation) {
+        Write-Output "Waiting for updater launch. $observation"
+        $lastObservation = $observation
+    }
     foreach ($candidate in $candidates) {
-        $product = (Get-Item -LiteralPath $exe).VersionInfo.ProductVersion
+        $observedWindows++
         if ($product -notin @($Version, "$Version.0")) { continue }
         $startMs = ([DateTimeOffset]$candidate.StartTime).ToUnixTimeMilliseconds()
         if (Test-Path -LiteralPath $trace) {
             $events = Get-Content -LiteralPath $trace -Tail 1500 | Select-String 'desktop.ipc.window.getLocalEnvironmentBootstraps'
             foreach ($event in $events) {
-                $span = $event.Line | ConvertFrom-Json
+                try { $span = $event.Line | ConvertFrom-Json -ErrorAction Stop } catch { continue }
                 if ([long]$span.startTimeUnixNano -ge ($startMs * 1000000L)) {
                     $ready = $candidate
                     break
@@ -78,7 +92,12 @@ do {
     }
     if (!$ready) { Start-Sleep -Milliseconds 500 }
 } while (!$ready -and [DateTime]::UtcNow -lt $deadline)
-if (!$ready) { throw 'The installed update did not automatically relaunch with a responsive window and a connected renderer.' }
+if (!$ready) {
+    $bootstrapCount = if (Test-Path -LiteralPath $trace) {
+        @(Select-String -LiteralPath $trace -SimpleMatch 'desktop.ipc.window.getLocalEnvironmentBootstraps').Count
+    } else { 0 }
+    throw "No automatic restart with a responsive window and connected renderer. $lastObservation, window observations=$observedWindows, total connections=$bootstrapCount"
+}
 Write-Output "Observed the automatic relaunch of $Version after updating $initialVersion."
 # Only this clean runner's own update process can reach this point.
 if (!$ready.CloseMainWindow() -or !$ready.WaitForExit(30000)) {

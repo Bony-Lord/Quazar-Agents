@@ -316,7 +316,7 @@ it("selects across all providers by task and preserves a healthy cached route wh
 it("does not route to shared Codex when the project disables it", () => {
   const result = selectSmartModel({
     ...input,
-    text: "исправь ошибку в проекте Fortnite и добавь тест",
+    text: "исправь ошибку в текущем проекте и добавь тест",
     projectId: ProjectId.make("project"),
     settings: {
       ...input.settings,
@@ -402,17 +402,17 @@ it("skips paid, disabled, exhausted and failed routes and honors actual quota re
 });
 
 it("honors a project provider override before choosing Auto", () => {
-  const fortniteProject = ProjectId.make("00000000-0000-4000-8000-000000000042");
+  const restrictedProject = ProjectId.make("00000000-0000-4000-8000-000000000042");
   const settings = {
     ...input.settings,
     projectSettingsOverrides: {
-      [fortniteProject]: {
+      [restrictedProject]: {
         providerInstances: { free: { enabled: false } },
       },
     },
   };
   expect(
-    selectSmartModel({ ...input, projectId: fortniteProject, settings })?.selection.instanceId,
+    selectSmartModel({ ...input, projectId: restrictedProject, settings })?.selection.instanceId,
   ).toBe("codex");
 });
 

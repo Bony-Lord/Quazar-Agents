@@ -31,7 +31,8 @@ if (
 if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error("Expected a stable version.");
 const upgrading = scenario === "upgrade";
 const timeout = 90_000;
-const t3Home = NodePath.resolve(profile, "mt");
+// Use the very same data root as a launch from the Windows Start menu.
+const t3Home = NodePath.resolve(profile);
 const data = NodePath.join(t3Home, "userdata");
 const marker = "The release opens and shows this thread.";
 const title = "Release launch check";
@@ -166,13 +167,16 @@ async function update(page: Page, target: string) {
 }
 
 if (
-  upgrading &&
-  (!from ||
-    !feed ||
-    process.env.RUNNER_ENVIRONMENT !== "github-hosted" ||
-    Effect.runSync(Effect.service(HostProcess.Platform)) !== "win32")
+  process.env.RUNNER_ENVIRONMENT !== "github-hosted" ||
+  process.env.GITHUB_REPOSITORY !== "Bony-Lord/mtcode" ||
+  Effect.runSync(Effect.service(HostProcess.Platform)) !== "win32" ||
+  !process.env.USERPROFILE ||
+  NodePath.relative(NodePath.join(process.env.USERPROFILE, ".mt"), t3Home) !== ""
 )
-  throw new Error("Only a disposable Windows runner may trigger a real in-place update.");
+  throw new Error(
+    "Installed lifecycle checks require the disposable Windows runner's own MT profile.",
+  );
+if (upgrading && (!from || !feed)) throw new Error("Missing prior version or update feed.");
 if (scenario !== "reopen") {
   // Never reuse, reset or overwrite an existing profile.
   NodeFS.mkdirSync(profile);
