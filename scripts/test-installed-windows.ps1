@@ -99,10 +99,37 @@ if (!$ready) {
     throw "No automatic restart with a responsive window and connected renderer. $lastObservation, window observations=$observedWindows, total connections=$bootstrapCount"
 }
 Write-Output "Observed the automatic relaunch of $Version after updating $initialVersion."
-# Only this clean runner's own update process can reach this point.
-if (!$ready.CloseMainWindow() -or !$ready.WaitForExit(30000)) {
-    throw 'The updated app did not exit cleanly before the next launch.'
+# On Windows the close button leaves the app running in the system tray.
+# Use the default Quit shortcut twice, scoped to the verified window on
+# this disposable desktop. Never inject input into a different window.
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class MtSmokeWindow {
+    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
 }
+'@
+$shell = New-Object -ComObject WScript.Shell
+# Retain a process handle so even a fast exit still has a readable exit code.
+[void]$ready.Handle
+$focusDeadline = [DateTime]::UtcNow.AddSeconds(15)
+do {
+    $ready.Refresh()
+    if ($ready.HasExited) { throw 'The updated app crashed before Quit.' }
+    $handle = $ready.MainWindowHandle
+    if ($handle -ne 0 -and [MtSmokeWindow]::GetForegroundWindow() -eq $handle) { break }
+    [void]$shell.AppActivate([int]$ready.Id)
+    Start-Sleep -Milliseconds 250
+} while ([DateTime]::UtcNow -lt $focusDeadline)
+if ($handle -eq 0 -or [MtSmokeWindow]::GetForegroundWindow() -ne $handle) {
+    throw 'The runner could not focus the updated application for Quit.'
+}
+[System.Windows.Forms.SendKeys]::SendWait('^q^q')
+if (!$ready.WaitForExit(30000) -or $ready.ExitCode -ne 0) {
+    throw 'The updated app did not exit cleanly via the Quit shortcut.'
+}
+Write-Output 'The automatically relaunched app exited cleanly via Ctrl+Q twice.'
 node $check @checkArgs --scenario reopen
 if ($LASTEXITCODE -ne 0) { throw 'Could not reopen the updated app with the original history and preferences.' }
 Write-Output "Update $initialVersion to $Version passed, including automatic relaunch, next launch, chat history and preferences."
