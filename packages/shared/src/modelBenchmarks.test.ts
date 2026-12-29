@@ -26,7 +26,7 @@ it("distinguishes local deployment, free access and unknown model strengths", ()
   });
   expect(local.tags).toContain("Локальная");
   expect(local.detail).toContain("результата Terminal-Bench");
-  const auto = modelInsights({ slug: "mt-auto", driver: "codex", instanceId: "codex" });
+  const auto = modelInsights({ slug: "qagents-auto", driver: "codex", instanceId: "codex" });
   expect(auto.tags).toContain("Все провайдеры");
   expect(auto.tags).not.toContain("Подписка");
   const english = modelInsights({

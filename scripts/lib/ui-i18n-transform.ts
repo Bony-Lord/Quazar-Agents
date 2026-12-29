@@ -208,7 +208,7 @@ export function transformUi(code: string, file: string): { code: string; strings
 
 export function uiLocalizationPlugin(): Plugin {
   return {
-    name: "mtcode:ui-localization",
+    name: "qagents:ui-localization",
     enforce: "pre",
     transform(code, id) {
       const file = id.split("?")[0]!.replaceAll("\\", "/");

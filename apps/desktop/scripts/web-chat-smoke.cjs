@@ -18,7 +18,7 @@ if (!process.versions.electron) {
         USERPROFILE: userData,
       };
       delete env.ELECTRON_RUN_AS_NODE;
-      delete env.MT_WEB_AI_PROFILE;
+      delete env.QAGENTS_WEB_AI_PROFILE;
       const run = spawnSync(require("electron"), ["--user-data-dir=" + userData, __filename], {
         windowsHide: true,
         env,

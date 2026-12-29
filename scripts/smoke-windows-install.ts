@@ -171,10 +171,16 @@ if (
   process.env.GITHUB_REPOSITORY !== "Bony-Lord/Quazar-Agents" ||
   Effect.runSync(Effect.service(HostProcess.Platform)) !== "win32" ||
   !process.env.USERPROFILE ||
-  NodePath.relative(NodePath.join(process.env.USERPROFILE, ".mt"), t3Home) !== ""
+  NodePath.relative(
+    NodePath.join(
+      process.env.USERPROFILE,
+      upgrading && from && /^0\.(?:1\.|2\.0$)/.test(from) ? ".mt" : ".qagents",
+    ),
+    t3Home,
+  ) !== ""
 )
   throw new Error(
-    "Installed lifecycle checks require the disposable Windows runner's own MT profile.",
+    "Installed lifecycle checks require the disposable Windows runner's own Quazar Agents profile.",
   );
 if (upgrading && (!from || !feed)) throw new Error("Missing prior version or update feed.");
 if (scenario !== "reopen") {
@@ -183,7 +189,7 @@ if (scenario !== "reopen") {
   NodeFS.mkdirSync(data, { recursive: true });
   if (upgrading)
     NodeFS.copyFileSync(
-      NodePath.join(import.meta.dirname, "fixtures", "desktop-launch", "mt-statev2.sqlite"),
+      NodePath.join(import.meta.dirname, "fixtures", "desktop-launch", "qagents-statev2.sqlite"),
       NodePath.join(data, "statev2.sqlite"),
       NodeFS.constants.COPYFILE_EXCL,
     );
@@ -194,13 +200,17 @@ const env = {
   ...Object.fromEntries(
     Object.entries(process.env).filter(
       ([key]) =>
-        !/^(?:MTCODE_|T3CODE_|CODEX_|GH_TOKEN$|GITHUB_TOKEN$|ELECTRON_RUN_AS_NODE$)/i.test(key),
+        !/^(?:MTCODE_|QAGENTS_|T3CODE_|CODEX_|GH_TOKEN$|GITHUB_TOKEN$|ELECTRON_RUN_AS_NODE$)/i.test(
+          key,
+        ),
     ),
   ),
   CODEX_HOME: NodePath.resolve(profile, "codex"),
-  T3CODE_HOME: t3Home,
+  // The installed upgrade source may still read the old environment.
   MTCODE_IMPORT_ALL_HISTORY: "0",
   MTCODE_CHROME_EXTENSION_AUTOINSTALL: "0",
+  QAGENTS_IMPORT_ALL_HISTORY: "0",
+  QAGENTS_CHROME_EXTENSION_AUTOINSTALL: "0",
   T3CODE_TELEMETRY_ENABLED: "false",
   ...(address && typeof address !== "string"
     ? {

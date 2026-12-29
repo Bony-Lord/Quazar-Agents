@@ -2281,26 +2281,26 @@ describe("CursorAdapterV2", () => {
         USERPROFILE: home,
         CURSOR_CONFIG_DIR: path.join(home, ".cursor"),
       });
+      // The SDK keeps its SQLite store open beyond agent.close(). A per-test file
+      // store lets Windows remove the temporary profile as soon as the scope exits.
+      const options = makeCursorAgentOptions({
+        apiKey: "synthetic-cursor-api-key",
+        modelSelection: {
+          instanceId: ProviderInstanceId.make("cursor"),
+          model: "composer-2",
+        },
+        runtimePolicy: {
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          cwd: home,
+        },
+        threadId: ThreadId.make("cursor-attribution-thread"),
+        mcpSession: undefined,
+        platform: "linux",
+      });
+      const store = new (loadCursorSdk().JsonlLocalAgentStore)(path.join(home, "agent-store"));
       const agent = yield* Effect.acquireRelease(
-        Effect.promise(() =>
-          Agent.create(
-            makeCursorAgentOptions({
-              apiKey: "synthetic-cursor-api-key",
-              modelSelection: {
-                instanceId: ProviderInstanceId.make("cursor"),
-                model: "composer-2",
-              },
-              runtimePolicy: {
-                runtimeMode: "full-access",
-                interactionMode: "default",
-                cwd: home,
-              },
-              threadId: ThreadId.make("cursor-attribution-thread"),
-              mcpSession: undefined,
-              platform: "linux",
-            }),
-          ),
-        ),
+        Effect.promise(() => Agent.create({ ...options, local: { ...options.local, store } })),
         (agent) => Effect.sync(() => agent.close()),
       );
       yield* Effect.promise(() => agent.send("Commit hello.txt."));
@@ -2500,7 +2500,7 @@ describe("CursorAdapterV2", () => {
     assert.notInclude(logged, "secret-cursor-mcp-token");
   });
 
-  it.effect("adds Computer Use (mt-desktop) unless the user's Cursor config defines it", () =>
+  it.effect("adds Computer Use (qagents-desktop) unless the user's Cursor config defines it", () =>
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
       const workspace = yield* fileSystem.makeTempDirectoryScoped({
@@ -2524,8 +2524,8 @@ describe("CursorAdapterV2", () => {
           environment: { HOME: workspace },
           resolveDesktopMcp: () =>
             Effect.succeed({
-              path: "/opt/mt/munim-computer-use",
-              env: [{ name: "MTCODE_DESKTOP_BROWSER", value: "0" }],
+              path: "/opt/qagents/munim-computer-use",
+              env: [{ name: "QAGENTS_DESKTOP_BROWSER", value: "0" }],
             }),
           userDefinesDesktopMcp: (input: { readonly cwd?: string }) =>
             Effect.sync(() => {
@@ -2561,10 +2561,10 @@ describe("CursorAdapterV2", () => {
 
       assert.deepEqual(yield* openedMcpServers(false), [
         {
-          "mt-desktop": {
+          "qagents-desktop": {
             type: "stdio",
-            command: "/opt/mt/munim-computer-use",
-            env: { MTCODE_DESKTOP_BROWSER: "0" },
+            command: "/opt/qagents/munim-computer-use",
+            env: { QAGENTS_DESKTOP_BROWSER: "0" },
           },
         },
       ]);

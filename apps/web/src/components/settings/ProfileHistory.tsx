@@ -236,7 +236,7 @@ function HistoryReview({
           size="sm"
           variant="outline"
           disabled={!canAttach || !text.trim() || bytes > historyFileLimit}
-          onClick={() => attach(new File([text], "mt-history.txt", { type: "text/plain" }))}
+          onClick={() => attach(new File([text], "QAgents-history.txt", { type: "text/plain" }))}
         >
           {t("Приложить файлом", "Attach as file")}
         </Button>

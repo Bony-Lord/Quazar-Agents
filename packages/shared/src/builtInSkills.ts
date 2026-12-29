@@ -259,7 +259,7 @@ export function selectBuiltInSkills(
 }
 
 const LIVE_PANEL_INSTRUCTION =
-  'For live project status emit a fenced mt-panel block with one complete JSON object, e.g. {"id":"work","title":"Release","progress":42.5,"goal":"Ship","tasks":[{"id":"a","title":"Test","state":"working","progress":20}],"next":"Verify"}. States: queued, working, blocked, done. Reuse id to replace the snapshot. Optional html contains self-contained HTML/CSS/JS for a custom sandboxed view. No external resources or credentials.';
+  'For live project status emit a fenced qagents-panel block with one complete JSON object, e.g. {"id":"work","title":"Release","progress":42.5,"goal":"Ship","tasks":[{"id":"a","title":"Test","state":"working","progress":20}],"next":"Verify"}. States: queued, working, blocked, done. Reuse id to replace the snapshot. Optional html contains self-contained HTML/CSS/JS for a custom sandboxed view. No external resources or credentials.';
 export function builtInSkillInstructions(
   text: string,
   preferences: SkillPreferences,

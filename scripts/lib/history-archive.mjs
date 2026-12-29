@@ -425,9 +425,12 @@ export async function historyMain(args) {
       .filter((_, index) => index % 2 === 0)
       .map((name, index) => [name.replace(/^--/, ""), rest[index * 2 + 1]]),
   );
+  const docs = NodePath.join(NodeOS.homedir(), "Documents");
+  const current = NodePath.join(docs, "Quazar Agents History", "archive");
+  const previous = NodePath.join(docs, ["MT", "Code", "History"].join(" "), "archive");
   const destination =
     options.archive ??
-    NodePath.join(NodeOS.homedir(), "Documents", ["MT", "Code", "History"].join(" "), "archive");
+    (NodeFS.existsSync(current) || !NodeFS.existsSync(previous) ? current : previous);
   if (command === "archive")
     return archiveCodexHistory({ home: options.home, destination, threadId: options.thread });
   if (command === "compact") return compactHistory(destination);

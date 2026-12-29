@@ -12,7 +12,7 @@ import {
   getThemePreferenceMode,
   getStandardPaintedThemeColors,
   getThemePreviewAppearance,
-  MT_CODE_THEME_ID,
+  QAGENTS_THEME_ID,
   parseThemeHalves,
   resolveDesktopTheme,
   resolveThemeAppearance,
@@ -46,7 +46,7 @@ const MEDIA_QUERY = "(prefers-color-scheme: dark)";
 // A fresh install wears Quazar Agents, which carries both halves. The stock T3 Code
 // palette stays one click away in the theme library.
 const DEFAULT_THEME_SNAPSHOT: ThemeSnapshot = {
-  theme: MT_CODE_THEME_ID,
+  theme: QAGENTS_THEME_ID,
   resolvedTheme: "light",
   systemDark: false,
   followSystem: true,
@@ -358,7 +358,7 @@ function applyTheme(theme: Theme, { suppressTransitions = false, preservePreview
   // Space is a display mode. Both user-selected theme halves remain intact.
   applyThemePalette(
     appearanceMode === "space"
-      ? "mt-nebula"
+      ? "qagents-nebula"
       : resolveThemeHalf(theme, themeHalves, resolvedAppearance),
     resolvedAppearance,
   );

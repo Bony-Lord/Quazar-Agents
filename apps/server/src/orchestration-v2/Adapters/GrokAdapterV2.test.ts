@@ -367,7 +367,7 @@ describe("Grok launch permission mode", () => {
   );
 });
 
-describe("Grok Computer Use (mt-desktop) injection", () => {
+describe("Grok Computer Use (qagents-desktop) injection", () => {
   const layerHost = TestProviderHost.layer().pipe(
     Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
   );
@@ -394,8 +394,8 @@ describe("Grok Computer Use (mt-desktop) injection", () => {
         selfInvocation: yield* resolveSelfInvocation(),
         resolveDesktopMcp: () =>
           Effect.succeed({
-            path: "/opt/mt/munim-computer-use",
-            env: [{ name: "MTCODE_DESKTOP_PROFILE", value: "mtcode" }],
+            path: "/opt/qagents/munim-computer-use",
+            env: [{ name: "QAGENTS_DESKTOP_PROFILE", value: "mtcode" }],
           }),
         userDefinesDesktopMcp: (input: { readonly cwd?: string }) =>
           Effect.sync(() => {
@@ -423,20 +423,20 @@ describe("Grok Computer Use (mt-desktop) injection", () => {
       return runtimeInput?.mcpServers ?? [];
     }).pipe(Effect.provide(testLayer));
 
-  it.effect("hands Grok the mt-desktop stdio server when Computer Use is enabled", () =>
+  it.effect("hands Grok the qagents-desktop stdio server when Computer Use is enabled", () =>
     Effect.gen(function* () {
       assert.deepEqual(yield* runtimeMcpServers(false), [
         {
-          name: "mt-desktop",
-          command: "/opt/mt/munim-computer-use",
+          name: "qagents-desktop",
+          command: "/opt/qagents/munim-computer-use",
           args: [],
-          env: [{ name: "MTCODE_DESKTOP_PROFILE", value: "mtcode" }],
+          env: [{ name: "QAGENTS_DESKTOP_PROFILE", value: "mtcode" }],
         },
       ]);
     }),
   );
 
-  it.effect("leaves mt-desktop to the user's own Grok config when it defines one", () =>
+  it.effect("leaves qagents-desktop to the user's own Grok config when it defines one", () =>
     Effect.gen(function* () {
       assert.deepEqual(yield* runtimeMcpServers(true), []);
     }),

@@ -94,7 +94,7 @@ async function checkLocalHints(guide: Locator) {
     const start = await guide.evaluate(
       (root, scene) => {
         const doc = root.ownerDocument;
-        const { context: ctx, stream } = Reflect.get(doc, "mtGuideFixture") as {
+        const { context: ctx, stream } = Reflect.get(doc, "qagentsGuideFixture") as {
           context: CanvasRenderingContext2D;
           stream: MediaStream;
         };
@@ -169,14 +169,14 @@ export async function checkWindowGuide(
       configurable: true,
       value: async () => stream,
     });
-    Reflect.set(document, "mtGuideFixture", { stream, context });
+    Reflect.set(document, "qagentsGuideFixture", { stream, context });
   });
   try {
     await preview.click();
     const attach = panel.getByRole("button", { name: /^(Attach frame|Прикрепить кадр)$/ });
     await attach.waitFor({ timeout: 10000 });
     const delays = await page.evaluate(async () => {
-      const fixture = Reflect.get(document, "mtGuideFixture") as {
+      const fixture = Reflect.get(document, "qagentsGuideFixture") as {
         context: CanvasRenderingContext2D;
       };
       const root = document.querySelector("[data-window-guide]")!;
@@ -260,7 +260,7 @@ export async function checkWindowGuide(
     await panel.getByRole("button", { name: /^(Pause PC|Пауза ПК)$/ }).click();
     await guide.waitFor({ state: "detached" });
     const stopped = await page.evaluate(() => {
-      const fixture = Reflect.get(document, "mtGuideFixture") as { stream: MediaStream };
+      const fixture = Reflect.get(document, "qagentsGuideFixture") as { stream: MediaStream };
       return fixture.stream.getTracks().every((track) => track.readyState === "ended");
     });
     if (!stopped) throw new Error("The video track survived pause");
@@ -275,9 +275,9 @@ export async function checkWindowGuide(
     return { highlights: delays, hints };
   } finally {
     await page.evaluate(() => {
-      const fixture = Reflect.get(document, "mtGuideFixture") as { stream: MediaStream };
+      const fixture = Reflect.get(document, "qagentsGuideFixture") as { stream: MediaStream };
       for (const track of fixture.stream.getTracks()) track.stop();
-      Reflect.deleteProperty(document, "mtGuideFixture");
+      Reflect.deleteProperty(document, "qagentsGuideFixture");
       Reflect.deleteProperty(navigator.mediaDevices, "getDisplayMedia");
     });
   }

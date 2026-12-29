@@ -251,13 +251,13 @@ export function isComputerUsePaused(): boolean {
 function createActivityEndpoint() {
   // oxlint-disable-next-line t3code/no-global-process-runtime -- The standalone helper speaks a named pipe on Windows and a Unix socket elsewhere.
   if (NodeOS.platform() === "win32") {
-    return { pipe: `\\\\.\\pipe\\mtcode-computer-${NodeCrypto.randomUUID()}` };
+    return { pipe: `\\\\.\\pipe\\qagents-computer-${NodeCrypto.randomUUID()}` };
   }
   // A mode-0700 directory keeps the socket private. Unix sockets can silently
   // truncate long paths, particularly under a macOS temporary directory.
   const temp = NodeOS.tmpdir();
   const base = NodePath.isAbsolute(temp) && Buffer.byteLength(temp) < 80 ? temp : "/tmp";
-  const directory = NodeFS.mkdtempSync(NodePath.join(base, "mt-cu-"));
+  const directory = NodeFS.mkdtempSync(NodePath.join(base, "qagents-cu-"));
   return { pipe: NodePath.join(directory, "ipc"), directory };
 }
 
@@ -268,14 +268,14 @@ export function startComputerActivityBridge(): void {
   } catch {
     // Keep the proxy enabled but unreachable instead of running the helper
     // directly if a private local endpoint cannot be created.
-    process.env.MTCODE_ACTIVITY_PIPE = `/mt-cu-unavailable-${NodeCrypto.randomUUID()}/ipc`;
+    process.env.QAGENTS_ACTIVITY_PIPE = `/qagents-cu-unavailable-${NodeCrypto.randomUUID()}/ipc`;
     return;
   }
   const { pipe, directory } = endpoint;
-  process.env.MTCODE_ACTIVITY_PIPE = pipe;
+  process.env.QAGENTS_ACTIVITY_PIPE = pipe;
   const restored = app.whenReady().then(() => {
     const home = app.getPath("userData");
-    process.env.MTCODE_COMPUTER_CONTROL_DIR = home;
+    process.env.QAGENTS_COMPUTER_CONTROL_DIR = home;
     stopMarker = NodePath.join(home, "computer-use.paused");
     quietMarker = NodePath.join(home, "computer-use.quiet");
     paused ||= NodeFS.existsSync(stopMarker);

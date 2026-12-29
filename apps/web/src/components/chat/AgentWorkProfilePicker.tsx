@@ -24,7 +24,7 @@ import { Button } from "../ui/button";
 import { useUiLocale } from "../../i18n/uiText";
 
 const icons = {
-  "mt-assistant": BotIcon,
+  "qagents-assistant": BotIcon,
   conductor: NetworkIcon,
   fast: ZapIcon,
   economy: PiggyBankIcon,
@@ -39,7 +39,7 @@ const icons = {
 };
 
 const english = {
-  "mt-assistant": [
+  "qagents-assistant": [
     "Quazar Assistant",
     "Set up Quazar Agents in chat. Preview changes and see how to undo them.",
   ],

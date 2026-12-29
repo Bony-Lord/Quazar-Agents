@@ -5,7 +5,7 @@ export const BUILT_IN_THEME_IDS = ["t3-chat", "grove", "ocean", "ember", "iris"]
  * set mobile pre-generates uniwind classes for: this one ships to web and
  * desktop only, where themes are applied as CSS variables at runtime.
  */
-export const MT_CODE_THEME_ID = "mt-code";
+export const QAGENTS_THEME_ID = "qagents";
 
 /** The standard T3 Code palette, kept separate from the optional built-in theme library. */
 export const MOBILE_DEFAULT_THEME_ID = "t3-code";
@@ -18,7 +18,9 @@ export const RESERVED_THEME_IDS: ReadonlySet<string> = new Set([
   "space",
   "light",
   "dark",
-  MT_CODE_THEME_ID,
+  QAGENTS_THEME_ID,
+  "qagents-nebula",
+  "mt-code",
   "mt-nebula",
   ...BUILT_IN_THEME_IDS,
   "t3-chat-dark",
@@ -921,7 +923,7 @@ export const IRIS_THEME: ThemeDefinition = {
   sidebarArtwork: true,
 };
 
-const MT_CODE_DARK_THEME_COLORS: ThemeColors = {
+const QAGENTS_DARK_THEME_COLORS: ThemeColors = {
   canvas: "oklch(0.196 0.023 261)",
   chrome: "oklch(0.222 0.031 263)",
   toolbar: "oklch(0.214 0.028 263)",
@@ -985,7 +987,7 @@ const MT_CODE_DARK_THEME_COLORS: ThemeColors = {
   terminalScrollbarHover: "oklch(0.551 0.048 259)",
 };
 
-const MT_CODE_LIGHT_THEME_COLORS: ThemeColors = {
+const QAGENTS_LIGHT_THEME_COLORS: ThemeColors = {
   canvas: "oklch(0.985 0.005 252)",
   chrome: "oklch(0.969 0.011 253)",
   toolbar: "oklch(0.985 0.005 252)",
@@ -1048,23 +1050,23 @@ const MT_CODE_LIGHT_THEME_COLORS: ThemeColors = {
   terminalScrollbar: "oklch(0.838 0.025 251)",
   terminalScrollbarHover: "oklch(0.738 0.039 251)",
 };
-export const MT_CODE_THEME: ThemeDefinition = {
-  id: MT_CODE_THEME_ID,
+export const QAGENTS_THEME: ThemeDefinition = {
+  id: QAGENTS_THEME_ID,
   label: "Quazar Agents",
   appearance: "light",
-  colors: MT_CODE_LIGHT_THEME_COLORS,
+  colors: QAGENTS_LIGHT_THEME_COLORS,
   variants: {
-    light: MT_CODE_LIGHT_THEME_COLORS,
-    dark: MT_CODE_DARK_THEME_COLORS,
+    light: QAGENTS_LIGHT_THEME_COLORS,
+    dark: QAGENTS_DARK_THEME_COLORS,
   },
 };
 
 const NEBULA_THEME: ThemeDefinition = {
-  id: "mt-nebula",
+  id: "qagents-nebula",
   label: "Quazar Nebula",
   appearance: "dark",
   colors: {
-    ...MT_CODE_DARK_THEME_COLORS,
+    ...QAGENTS_DARK_THEME_COLORS,
     canvas: "oklch(0.127 0.008 236)",
     chrome: "oklch(0.18 0.008 239)",
     toolbar: "oklch(0.176 0.009 242)",
@@ -1101,7 +1103,7 @@ const NEBULA_THEME: ThemeDefinition = {
 };
 
 export const BUILT_IN_THEMES: ReadonlyArray<ThemeDefinition> = [
-  MT_CODE_THEME,
+  QAGENTS_THEME,
   NEBULA_THEME,
   T3_CHAT_THEME,
   GROVE_THEME,

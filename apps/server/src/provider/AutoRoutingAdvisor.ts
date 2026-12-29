@@ -229,7 +229,7 @@ export const adviseAutoRouting = Effect.fn("AutoRoutingAdvisor.advise")(
       const path = yield* Path.Path;
       const home = yield* HostProcess.HomeDirectory;
       const { key } = yield* fs
-        .readFileString(path.join(home, ".mt", "omniroute", "mt-key.json"))
+        .readFileString(path.join(home, ".qagents", "omniroute", "mt-key.json"))
         .pipe(
           Effect.flatMap(
             Schema.decodeUnknownEffect(

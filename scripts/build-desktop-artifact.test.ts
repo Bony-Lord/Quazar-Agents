@@ -612,7 +612,7 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
           "x64",
         );
         assert.deepNestedPropertyVal(config, "linux.target", ["AppImage", "deb"]);
-        assert.nestedPropertyVal(config, "linux.executableName", "mtcode");
+        assert.nestedPropertyVal(config, "linux.executableName", "qagents");
         assert.equal(config.productName, "Quazar Agents");
         assert.equal(config.artifactName, "Quazar-Agents-${version}-${arch}.${ext}");
         assert.notNestedProperty(config, "appImage.artifactName");
@@ -2102,8 +2102,8 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
     // repo, so a repo-relative matcher copies nothing and fails silently.
     assert.deepStrictEqual(DESKTOP_EXTRA_RESOURCES, [
       {
-        from: "apps/desktop/prod-resources/mt-web-assistant",
-        to: "mt-web-assistant",
+        from: "apps/desktop/prod-resources/qagents-web-assistant",
+        to: "qagents-web-assistant",
       },
       {
         from: "apps/desktop/prod-resources/cursor-sdk",

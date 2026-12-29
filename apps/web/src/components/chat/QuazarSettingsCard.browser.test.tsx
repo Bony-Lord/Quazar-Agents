@@ -13,7 +13,7 @@ import {
   persistClientSettingsPatch,
 } from "../../hooks/useSettings";
 import { act, render } from "../../../test/render";
-import MtSettingsCard from "./MtSettingsCard";
+import QuazarSettingsCard from "./QuazarSettingsCard";
 
 const f = vi.hoisted(() => ({
   active: true,
@@ -41,8 +41,10 @@ vi.mock("../../hooks/useSettings", async (original) => {
     ...actual,
     useEnvironmentSettings: (_: unknown, select: (value: unknown) => boolean) =>
       select({
-        agentWorkModes: ["mt-assistant"],
-        projectSettingsOverrides: { here: { agentWorkModes: f.active ? ["mt-assistant"] : [] } },
+        agentWorkModes: ["qagents-assistant"],
+        projectSettingsOverrides: {
+          here: { agentWorkModes: f.active ? ["qagents-assistant"] : [] },
+        },
       }),
     updateClientSettings: async (patch: (current: ClientSettings) => ClientSettingsPatch) => {
       if (f.race)
@@ -62,7 +64,7 @@ vi.mock("../../hooks/useSettings", async (original) => {
 });
 const threadRef = { environmentId: EnvironmentId.make("local"), threadId: ThreadId.make("thread") };
 const proposal = () => (
-  <MtSettingsCard
+  <QuazarSettingsCard
     code='{"changes":{"subagentSoundsEnabled":false,"followUpBehavior":"steer"},"open":"voice"}'
     threadRef={threadRef}
   />

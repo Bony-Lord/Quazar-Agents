@@ -1,9 +1,9 @@
 import { expect, it, vi } from "vite-plus/test";
 import { readProfileAccount, syncProfile } from "./profileSync.ts";
 
-const repository = "Alice/mt.private";
-const repo = { name: "mt.private", private: true, fork: false, owner: { login: "alice" } };
-const archive = "mt1." + "A".repeat(22) + "==." + "B".repeat(16) + "." + "C".repeat(64);
+const repository = "Alice/qagents.private";
+const repo = { name: "qagents.private", private: true, fork: false, owner: { login: "alice" } };
+const archive = "qagents1." + "A".repeat(22) + "==." + "B".repeat(16) + "." + "C".repeat(64);
 const revision = "b".repeat(40);
 const file = {
   type: "file",
@@ -33,7 +33,10 @@ it("reads only the signed-in owner's private, non-fork, fixed-path archive", asy
   }
   const api = fixture({ login: "alice" }, repo, file);
   expect(await syncProfile(read, api)).toEqual({ revision, archive });
-  expect(api.mock.calls[2]).toEqual(["GET", "repos/Alice/mt.private/contents/mtcode-sync/v1.mt"]);
+  expect(api.mock.calls[2]).toEqual([
+    "GET",
+    "repos/Alice/qagents.private/contents/qagents-sync/v1.qagents",
+  ]);
 });
 it("never changes account, runs a shell or forwards arbitrary paths and raw settings", async () => {
   const api = fixture({ login: "bob" });
@@ -61,9 +64,15 @@ it("creates only on user action and never writes when a repository or file is mi
   expect(api.mock.calls[1]).toEqual([
     "POST",
     "user/repos",
-    { name: "mt.private", private: true, auto_init: true },
+    { name: "qagents.private", private: true, auto_init: true },
   ]);
-  expect(await syncProfile(read, fixture({ login: "Alice" }, repo, null))).toEqual({
+  const legacy = fixture({ login: "Alice" }, repo, null, file);
+  expect(await syncProfile(read, legacy)).toEqual({ revision: null, archive });
+  expect(legacy.mock.calls[3]).toEqual([
+    "GET",
+    "repos/Alice/qagents.private/contents/mtcode-sync/v1.mt",
+  ]);
+  expect(await syncProfile(read, fixture({ login: "Alice" }, repo, null, null))).toEqual({
     revision: null,
   });
   expect(await syncProfile(read, fixture({ login: "Alice" }, null))).toEqual({ error: "missing" });
@@ -76,7 +85,7 @@ it("sends a compare-and-swap revision, never retries a stale write, and omits sh
     });
     expect(api.mock.calls[2]).toEqual([
       "PUT",
-      "repos/Alice/mt.private/contents/mtcode-sync/v1.mt",
+      "repos/Alice/qagents.private/contents/qagents-sync/v1.qagents",
       {
         message: "Update encrypted Quazar Agents profile",
         content: file.content,

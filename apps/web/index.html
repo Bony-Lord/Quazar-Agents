@@ -52,7 +52,7 @@
         // Keep this small boot-time copy in sync with the built-in palettes so
         // the selected theme is visible before the app has mounted.
         const BUILT_IN_THEME_PALETTES = {
-          "mt-nebula": {
+          "qagents-nebula": {
             dark: {
               background: "oklch(0.127 0.008 236)",
               foreground: "oklch(0.948 0.006 234)",
@@ -60,7 +60,7 @@
               chrome: "oklch(0.18 0.008 239)",
             },
           },
-          "mt-code": {
+          qagents: {
             light: {
               background: "oklch(0.991069 0 0)",
               foreground: "oklch(0.273936 0.005477 286.033)",
@@ -155,6 +155,8 @@
           "system",
           "light",
           "dark",
+          "qagents",
+          "qagents-nebula",
           "mt-code",
           "mt-nebula",
           "t3-chat",
@@ -246,6 +248,8 @@
           const storedTheme = window.localStorage.getItem("t3code:theme");
           const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
           const LEGACY_THEME_IDS = {
+            "mt-code": "qagents",
+            "mt-nebula": "qagents-nebula",
             "t3-chat-dark": "t3-chat",
             "t3-grove": "grove",
             "t3-ocean": "ocean",
@@ -257,7 +261,7 @@
           // than the unthemed T3 Code palette. Mirrors the runtime's
           // DEFAULT_THEME_SNAPSHOT.
           const themeId =
-            storedTheme === null ? "mt-code" : (LEGACY_THEME_IDS[storedTheme] ?? storedTheme);
+            storedTheme === null ? "qagents" : (LEGACY_THEME_IDS[storedTheme] ?? storedTheme);
           const legacyMode = isLegacyT3ChatDark ? "dark" : null;
           const builtInModes = BUILT_IN_THEME_MODES[themeId] ?? null;
           const customTheme = builtInModes ? null : findCustomTheme(themeId);
@@ -273,7 +277,7 @@
             storedTheme === "dark" ||
             storedTheme === "system" ||
             themeModes !== null;
-          const theme = isKnownTheme && storedTheme ? storedTheme : "mt-code";
+          const theme = isKnownTheme && storedTheme ? storedTheme : "qagents";
           // A theme the app cannot honor (never picked, or since removed)
           // follows the OS the way an unthemed install always has. Mirrors the
           // runtime's readStoredFollowSystem.
@@ -313,7 +317,7 @@
             );
             const candidate =
               appearanceMode === "space"
-                ? "mt-nebula"
+                ? "qagents-nebula"
                 : isRecord(halvesRaw)
                   ? halvesRaw[wantedMode]
                   : null;

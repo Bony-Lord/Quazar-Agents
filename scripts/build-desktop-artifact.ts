@@ -1148,8 +1148,8 @@ export const ALTERNATE_APP_ICON_FILES = [
 
 export const DESKTOP_EXTRA_RESOURCES = [
   {
-    from: "apps/desktop/prod-resources/mt-web-assistant",
-    to: "mt-web-assistant",
+    from: "apps/desktop/prod-resources/qagents-web-assistant",
+    to: "qagents-web-assistant",
   },
   {
     from: "apps/desktop/prod-resources/cursor-sdk",
@@ -3174,7 +3174,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
       },
     };
     // electron-updater replaces an installed AppImage in place only when its name has no x.y.z version.
-    // Quazar Agents's fleet publishes and installs MT-Code-<version>-x86_64.AppImage, so it keeps its name.
+    // Keep the published Quazar-Agents-<version>-x86_64.AppImage filename for future updates.
     if (buildConfig.publish && distro.id === "default") {
       buildConfig.appImage = {
         artifactName:
@@ -3185,8 +3185,11 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
       // FPM runs outside the staged app directory, so source paths must be absolute.
       // AppStream consumers associate this metadata with our t3code.desktop entry.
       // The metainfo file describes the official t3code.desktop entry, so the
-      // Munim distro (mtcode.desktop) ships without it.
+      // Quazar Agents (qagents.desktop) ships without it.
       fpm: [
+        ...(distro.id === "munim"
+          ? ["--replaces", "mtcode", "--conflicts", "mtcode", "--provides", "mtcode"]
+          : []),
         ...(distro.id === "default"
           ? [
               `${path.join(repoRoot, "apps/desktop/resources/linux/com.t3tools.t3code.metainfo.xml")}=/usr/share/metainfo/com.t3tools.t3code.metainfo.xml`,
@@ -3214,6 +3217,8 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
   if (platform === "win") {
     buildConfig.npmRebuild = false;
     buildConfig.nsis = {
+      // Match the uninstall key generated for releases through 0.2.0.
+      ...(distro.id === "munim" ? { guid: "2654b9ae-4f93-5934-a7ed-1d3c94b2305f" } : {}),
       differentialPackage: true,
       include: "apps/desktop/resources/installer.nsh",
       shortcutName: distro.nsisShortcutName,
@@ -4150,7 +4155,7 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
   yield* fs.copy(stageResourcesDir, stageProdResourcesDir);
 
   // The ACP process is launched by Node outside Electron and cannot resolve app.asar.
-  const webAssistantDir = path.join(stageProdResourcesDir, "mt-web-assistant");
+  const webAssistantDir = path.join(stageProdResourcesDir, "qagents-web-assistant");
   yield* fs.makeDirectory(webAssistantDir, { recursive: true });
   // Keep the entry points separate: several scripts use import.meta.url to
   // distinguish CLI invocation from imports. Inline only private ACP helpers.

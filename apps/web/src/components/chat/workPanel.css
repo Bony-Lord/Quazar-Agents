@@ -466,7 +466,7 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   [data-work-part="window"] {
-    animation: mt-goals-in 0.16s ease-out;
+    animation: qagents-goals-in 0.16s ease-out;
   }
   [data-work-part="track"] > div {
     transition: width 0.35s ease-out;
@@ -474,16 +474,16 @@
   [data-work-part="window"][data-active="true"]
     [data-work-part="item"][data-state="working"]
     [data-work-part="check"] {
-    animation: mt-goals-pulse 0.9s ease-out 2;
+    animation: qagents-goals-pulse 0.9s ease-out 2;
   }
 }
-@keyframes mt-goals-in {
+@keyframes qagents-goals-in {
   from {
     opacity: 0;
     transform: translateY(-5px);
   }
 }
-@keyframes mt-goals-pulse {
+@keyframes qagents-goals-pulse {
   50% {
     box-shadow: 0 0 0 5px color-mix(in oklab, var(--item) 18%, transparent);
   }

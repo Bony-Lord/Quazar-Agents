@@ -27,7 +27,7 @@ import {
   EMBER_THEME,
   GROVE_THEME,
   IRIS_THEME,
-  MT_CODE_THEME,
+  QAGENTS_THEME,
   OCEAN_THEME,
 } from "../../themePalette";
 import {
@@ -720,7 +720,7 @@ export function ThemeLibrary({
             {mode === "space" ? (
               <span
                 aria-hidden="true"
-                className="mt-space-preview h-[8.75rem] overflow-hidden rounded-lg"
+                className="qagents-space-preview h-[8.75rem] overflow-hidden rounded-lg"
               />
             ) : (
               renderWireframe(mode)
@@ -789,7 +789,7 @@ export function ThemeLibrary({
         className="grid w-full gap-2"
         style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 16rem), 1fr))" }}
       >
-        {renderMaintainerCard(MT_CODE_THEME)}
+        {renderMaintainerCard(QAGENTS_THEME)}
         {STANDARD_THEME_CARDS.map((standardTheme) => (
           <ThemeLibraryCard
             activeModes={pickedModesFor(null)}

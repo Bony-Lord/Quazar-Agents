@@ -59,7 +59,7 @@ it("switches only to a different verified saved account with fresh allowance and
     now,
   };
   const proposed = { instanceId: available.instanceId, model: "gpt-test" };
-  for (const name of ["mt-auto", "gpt-test"]) {
+  for (const name of ["qagents-auto", "gpt-test"]) {
     const request = { ...retry, requested: { instanceId: current.instanceId, model: name } };
     expect(canUseRecoverySelection(request, current.instanceId, proposed)).toBe(true);
     expect(

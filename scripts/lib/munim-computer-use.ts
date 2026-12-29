@@ -8,10 +8,13 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeUtil from "node:util";
 import * as Schema from "effect/Schema";
+import { LEGACY_QUAZAR_APP_BASE_NAME, QUAZAR_AGENTS_NAME } from "@t3tools/shared/quazarAgents";
 
 import {
-  MTCODE_AGENT_CURSOR_BUNDLE_ID,
-  MTCODE_AGENT_CURSOR_NAME,
+  QAGENTS_CHROME_NATIVE_HOST,
+  PREVIOUS_CHROME_NATIVE_HOST,
+  QAGENTS_AGENT_CURSOR_BUNDLE_ID,
+  QAGENTS_AGENT_CURSOR_NAME,
   MUNIM_COMPUTER_USE_EXTENSION_DIR,
   munimComputerUseAssetKey,
   munimComputerUseAssetUrl,
@@ -29,9 +32,9 @@ const execFile = NodeUtil.promisify(NodeChildProcess.execFile);
 const MUNIM_COMPUTER_USE_MANIFEST_PATH = "native/munim-computer-use.json";
 
 /** Stage a local binary instead of the pinned release (testing an unreleased build). */
-const LOCAL_BINARY_ENV = "MTCODE_COMPUTER_USE_BINARY";
+const LOCAL_BINARY_ENV = "QAGENTS_COMPUTER_USE_BINARY";
 /** Stage a local unpacked extension instead of the pinned release. */
-const LOCAL_EXTENSION_ENV = "MTCODE_COMPUTER_USE_EXTENSION_DIR";
+const LOCAL_EXTENSION_ENV = "QAGENTS_COMPUTER_USE_EXTENSION_DIR";
 
 /** Marker written after a verified unpack; its content is the archive's sha256. */
 const VERIFIED_MARKER = ".verified-sha256";
@@ -216,18 +219,59 @@ export async function stageMunimComputerUse(options: StageOptions): Promise<stri
       filter: (source) => NodePath.basename(source) !== VERIFIED_MARKER,
     },
   );
+  await brandBundledExtension(
+    options.repoRoot,
+    NodePath.join(options.destination, MUNIM_COMPUTER_USE_EXTENSION_DIR),
+  );
   if (options.platform === "darwin") {
     await stageAgentCursorApp(stagedBinary, options.destination);
   }
   return stagedBinary;
 }
 
+// Do not edit the verified cache or the developer's unpacked extension.
+// Keep its public key, version and permission list unchanged.
+async function brandBundledExtension(root: string, directory: string) {
+  const manifestPath = NodePath.join(directory, "manifest.json");
+  const manifest = JSON.parse(await NodeFSP.readFile(manifestPath, "utf8"));
+  for (const field of ["name", "description", "short_name"]) {
+    if (typeof manifest[field] === "string")
+      manifest[field] = manifest[field]
+        .replaceAll(LEGACY_QUAZAR_APP_BASE_NAME + " agents", QUAZAR_AGENTS_NAME)
+        .replaceAll(LEGACY_QUAZAR_APP_BASE_NAME, QUAZAR_AGENTS_NAME);
+  }
+  await NodeFSP.writeFile(manifestPath, JSON.stringify(manifest, null, 2) + "\n");
+  const background = NodePath.join(directory, "background.js");
+  if (NodeFS.existsSync(background)) {
+    const source = await NodeFSP.readFile(background, "utf8");
+    const branded = source
+      .replaceAll(LEGACY_QUAZAR_APP_BASE_NAME, QUAZAR_AGENTS_NAME)
+      .replaceAll(PREVIOUS_CHROME_NATIVE_HOST, QAGENTS_CHROME_NATIVE_HOST)
+      .replaceAll("MT toolbar logo", "QAgents toolbar logo")
+      .replaceAll("MT logo", "QAgents logo");
+    await NodeFSP.writeFile(background, branded);
+  }
+  for (const size of [16, 32, 48, 128]) {
+    const name = "icon-" + size + ".png";
+    if (manifest.icons?.[size] !== "icons/" + name) continue;
+    const asset =
+      size <= 32
+        ? "munim-web-favicon-" + size + "x" + size + ".png"
+        : "qagents-extension-" + size + ".png";
+    await NodeFSP.mkdir(NodePath.join(directory, "icons"), { recursive: true });
+    await NodeFSP.copyFile(
+      NodePath.join(root, "assets", "munim", asset),
+      NodePath.join(directory, "icons", name),
+    );
+  }
+}
+
 /** Only the AppKit pointer overlay needs a bundle. The bare server inherits desktop permissions. */
 async function stageAgentCursorApp(binary: string, destination: string) {
-  const contents = NodePath.join(destination, `${MTCODE_AGENT_CURSOR_NAME}.app`, "Contents");
+  const contents = NodePath.join(destination, `${QAGENTS_AGENT_CURSOR_NAME}.app`, "Contents");
   const macOS = NodePath.join(contents, "MacOS");
   await NodeFSP.mkdir(macOS, { recursive: true });
-  const executable = NodePath.join(macOS, MTCODE_AGENT_CURSOR_NAME);
+  const executable = NodePath.join(macOS, QAGENTS_AGENT_CURSOR_NAME);
   await NodeFSP.copyFile(binary, executable);
   await NodeFSP.chmod(executable, 0o755);
   await NodeFSP.writeFile(NodePath.join(contents, "Info.plist"), agentCursorInfoPlist());
@@ -241,13 +285,13 @@ function agentCursorInfoPlist(): string {
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleExecutable</key>
-	<string>${MTCODE_AGENT_CURSOR_NAME}</string>
+	<string>${QAGENTS_AGENT_CURSOR_NAME}</string>
 	<key>CFBundleIdentifier</key>
-	<string>${MTCODE_AGENT_CURSOR_BUNDLE_ID}</string>
+	<string>${QAGENTS_AGENT_CURSOR_BUNDLE_ID}</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>Quazar Agents Agent Cursor</string>
+	<string>QAgents Cursor</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>

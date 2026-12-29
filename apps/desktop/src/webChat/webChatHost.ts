@@ -47,7 +47,7 @@ function decode(raw: string, secret: string): Request {
         if (typeof file !== "string" || !NodePath.isAbsolute(file)) return false;
         const folder = NodePath.dirname(file);
         return (
-          /^mt-web-attachments-[a-zA-Z0-9]{6}$/u.test(NodePath.basename(folder)) &&
+          /^qagents-web-attachments-[a-zA-Z0-9]{6}$/u.test(NodePath.basename(folder)) &&
           NodePath.dirname(folder) === NodePath.resolve(NodeOS.tmpdir()) &&
           NodeFS.lstatSync(folder).isDirectory() &&
           NodeFS.lstatSync(file).isFile()

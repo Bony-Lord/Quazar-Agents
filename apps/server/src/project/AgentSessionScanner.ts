@@ -381,7 +381,7 @@ function foldClaudeFields(fields: ClaudeFields, record: DecodedTranscriptRecord)
 
 // These are leading envelopes written by the clients into the provider transcript.
 const CODEX_IMPORTED_PROMPT_ENVELOPES =
-  /^(?:\s*(?:<(mt_work_profile|environment_context|recommended_plugins|user_instructions|INSTRUCTIONS|in-app-browser-context|external_codex_apps_open_page)(?:\s[^>\n]*)?>[\s\S]*?<\/\1>|# AGENTS\.md instructions\b[^\n]*|## My request for Codex:)\s*)+/;
+  /^(?:\s*(?:<(qagents_work_profile|mt_work_profile|environment_context|recommended_plugins|user_instructions|INSTRUCTIONS|in-app-browser-context|external_codex_apps_open_page)(?:\s[^>\n]*)?>[\s\S]*?<\/\1>|# AGENTS\.md instructions\b[^\n]*|## My request for Codex:)\s*)+/;
 
 // Legacy IDE prompts delimit the generated repository instructions with this heading.
 const CODEX_LEGACY_IDE_PREAMBLE =
@@ -904,8 +904,16 @@ export const make = Effect.gen(function* () {
   const foldWorktreeCase = isWindows;
   const hostEnvironment = yield* HostProcess.Environment;
   const homeDir = yield* HostProcess.HomeDirectory;
-  const fullCodexHistory = hostEnvironment.MTCODE_IMPORT_ALL_HISTORY === "1";
-  const codexArchiveRoot = path.join(homeDir, "Documents", ["MT", "Code", "History"].join(" "));
+  const fullCodexHistory =
+    (hostEnvironment.QAGENTS_IMPORT_ALL_HISTORY ?? hostEnvironment.MTCODE_IMPORT_ALL_HISTORY) ===
+    "1";
+  const archiveRoot = path.join(homeDir, "Documents", "Quazar Agents History");
+  const previousArchiveRoot = path.join(homeDir, "Documents", ["MT", "Code", "History"].join(" "));
+  const codexArchiveRoot =
+    (yield* fileSystem.exists(archiveRoot).pipe(Effect.orElseSucceed(() => false))) ||
+    !(yield* fileSystem.exists(previousArchiveRoot).pipe(Effect.orElseSucceed(() => false)))
+      ? archiveRoot
+      : previousArchiveRoot;
   // `/private/tmp` is what macOS reports for sessions started in `/tmp`.
   const excludedProjectRoots = new Set(
     [homeDir, NodeOS.tmpdir(), "/tmp", "/private/tmp"].map((directory) =>

@@ -1,3 +1,4 @@
+import { isSmartModel } from "@t3tools/shared/smartModelRouting";
 import { uiFormat, uiText } from "~/i18n/uiText";
 import {
   type GatewayModelAccess,
@@ -69,7 +70,7 @@ export const ModelListRow = memo(function ModelListRow(props: {
       )}
     >
       {/* One row shape in every tab: the logo names the provider, so Favorites needs no second line. */}
-      {props.slug.startsWith("mt-auto") ? (
+      {isSmartModel(props.slug) ? (
         <RouteIcon className="size-4 shrink-0" />
       ) : manufacturer ? (
         <ModelManufacturerIcon name={manufacturer} slug={props.slug} />
@@ -100,7 +101,7 @@ export const ModelListRow = memo(function ModelListRow(props: {
           >
             {getDisplayModelName(model)}
             {/* The logo is decorative, so name the provider for screen readers. */}
-            {!props.slug.startsWith("mt-auto") ? (
+            {!isSmartModel(props.slug) ? (
               <span className="sr-only">, {props.providerDisplayName}</span>
             ) : null}
           </div>
@@ -137,7 +138,7 @@ export const ModelListRow = memo(function ModelListRow(props: {
               {props.subProvider}
             </span>
           ) : null}
-          {props.showNewBadge && !props.slug.startsWith("mt-auto") ? (
+          {props.showNewBadge && !isSmartModel(props.slug) ? (
             <span
               className="shrink-0 rounded border border-update/35 bg-update/15 px-0.5 py-px text-3xs font-bold uppercase leading-none tracking-wide text-update-foreground"
               aria-label="New model"
@@ -145,7 +146,7 @@ export const ModelListRow = memo(function ModelListRow(props: {
               New
             </span>
           ) : null}
-          {props.isHandoff && !props.slug.startsWith("mt-auto") ? (
+          {props.isHandoff && !isSmartModel(props.slug) ? (
             <span
               className="shrink-0 rounded border border-primary/30 bg-primary/10 px-1 py-0.5 text-3xs font-medium leading-none text-primary"
               aria-label="Handoff to new thread"

@@ -9,6 +9,13 @@ import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
+import { getI18nSnapshot, publishLocale } from "../../i18n/snapshot";
+
+function russianPicker() {
+  const previous = getI18nSnapshot();
+  publishLocale("ru", { ru: {} });
+  return { [Symbol.dispose]: () => publishLocale(previous.locale, previous.translations) };
+}
 
 import { render } from "../../../test/render";
 import { __setClientSettingsForTests } from "../../hooks/useSettings";
@@ -16,6 +23,7 @@ import { deriveProviderInstanceEntries } from "../../providerInstances";
 import { ProviderModelPicker } from "./ProviderModelPicker";
 
 it("switches Codex accounts with the styled account menu and omits a hidden quota profile", async () => {
+  using _locale = russianPicker();
   const entries = deriveProviderInstanceEntries(
     ["Personal", "Work", "Quota report"].map((displayName, index) => ({
       instanceId: ProviderInstanceId.make(`codex-qa-${index}`),
@@ -61,6 +69,7 @@ it("switches Codex accounts with the styled account menu and omits a hidden quot
 });
 
 it("offers Auto as a single choice in a new chat with shift selection available", async () => {
+  using _locale = russianPicker();
   const instanceId = ProviderInstanceId.make("codex");
   const omniId = ProviderInstanceId.make("omniroute-free");
   const entries = deriveProviderInstanceEntries([
@@ -126,7 +135,7 @@ it("offers Auto as a single choice in a new chat with shift selection available"
   } finally {
     await userEvent.keyboard("{/Shift}");
   }
-  expect(onInstanceModelChange).toHaveBeenCalledWith(instanceId, "mt-auto");
+  expect(onInstanceModelChange).toHaveBeenCalledWith(instanceId, "qagents-auto");
   expect(onToggleModel).not.toHaveBeenCalled();
 });
 

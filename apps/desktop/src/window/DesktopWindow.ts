@@ -311,7 +311,7 @@ export function isWorkPanelWindow(
 ) {
   return (
     details.url === "about:blank" &&
-    details.frameName === "mt-work-panel" &&
+    details.frameName === "qagents-work-panel" &&
     details.postBody == null &&
     details.disposition === "new-window" &&
     /^popup,width=[1-9]\d{0,3},height=[1-9]\d{0,3}$/.test(details.features) &&
@@ -555,7 +555,7 @@ export const make = Effect.gen(function* () {
     // Ask the host which viewer owns the command without entering a child frame.
     if (!webContents.isLoadingMainFrame()) {
       const command = direction === "in" ? "in" : direction === "out" ? "out" : "reset";
-      const event = source === "menu" ? "mt-viewer-zoom" : "mt-viewer-wheel";
+      const event = source === "menu" ? "qagents-viewer-zoom" : "qagents-viewer-wheel";
       const fallThrough = yield* Effect.promise(() =>
         webContents
           .executeJavaScript(
@@ -949,7 +949,7 @@ export const make = Effect.gen(function* () {
     });
 
     window.webContents.on("did-create-window", (child, details) => {
-      if (details.frameName !== "mt-work-panel") return;
+      if (details.frameName !== "qagents-work-panel") return;
       registerWindowPickerOwner(child);
       // Chromium can clear the initial topmost flag when the Windows widget is shown.
       if (environment.platform === "win32") {

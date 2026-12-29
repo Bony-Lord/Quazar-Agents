@@ -104,7 +104,7 @@ const layerScannerTest = (input: ScannerTestInput) =>
         // Never inherit the running desktop's full-history flag or provider homes.
         Layer.succeed(
           HostProcess.Environment,
-          input.fullHistoryHome ? { MTCODE_IMPORT_ALL_HISTORY: "1" } : {},
+          input.fullHistoryHome ? { QAGENTS_IMPORT_ALL_HISTORY: "1" } : {},
         ),
         ...(input.fullHistoryHome
           ? [Layer.succeed(HostProcess.HomeDirectory, input.fullHistoryHome)]
@@ -402,7 +402,7 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
           const homeDir = yield* makeTempDir("t3code-full-history-home-");
           const codexHomePath = path.join(homeDir, ".codex");
           const claudeHomePath = path.join(homeDir, ".claude");
-          const archiveRoot = path.join(homeDir, "Documents", ["MT", "Code", "History"].join(" "));
+          const archiveRoot = path.join(homeDir, "Documents", "Quazar Agents History");
           yield* TestClock.setTime(Date.parse("2026-11-16T00:00:00Z"));
           for (const [index, cwd] of [
             path.join(homeDir, "Documents", "Codex", "2020-01-01", "new-chat"),
@@ -3938,7 +3938,7 @@ describe("parseAgentSessionTranscript", () => {
                   "",
                   "## My request for Codex:",
                   '<mt_work_profile name="economy">Use fewer tokens.</mt_work_profile>',
-                  '<mt_work_profile name="context">Private preferences and skill context.</mt_work_profile>',
+                  '<qagents_work_profile name="context">Private preferences and skill context.</qagents_work_profile>',
                   "",
                   "Initialize Git and add a README.",
                 ].join("\n"),

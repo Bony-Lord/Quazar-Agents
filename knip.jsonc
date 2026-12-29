@@ -40,6 +40,9 @@
         "sign-macos.ts",
         "prepare-server-compile-cache.cjs",
         "smoke-desktop-app.ts",
+        // The packager bundles the ACP process and stages the desktop bridge by filename.
+        "lib/web-assistant-acp.mjs",
+        "lib/web-assistant-desktop.mjs",
         // Invoked by the installed-app lifecycle check in test-installed-windows.ps1.
         "smoke-windows-install.ts",
         "verify-windows-desktop-artifact.ts",

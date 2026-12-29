@@ -102,16 +102,16 @@ require apps/web/src/components/chat/TimelineUserMessageRow.tsx "<InlineUserMess
 # retired 2026-10-02 (upstream orchestrator #2829 owns this now): require apps/server/src/serverRuntimeStartup.ts "sessionStartupReconciler" "startup reconciler runs at boot"
 
 # --- Computer-use agent cursor (b671c08ef) ---
-# --- Computer Use ships munim-computer-use (fetched, not built) under MT's identity ---
+# --- Computer Use ships munim-computer-use (fetched, not built) under the desktop identity ---
 require scripts/build-desktop-artifact.ts "stageMunimComputerUse" "desktop build stages the pinned munim-computer-use release"
-require apps/server/src/desktopControl/desktopMcpLaunch.ts "mtcodeDesktopProfileEnv" "desktop MCP launched under the MT identity profile"
-require apps/desktop/src/computerHistory/ComputerHistoryManager.ts "mtcodeDesktopProfileEnv" "Computer History daemon runs under the MT identity profile"
+require apps/server/src/desktopControl/desktopMcpLaunch.ts "qagentsDesktopProfileEnv" "desktop MCP launched under the Quazar Agents profile"
+require apps/desktop/src/computerHistory/ComputerHistoryManager.ts "qagentsDesktopProfileEnv" "Computer History daemon runs under the Quazar Agents profile"
 require apps/desktop/src/computerUse/nativeHost.ts "install-native-host" "Quazar Agents registers its Chrome native host"
 require apps/desktop/src/app/DesktopApp.ts "scheduleChromeExtensionAutoInstall" "Quazar Agents loads its Chrome extension itself at launch"
 require apps/desktop/src/computerUse/chromeExtensionDriver.ts "Load unpacked" "Chrome extension setup drives chrome://extensions"
 
 # --- Computer-use desktop MCP auto-injection into agent sessions (b671c08ef lineage, 2026-08-25) ---
-# Every spawned session gets the bundled `mt-desktop` MCP server; user-defined
+# Every spawned session gets the bundled `qagents-desktop` MCP server; user-defined
 # servers with the same name win over injection. Since the orchestration-v2
 # merge (2026-10-02) the injection lives in the v2 adapters: each driver's
 # create() builds `resolveDesktopMcp` (gated on the Computer Use setting) and
@@ -170,7 +170,7 @@ require packages/contracts/src/editor.ts "VSCodium" "extended macAppName editor 
 
 # --- Branding (6beb464fb, f136dbff8) ---
 require apps/server/src/appDisplayName.ts "appDisplayName" "backend self-naming helper"
-require apps/web/index.html "boot-shell-wordmark" "MT wordmark boot splash"
+require apps/web/index.html "boot-shell-wordmark" "Quazar Agents wordmark boot splash"
 
 # --- PR upstream cards (27553c695) ---
 require apps/web/src/components/pullRequest/PullRequestsPage.tsx "PullRequestUpstreamCard" "upstream PR cards in pull-requests route"
@@ -213,12 +213,12 @@ require apps/desktop/src/updates/DesktopUpdates.ts 'yield\* installDownloadedUpd
 require apps/desktop/src/updates/DesktopRemoteUpdates.ts 'ready-to-install' "remote update publishes ready-to-install"
 require scripts/build-desktop-artifact.ts "VC.Runtimes.x86.x64.Spectre" "Windows build preflight probes the real VS 2022 Spectre component id (upstream's VC.Tools.*.Spectre does not exist)"
 
-# --- MT wordmark alignment (brand tuning, do NOT adopt upstream's sizing) ---
+# --- Quazar Agents wordmark alignment (brand tuning, do NOT adopt upstream's sizing) ---
 # The MT mark is hand-tuned: 12px tall and nudged down 2px, because the glyph is
 # top-heavy (ink centroid at 45%) so cap-height box sizing reads high. The
 # 2026-09-15 sync replaced it with upstream's `h-[1cap]` and shrank the mark.
 # Upstream's T3Wordmark keeps 1cap; only MTWordmark is exempt.
-require apps/web/src/components/sidebar/SidebarChrome.tsx 'h-3 w-auto shrink-0 translate-y-\[2px\]' "MT wordmark keeps its hand-tuned 12px height and 2px nudge"
+require apps/web/src/components/sidebar/SidebarChrome.tsx 'h-3 w-auto shrink-0 translate-y-\[2px\]' "Quazar Agents wordmark keeps its hand-tuned 12px height and 2px nudge"
 
 # --- Plugin marketplace (2026-09-16, a3455de80b / 06fffa29e3) ---
 # Codex plugins are read through the app-server with lenient decoders; the

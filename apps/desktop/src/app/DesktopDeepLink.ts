@@ -32,8 +32,14 @@ export function parseThreadDeepLink(
   url: string,
   scheme: string,
 ): DesktopThreadDeepLinkPayload | null {
+  const acceptedScheme =
+    scheme === "qagents"
+      ? "(?:qagents|mtcode)"
+      : scheme === "qagents-dev"
+        ? "(?:qagents-dev|mtcode-dev)"
+        : scheme;
   const pattern = new RegExp(
-    `^${scheme}://(?:${ElectronProtocol.DESKTOP_HOST}|threads)/(${UUID_SEGMENT})/(${THREAD_ID_SEGMENT})$`,
+    `^${acceptedScheme}://(?:${ElectronProtocol.DESKTOP_HOST}|threads)/(${UUID_SEGMENT})/(${THREAD_ID_SEGMENT})$`,
     "i",
   );
   const match = pattern.exec(url);

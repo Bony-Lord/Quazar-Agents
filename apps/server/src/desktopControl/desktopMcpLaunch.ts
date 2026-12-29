@@ -4,8 +4,8 @@
  */
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import {
-  MTCODE_DESKTOP_ENV_PREFIX,
-  mtcodeDesktopProfileEnv,
+  QAGENTS_DESKTOP_ENV_PREFIX,
+  qagentsDesktopProfileEnv,
 } from "@t3tools/shared/munimComputerUse";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -20,7 +20,7 @@ import type { DesktopMcpLaunch } from "@t3tools/provider-core/server/ProviderHos
 export type { DesktopMcpLaunch };
 
 /**
- * The stdio entry Claude gets for `mt-desktop`. `args` must be present: Claude
+ * The stdio entry Claude gets for `qagents-desktop`. `args` must be present: Claude
  * Code's dynamic `setMcpServers` spreads it, and a missing array fails the
  * server with "Spread syntax requires ...iterable not be null or undefined".
  */
@@ -72,20 +72,20 @@ export const resolveEnabledDesktopMcp = Effect.fn("desktopControl.resolveEnabled
     }
 
     // Run munim-computer-use under Quazar Agents's identity: its own bridge socket,
-    // agent-cursor app and Chrome native host, and MT-prefixed tunables.
+    // agent-cursor app and Chrome native host, and QAgents-prefixed tunables.
     const env: Array<{ name: string; value: string }> = Object.entries(
-      mtcodeDesktopProfileEnv(),
+      qagentsDesktopProfileEnv(),
     ).map(([name, value]) => ({ name, value }));
-    env.push({ name: `${MTCODE_DESKTOP_ENV_PREFIX}AGENT_CURSOR_TASK_FADE_SECS`, value: "1" });
+    env.push({ name: `${QAGENTS_DESKTOP_ENV_PREFIX}AGENT_CURSOR_TASK_FADE_SECS`, value: "1" });
     if (!desktopControl.agentCursorEnabled) {
-      env.push({ name: `${MTCODE_DESKTOP_ENV_PREFIX}AGENT_CURSOR`, value: "0" });
+      env.push({ name: `${QAGENTS_DESKTOP_ENV_PREFIX}AGENT_CURSOR`, value: "0" });
     }
     if (!desktopControl.browserControlEnabled) {
-      env.push({ name: `${MTCODE_DESKTOP_ENV_PREFIX}BROWSER`, value: "0" });
+      env.push({ name: `${QAGENTS_DESKTOP_ENV_PREFIX}BROWSER`, value: "0" });
     }
 
     const environment = yield* HostProcess.Environment;
-    if (environment.MTCODE_ACTIVITY_PIPE) {
+    if (environment.QAGENTS_ACTIVITY_PIPE) {
       const fileSystem = yield* FileSystem.FileSystem;
       const paths = yield* Path.Path;
       const proxy = paths.join(import.meta.dirname, "desktop-activity-proxy.mjs");
@@ -96,7 +96,7 @@ export const resolveEnabledDesktopMcp = Effect.fn("desktopControl.resolveEnabled
         args: [proxy, path],
         env: [
           ...env,
-          { name: "MTCODE_ACTIVITY_PIPE", value: environment.MTCODE_ACTIVITY_PIPE },
+          { name: "QAGENTS_ACTIVITY_PIPE", value: environment.QAGENTS_ACTIVITY_PIPE },
           { name: "ELECTRON_RUN_AS_NODE", value: "1" },
         ],
       } satisfies DesktopMcpLaunch;

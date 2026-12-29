@@ -36,7 +36,7 @@ export const resolveUserDataPath = Effect.fn("desktop.userData.resolveUserDataPa
     readonly appDataDirectory: string;
     readonly isDevelopment: boolean;
     readonly platform: NodeJS.Platform;
-    /** Distro-owned profile names. Quazar Agents keeps its existing `mt` profile. */
+    /** Distro-owned profile names. An existing profile is linked before Electron starts. */
     readonly userDataDirName?: string;
     readonly legacyUserDataDirName?: string;
   }) {

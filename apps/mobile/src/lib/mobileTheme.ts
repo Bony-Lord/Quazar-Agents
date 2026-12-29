@@ -5,7 +5,7 @@ import {
   T3_CODE_DARK_THEME_COLORS,
   getThemeColorsForAppearance,
   MOBILE_DEFAULT_THEME_ID,
-  MT_CODE_THEME_ID,
+  QAGENTS_THEME_ID,
   MOBILE_THEME_IDS as SHARED_MOBILE_THEME_IDS,
   type MobileThemeId as SharedMobileThemeId,
   type ThemeAppearance,
@@ -31,7 +31,9 @@ export const MOBILE_THEME_OPTIONS: ReadonlyArray<{
   { id: "material-you", label: "Material You" },
   // The Quazar Agents palette ships to web and desktop only: mobile has no theme
   // classes for it, and normalizeMobileThemeId would discard the choice.
-  ...BUILT_IN_THEMES.filter((theme) => theme.id !== MT_CODE_THEME_ID).map((theme) => ({
+  ...BUILT_IN_THEMES.filter(
+    (theme) => theme.id !== QAGENTS_THEME_ID && theme.id !== "qagents-nebula",
+  ).map((theme) => ({
     id: theme.id as MobileThemeId,
     label: theme.label,
   })),

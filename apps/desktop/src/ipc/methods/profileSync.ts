@@ -4,8 +4,8 @@ import * as NodeChildProcess from "node:child_process";
 import {
   DesktopProfileSyncRequest,
   DesktopProfileSyncResult,
-  MT_PROFILE_ARCHIVE_LIMIT,
-  MtProfileArchive,
+  QAGENTS_PROFILE_ARCHIVE_LIMIT,
+  QuazarProfileArchive,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -61,7 +61,7 @@ function github(home: string, platform: NodeJS.Platform): GitHub {
     });
 }
 const isRequest = Schema.is(DesktopProfileSyncRequest);
-const isArchive = Schema.is(MtProfileArchive);
+const isArchive = Schema.is(QuazarProfileArchive);
 const isUser = Schema.is(Schema.Struct({ login: Schema.String }));
 const isRepo = Schema.is(
   Schema.Struct({
@@ -79,7 +79,7 @@ const isFile = Schema.is(
     content: Schema.String.check(Schema.isMaxLength(960_000)),
     sha: revision,
     size: Schema.optionalKey(
-      Schema.Number.check(Schema.isLessThanOrEqualTo(MT_PROFILE_ARCHIVE_LIMIT)),
+      Schema.Number.check(Schema.isLessThanOrEqualTo(QAGENTS_PROFILE_ARCHIVE_LIMIT)),
     ),
   }),
 );
@@ -93,7 +93,7 @@ export async function syncProfile(
   const [owner, name] = request.repository.split("/");
   if (!owner || !name) return { error: "invalid" };
   const repoPath = "repos/" + request.repository;
-  const path = repoPath + "/contents/mtcode-sync/v1.mt";
+  const path = repoPath + "/contents/qagents-sync/v1.qagents";
   try {
     const user = await api("GET", "user");
     if (!isUser(user) || user.login.toLowerCase() !== owner.toLowerCase())
@@ -119,11 +119,17 @@ export async function syncProfile(
       });
       return isPut(result) ? { revision: result.content.sha } : { error: "github" };
     }
-    const result = await api("GET", path);
+    const current = await api("GET", path);
+    // Import older archives read-only. The first save creates the new path
+    // without a SHA so a concurrent migration cannot be overwritten.
+    const result =
+      current === null ? await api("GET", repoPath + "/contents/mtcode-sync/v1.mt") : current;
     if (result === null) return { revision: null };
     if (!isFile(result)) return { error: "invalid" };
     const archive = Buffer.from(result.content, "base64").toString("utf8");
-    return isArchive(archive) ? { revision: result.sha, archive } : { error: "invalid" };
+    return isArchive(archive)
+      ? { revision: current === null ? null : result.sha, archive }
+      : { error: "invalid" };
   } catch (error) {
     const code = error instanceof Error ? error.message : "";
     if (code === "cli") return { error: "cli" };

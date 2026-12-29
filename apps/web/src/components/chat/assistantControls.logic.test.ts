@@ -17,7 +17,7 @@ describe("floating assistant", () => {
         {
           type: "dynamic_tool",
           id: "b",
-          toolName: "mcp__mt-desktop__browser_type_text",
+          toolName: "mcp__qagents-desktop__browser_type_text",
           status: "running",
         },
         {

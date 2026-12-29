@@ -5,7 +5,7 @@ import { useState } from "react";
 import { useEnvironmentSettings, useUpdateEnvironmentSettings } from "../../hooks/useSettings";
 import { useEnvironmentScope } from "../../state/session";
 
-export function MtAssistantSwitch({
+export function QuazarAssistantSwitch({
   environmentId,
   projectId,
   ru,
@@ -24,7 +24,7 @@ export function MtAssistantSwitch({
     resolveAgentWorkModes(settings, projectId),
   );
   const canEdit = useEnvironmentScope(environmentId, AuthSettingsWriteScope);
-  const active = modes.includes("mt-assistant");
+  const active = modes.includes("qagents-assistant");
   const save = useUpdateEnvironmentSettings(environmentId);
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -33,8 +33,8 @@ export function MtAssistantSwitch({
     setSaving(true);
     setFailed(false);
     const agentWorkModes = active
-      ? modes.filter((mode) => mode !== "mt-assistant")
-      : [...modes, "mt-assistant" as const];
+      ? modes.filter((mode) => mode !== "qagents-assistant")
+      : [...modes, "qagents-assistant" as const];
     save(
       projectId
         ? { projectSettingsOverrides: { [projectId]: { agentWorkModes } } }

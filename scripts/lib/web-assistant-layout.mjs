@@ -14,14 +14,16 @@ const { setTimeout: delay } = NodeTimersPromises;
 
 export function webProfileRoot(
   id = "web-ai",
-  base = join(homedir(), ".mt", "tools", "workspace", "web-ai"),
+  base = join(homedir(), ".qagents", "tools", "workspace", "web-ai"),
 ) {
   if (id === "web-ai") return base;
   if (!/^web-ai-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/u.test(id))
     throw Error("Неверный профиль веб-чата.");
   return join(base, "accounts", id);
 }
-export const webRoot = webProfileRoot(process.env.MT_WEB_AI_PROFILE);
+export const webRoot = webProfileRoot(
+  process.env.QAGENTS_WEB_AI_PROFILE ?? process.env.MT_WEB_AI_PROFILE,
+);
 export const layoutRoles = {
   composer: "Поле сообщения",
   submit: "Отправить",

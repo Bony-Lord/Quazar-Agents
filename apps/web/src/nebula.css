@@ -1,8 +1,8 @@
-.mt-space-preview {
+.qagents-space-preview {
   background:
-    url("./assets/nebula/mt-planet.webp") 61% 40% / auto 104% no-repeat,
-    url("./assets/nebula/mt-stars.webp") center / 230% auto,
-    url("./assets/nebula/mt-sky.webp") center / cover,
+    url("./assets/nebula/qagents-planet.webp") 61% 40% / auto 104% no-repeat,
+    url("./assets/nebula/qagents-stars.webp") center / 230% auto,
+    url("./assets/nebula/qagents-sky.webp") center / cover,
     #040608;
   background-blend-mode: normal, screen, normal, normal;
 }
@@ -17,7 +17,7 @@
   overflow: hidden;
   border-radius: 0.3rem;
   background:
-    url("./assets/nebula/mt-stars.webp") 40% 60% / 350px auto,
+    url("./assets/nebula/qagents-stars.webp") 40% 60% / 350px auto,
     linear-gradient(155deg, #020609 12%, var(--night) 44%, #050a11);
 }
 [data-sky-swatch]::before {
@@ -73,12 +73,12 @@
 /* Keep the sky behind both the banner and scroll viewport. The compositor
    must never change the area measured by the timeline or handle input. */
 @media (forced-colors: none) and (prefers-contrast: no-preference) {
-  html.dark[data-theme-id="mt-nebula"] {
+  html.dark[data-theme-id="qagents-nebula"] {
     [data-chat-canvas]:has(> [data-nebula]) {
       isolation: isolate;
     }
-    [data-nebula] ~ [data-mt-conversation],
-    [data-nebula] ~ [data-mt-conversation] [data-timeline-loading] {
+    [data-nebula] ~ [data-qagents-conversation],
+    [data-nebula] ~ [data-qagents-conversation] [data-timeline-loading] {
       background: transparent;
     }
 
@@ -123,7 +123,7 @@
 
     [data-nebula]::before {
       --period: max(1030px, 100cqw);
-      background: url("./assets/nebula/mt-sky.webp") 0 0 / var(--period) auto repeat;
+      background: url("./assets/nebula/qagents-sky.webp") 0 0 / var(--period) auto repeat;
       opacity: 0.48;
     }
 
@@ -145,7 +145,7 @@
     [data-nebula] :is([data-orbit="near"], [data-orbit="far"]) {
       --period: 1232px;
       inset: 0;
-      background: url("./assets/nebula/mt-stars.webp") 0 0 / var(--period) auto repeat;
+      background: url("./assets/nebula/qagents-stars.webp") 0 0 / var(--period) auto repeat;
       opacity: 0.32;
       mix-blend-mode: screen;
     }
@@ -194,7 +194,7 @@
     }
     [data-world="0"] {
       aspect-ratio: 28 / 19;
-      background: url("./assets/nebula/mt-planet.webp") center / contain no-repeat;
+      background: url("./assets/nebula/qagents-planet.webp") center / contain no-repeat;
     }
     [data-world="1"] {
       --edge: #b2fff1;
@@ -223,7 +223,7 @@
       border-radius: 50%;
       background:
         radial-gradient(circle at 79% 78%, #050910 27%, #060c12ea 45%, transparent 78%),
-        url("./assets/nebula/mt-bands.webp") center / auto 100%,
+        url("./assets/nebula/qagents-bands.webp") center / auto 100%,
         radial-gradient(circle at 72% 72%, var(--ocean) 50%, var(--sun) 73%, var(--edge) 80%);
       background-blend-mode: normal, soft-light, normal;
       box-shadow:
@@ -257,7 +257,7 @@
       aspect-ratio: 28 / 19;
       top: 12%;
       right: -12%;
-      background: url("./assets/nebula/mt-planet.webp") center / contain no-repeat;
+      background: url("./assets/nebula/qagents-planet.webp") center / contain no-repeat;
       opacity: 0.78;
     }
 
@@ -332,11 +332,11 @@
 }
 
 @media (prefers-reduced-motion: no-preference) and (forced-colors: none) and (prefers-contrast: no-preference) {
-  html.dark[data-theme-id="mt-nebula"] [data-nebula="cinematic"] {
+  html.dark[data-theme-id="qagents-nebula"] [data-nebula="cinematic"] {
     &:not([data-rendering])::before,
     &:not([data-rendering]) :is([data-orbit="far"], [data-orbit="near"]) {
       width: calc(100% + var(--period));
-      animation: mt-space-drift 480s linear infinite;
+      animation: qagents-space-drift 480s linear infinite;
     }
     &:not([data-rendering]) [data-orbit="far"] {
       animation-duration: 146s;
@@ -345,13 +345,13 @@
       animation-duration: 94s;
     }
     :is([data-orbit="planet"], [data-orbit="voyage"]) {
-      animation: mt-orbit 47s ease-in-out infinite alternate;
+      animation: qagents-orbit 47s ease-in-out infinite alternate;
     }
     [data-orbit="stars"] {
-      animation: mt-twinkle 7.3s ease-in-out -2.7s infinite alternate;
+      animation: qagents-twinkle 7.3s ease-in-out -2.7s infinite alternate;
     }
     [data-orbit="meteor"] {
-      animation: mt-meteor 22s linear 1.3s infinite;
+      animation: qagents-meteor 22s linear 1.3s infinite;
     }
     [data-orbit="meteor"]:last-child {
       animation-delay: 12s;
@@ -359,12 +359,12 @@
     }
   }
 }
-@keyframes mt-space-drift {
+@keyframes qagents-space-drift {
   to {
     transform: translateX(calc(-1 * var(--period)));
   }
 }
-@keyframes mt-orbit {
+@keyframes qagents-orbit {
   from {
     transform: translate(-1%, -1.5%) rotate(-1.5deg);
   }
@@ -372,7 +372,7 @@
     transform: translate(2%, 3%) rotate(2deg);
   }
 }
-@keyframes mt-twinkle {
+@keyframes qagents-twinkle {
   0%,
   74% {
     opacity: 0.15;
@@ -384,7 +384,7 @@
     opacity: 0.68;
   }
 }
-@keyframes mt-meteor {
+@keyframes qagents-meteor {
   0% {
     transform: rotate(-31deg) translateX(0) scaleX(0.24);
     opacity: 0;

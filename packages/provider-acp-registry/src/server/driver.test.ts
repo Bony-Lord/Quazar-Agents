@@ -690,7 +690,7 @@ it.layer(driverLayer, { excludeTestServices: true })("AcpRegistryDriver", (it) =
         instanceId: identity.instanceId,
         displayName: "SAMP",
         enabled: true,
-        environment: [{ name: "MT_GATEWAY_API_KEY", value: "test-only", sensitive: true }],
+        environment: [{ name: "QAGENTS_GATEWAY_API_KEY", value: "test-only", sensitive: true }],
         config: decodeSettings({
           source: "local",
           directChat: { service: "samp" },
@@ -738,7 +738,7 @@ it.layer(driverLayer, { excludeTestServices: true })("AcpRegistryDriver", (it) =
         instanceId: identity.instanceId,
         displayName: "SAMP",
         enabled: true,
-        environment: [{ name: "MT_GATEWAY_API_KEY", value: "test-only", sensitive: true }],
+        environment: [{ name: "QAGENTS_GATEWAY_API_KEY", value: "test-only", sensitive: true }],
         config: decodeSettings({
           source: "local",
           directChat: { service: "samp" },
@@ -768,7 +768,7 @@ it.layer(driverLayer, { excludeTestServices: true })("AcpRegistryDriver", (it) =
           instanceId: identity.instanceId,
           displayName: "SAMP",
           enabled: true,
-          environment: [{ name: "MT_GATEWAY_API_KEY", value: "test-only", sensitive: true }],
+          environment: [{ name: "QAGENTS_GATEWAY_API_KEY", value: "test-only", sensitive: true }],
           config: decodeSettings({
             source: "local",
             directChat: { service: "samp" },
@@ -827,7 +827,7 @@ it.layer(driverLayer, { excludeTestServices: true })("AcpRegistryDriver", (it) =
           instanceId: identity.instanceId,
           displayName: "OpenRouter",
           enabled: true,
-          environment: [{ name: "MT_GATEWAY_API_KEY", value: "test-only", sensitive: true }],
+          environment: [{ name: "QAGENTS_GATEWAY_API_KEY", value: "test-only", sensitive: true }],
           config: decodeSettings({
             source: "local",
             directChat: { service: "openrouter" },

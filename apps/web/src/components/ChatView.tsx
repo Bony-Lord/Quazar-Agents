@@ -649,7 +649,7 @@ export default function ChatView(props: ChatViewProps) {
   const { resolvedTheme, appearanceMode, theme, themeHalves } = useTheme();
   const space =
     appearanceMode === "space" ||
-    (resolvedTheme === "dark" && (themeHalves?.dark ?? theme) === "mt-nebula");
+    (resolvedTheme === "dark" && (themeHalves?.dark ?? theme) === "qagents-nebula");
   const composerRuntimeMode = useComposerDraftStore(
     (store) => store.getComposerDraft(composerDraftTarget)?.runtimeMode ?? null,
   );
@@ -3813,7 +3813,7 @@ export default function ChatView(props: ChatViewProps) {
             ) : null}
             <div
               {...conversationArea}
-              data-mt-conversation=""
+              data-qagents-conversation=""
               className="relative flex min-h-0 flex-1 flex-col bg-background"
             >
               <WorkspaceMutationIdContext value={workspaceMutationId}>

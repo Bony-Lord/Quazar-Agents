@@ -45,8 +45,8 @@ export const DIRECT_CHAT_ENDPOINTS = {
   gigachat: "https://api.giga.chat/v1",
 } as const;
 export const FREE_CHAT_SERVICES = {
-  kilo: { id: "mt-free-kilo", label: "Kilo", probe: "kilo-auto/free" },
-  zen: { id: "mt-free-zen", label: "OpenCode Zen", probe: "big-pickle" },
+  kilo: { id: "qagents-free-kilo", label: "Kilo", probe: "kilo-auto/free" },
+  zen: { id: "qagents-free-zen", label: "OpenCode Zen", probe: "big-pickle" },
 } as const;
 export type FreeChatService = keyof typeof FREE_CHAT_SERVICES;
 
@@ -378,7 +378,7 @@ export function buildCompatibleGatewayConfig(input: {
         name: preset.label,
         options: {
           baseURL: input.baseUrl,
-          apiKey: remote ? "{env:MT_GATEWAY_API_KEY}" : "local",
+          apiKey: remote ? "{env:QAGENTS_GATEWAY_API_KEY}" : "local",
         },
         models: Object.fromEntries(
           gatewayModelIds(input.models).map((id) => [
@@ -528,7 +528,7 @@ export function buildGatewayConnectionPlan(input: GatewayConnectionInput): Gatew
             key && (remote || personal)
               ? [
                   {
-                    name: personal ? "MT_GIGACHAT_KEY" : "MT_GATEWAY_API_KEY",
+                    name: personal ? "QAGENTS_GIGACHAT_KEY" : "QAGENTS_GATEWAY_API_KEY",
                     value: key,
                     sensitive: true,
                   },
@@ -563,7 +563,9 @@ export function buildGatewayConnectionPlan(input: GatewayConnectionInput): Gatew
           displayName,
           environment: [
             { name: "OPENCODE_CONFIG", value: configPath, sensitive: false },
-            ...(remote && key ? [{ name: "MT_GATEWAY_API_KEY", value: key, sensitive: true }] : []),
+            ...(remote && key
+              ? [{ name: "QAGENTS_GATEWAY_API_KEY", value: key, sensitive: true }]
+              : []),
           ],
           config: {
             configuredCatalogOnly: true,
@@ -600,7 +602,7 @@ export function buildGatewayConnectionPlan(input: GatewayConnectionInput): Gatew
           ? []
           : [
               { name: "OPENCODE_CONFIG", value: configPath, sensitive: false },
-              { name: "MT_CHAT_PROVIDER", value: "omniroute", sensitive: false },
+              { name: "QAGENTS_CHAT_PROVIDER", value: "omniroute", sensitive: false },
             ],
         config: {
           source: "local",

@@ -29,7 +29,7 @@ NodeTest.test(
           return '  [7] button "Отправить"';
         }
         if (method === "browser_press_key") NodeAssert.equal(args.key, "Enter");
-        if (method === "browser_read") return "MT_BEGIN_fixed\nГотово\nMT_END_fixed\n";
+        if (method === "browser_read") return "QAGENTS_BEGIN_fixed\nГотово\nQAGENTS_END_fixed\n";
         return "";
       },
       {
@@ -94,7 +94,7 @@ NodeTest.test("uploads only selected files and waits for send to become availabl
       }
       if (method === "browser_click") NodeAssert.equal(args.index, 8);
       if (method === "browser_read")
-        return "Chat [https://chatgpt.com/c/test-thread?tracking=1]\nMT_BEGIN_fixed\nDone\nMT_END_fixed\n";
+        return "Chat [https://chatgpt.com/c/test-thread?tracking=1]\nQAGENTS_BEGIN_fixed\nDone\nQAGENTS_END_fixed\n";
       return "";
     },
     {
@@ -139,7 +139,11 @@ NodeTest.test(
     NodeAssert.equal(webConversationUrl("chatgpt", "https://example.test/c/123"), undefined);
     NodeAssert.equal(
       normalizeWebAssistantAnswer("Summary\n\nmt-html\n<html><body>Widget</body></html>\nNotes"),
-      "Summary\n\n" + fence + "mt-html\n<html><body>Widget</body></html>\n" + fence + "\nNotes",
+      "Summary\n\n" +
+        fence +
+        "interactive-html\n<html><body>Widget</body></html>\n" +
+        fence +
+        "\nNotes",
     );
   },
 );
@@ -149,10 +153,10 @@ NodeTest.test(
   async () => {
     const dir = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "mt-quiet-"));
     const file = NodePath.join(dir, "computer-use.quiet");
-    const old = process.env.MTCODE_COMPUTER_CONTROL_DIR;
+    const old = process.env.QAGENTS_COMPUTER_CONTROL_DIR;
     const oldProfile = process.env.LOCALAPPDATA;
     try {
-      process.env.MTCODE_COMPUTER_CONTROL_DIR = dir;
+      process.env.QAGENTS_COMPUTER_CONTROL_DIR = dir;
       process.env.LOCALAPPDATA = dir;
       await NodeFSP.writeFile(file, "quiet\n");
       await NodeAssert.rejects(
@@ -160,8 +164,8 @@ NodeTest.test(
         /Do Not Disturb/,
       );
     } finally {
-      if (old === undefined) delete process.env.MTCODE_COMPUTER_CONTROL_DIR;
-      else process.env.MTCODE_COMPUTER_CONTROL_DIR = old;
+      if (old === undefined) delete process.env.QAGENTS_COMPUTER_CONTROL_DIR;
+      else process.env.QAGENTS_COMPUTER_CONTROL_DIR = old;
       if (oldProfile === undefined) delete process.env.LOCALAPPDATA;
       else process.env.LOCALAPPDATA = oldProfile;
       await NodeFSP.unlink(file);

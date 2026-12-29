@@ -62,8 +62,8 @@ it.effect(
       yield* Effect.gen(function* () {
         const orchestrator = yield* Orchestrator.OrchestratorV2;
         for (const [name, text, model, expected] of [
-          ["quick", "Translate hello", "mt-auto", "gpt-6-luna"],
-          ["hard", "Prove the architecture root cause", "mt-auto", "claude-opus-5-5"],
+          ["quick", "Translate hello", "qagents-auto", "gpt-6-luna"],
+          ["hard", "Prove the architecture root cause", "qagents-auto", "claude-opus-5-5"],
           ["codex", "Prove the architecture root cause", "auto", "gpt-6-luna"],
         ] as const) {
           const threadId = ThreadId.make(`smart:${name}`);

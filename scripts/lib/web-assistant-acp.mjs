@@ -13,11 +13,12 @@ import { repairWebAssistant } from "./web-assistant-repair.mjs";
 import { delegate } from "./economical-router.mjs";
 import { readWebIssue, recordWebIssue, resolveWebIssue } from "./web-assistant-issues.mjs";
 
-const embedded = Boolean(process.env.MT_WEB_AI_PIPE && process.env.MT_WEB_AI_TOKEN);
-const plainGateway = process.env.MT_CHAT_PROVIDER === "omniroute";
+const embedded = Boolean(process.env.QAGENTS_WEB_AI_PIPE && process.env.QAGENTS_WEB_AI_TOKEN);
+const plainGateway =
+  (process.env.QAGENTS_CHAT_PROVIDER ?? process.env.MT_CHAT_PROVIDER) === "omniroute";
 const gatewayConfigPath = NodePath.join(
   NodeOS.homedir(),
-  ".mt",
+  ".qagents",
   "tools",
   "workspace",
   "opencode-omniroute.json",
@@ -54,12 +55,12 @@ function userMessage(block) {
     /^<t3_code_instructions>[\s\S]*?<\/t3_code_instructions>\s*<user_request>\n([\s\S]*?)\n<\/user_request>$/.exec(
       text,
     )?.[1] ?? text;
-  return request.replace(/^\s*<mt_work_profile\b[^>]*>[\s\S]*?<\/mt_work_profile>\s*/i, "");
+  return request.replace(/^\s*<((?:qagents|mt)_work_profile)\b[^>]*>[\s\S]*?<\/\1>\s*/i, "");
 }
 
 async function withPromptAttachments(blocks, signal, run) {
   if (blocks.length === 0) return run([]);
-  const folder = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "mt-web-attachments-"));
+  const folder = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "qagents-web-attachments-"));
   const paths = [];
   try {
     for (const block of blocks) {
@@ -116,7 +117,7 @@ async function dispatch({ method, params = {} }) {
   if (method === "initialize") {
     return {
       protocolVersion: 1,
-      agentInfo: { name: "mt-web-ai", version: "1" },
+      agentInfo: { name: "qagents-web-ai", version: "1" },
       agentCapabilities: {
         loadSession: true,
         ...(!plainGateway ? { promptCapabilities: { embeddedContext: true, image: true } } : {}),
@@ -128,7 +129,7 @@ async function dispatch({ method, params = {} }) {
     const sessionId = NodeCrypto.randomUUID();
     const models = await catalog();
     const selected =
-      models.find((entry) => entry.modelId === (process.env.MT_WEB_AI_DEFAULT ?? "chatgpt")) ??
+      models.find((entry) => entry.modelId === (process.env.QAGENTS_WEB_AI_DEFAULT ?? "chatgpt")) ??
       models[0];
     if (!selected) throw Error("Нет доступных моделей.");
     const session = {

@@ -63,7 +63,9 @@ it("keeps the image point under the cursor and lets native scrolling and outside
   expect(Math.abs(larger.top + larger.height * 0.4 - clientY)).toBeLessThan(1);
   expect(viewport.clientWidth).toBe(400);
   const reset = () =>
-    window.dispatchEvent(new CustomEvent("mt-viewer-zoom", { detail: "reset", cancelable: true }));
+    window.dispatchEvent(
+      new CustomEvent("qagents-viewer-zoom", { detail: "reset", cancelable: true }),
+    );
   input.focus();
   await userEvent.hover(input);
   expect(reset()).toBe(true);
@@ -105,7 +107,9 @@ it("routes shortcuts and menu zoom by pointer across two viewers and the surroun
   const button = left!.closest("button")!;
   button.focus();
   const menu = () =>
-    window.dispatchEvent(new CustomEvent("mt-viewer-zoom", { detail: "in", cancelable: true }));
+    window.dispatchEvent(
+      new CustomEvent("qagents-viewer-zoom", { detail: "in", cancelable: true }),
+    );
   const key = () =>
     button.dispatchEvent(
       new KeyboardEvent("keydown", { key: "+", ctrlKey: true, cancelable: true, bubbles: true }),

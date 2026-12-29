@@ -79,7 +79,10 @@ function profiledPrompt(text: string) {
 }
 
 function withoutGeneratedContinuity(text: string) {
-  return text.replace(/\n<mt_work_profile name="context">[\s\S]*?<\/mt_work_profile>/u, "");
+  return text.replace(
+    /\n<qagents_work_profile name="context">[\s\S]*?<\/qagents_work_profile>/u,
+    "",
+  );
 }
 
 const threadId = ThreadId.make("thread:provider-switch");
@@ -3502,7 +3505,10 @@ describe("orchestration v2 provider switching", () => {
           assert.notEqual(turnFor("beta").providerThreadId, turnFor("alpha").providerThreadId);
           assert.notEqual(turnFor("beta").nativeThreadId, turnFor("alpha").nativeThreadId);
           assert.equal(
-            turnFor("beta").text.replace(/^<mt_work_profile\b[\s\S]*?<\/mt_work_profile>\n\n/u, ""),
+            turnFor("beta").text.replace(
+              /^<qagents_work_profile\b[\s\S]*?<\/qagents_work_profile>\n\n/u,
+              "",
+            ),
             "Prompt beta",
           );
           if (queued) {
@@ -4014,7 +4020,10 @@ describe("orchestration v2 provider switching", () => {
         assert.notEqual(turnFor("delta").providerThreadId, turnFor("gamma").providerThreadId);
         assert.notEqual(turnFor("delta").nativeThreadId, turnFor("gamma").nativeThreadId);
         assert.equal(
-          turnFor("delta").text.replace(/^<mt_work_profile\b[\s\S]*?<\/mt_work_profile>\n\n/u, ""),
+          turnFor("delta").text.replace(
+            /^<qagents_work_profile\b[\s\S]*?<\/qagents_work_profile>\n\n/u,
+            "",
+          ),
           "Prompt delta",
         );
       }).pipe(

@@ -1,6 +1,6 @@
 import {
-  MT_PROFILE_ARCHIVE_LIMIT,
-  MtProfileArchive,
+  QAGENTS_PROFILE_ARCHIVE_LIMIT,
+  QuazarProfileArchive,
   ProviderDriverKind,
   ProviderInstanceConfig,
   ProviderInstanceId,
@@ -11,7 +11,7 @@ import {
 import { normalizeSkillPreferences, orderedBuiltInSkills } from "@t3tools/shared/builtInSkills";
 import * as Schema from "effect/Schema";
 
-const isArchive = Schema.is(MtProfileArchive);
+const isArchive = Schema.is(QuazarProfileArchive);
 const drivers = new Set<string>([
   "codex",
   "claudeAgent",
@@ -215,7 +215,8 @@ export function planProfile(data: TransferProfile, settings: Settings) {
 }
 
 // Authenticated data is part of the v1 file format, independent of the display name.
-const context = encoder.encode(["MT", "Code", "profile", "v1"].join(" "));
+const legacyContext = encoder.encode(["MT", "Code", "profile", "v1"].join(" "));
+const context = encoder.encode("Quazar Agents profile v1");
 function toBase64(bytes: Uint8Array) {
   let binary = "";
   for (let i = 0; i < bytes.length; i += 8192)
@@ -251,15 +252,20 @@ export async function encryptProfile(profile: TransferProfile, passphrase: strin
     key,
     plaintext,
   );
-  return ["mt1", toBase64(salt), toBase64(iv), toBase64(new Uint8Array(bytes))].join(".");
+  return ["qagents1", toBase64(salt), toBase64(iv), toBase64(new Uint8Array(bytes))].join(".");
 }
 export async function decryptProfile(archive: string, passphrase: string) {
-  if (archive.length > MT_PROFILE_ARCHIVE_LIMIT || !isArchive(archive)) throw new Error("archive");
-  const [, salt, iv, cipher] = archive.split(".");
+  if (archive.length > QAGENTS_PROFILE_ARCHIVE_LIMIT || !isArchive(archive))
+    throw new Error("archive");
+  const [version, salt, iv, cipher] = archive.split(".");
   if (!salt || !iv || !cipher) throw new Error("archive");
   const key = await archiveKey(passphrase, fromBase64(salt));
   const plaintext = await crypto.subtle.decrypt(
-    { name: "AES-GCM", iv: fromBase64(iv), additionalData: context },
+    {
+      name: "AES-GCM",
+      iv: fromBase64(iv),
+      additionalData: version === "mt1" ? legacyContext : context,
+    },
     key,
     fromBase64(cipher),
   );

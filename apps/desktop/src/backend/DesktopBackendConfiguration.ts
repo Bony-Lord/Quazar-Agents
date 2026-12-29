@@ -532,7 +532,7 @@ const resolvePrimaryStartConfig = Effect.fn("desktop.backendConfiguration.resolv
     const environment = yield* DesktopEnvironment.DesktopEnvironment;
     const serverExposure = yield* DesktopServerExposure.DesktopServerExposure;
     const backendExposure = yield* serverExposure.backendConfig;
-    const memoryMode = (yield* HostProcess.Environment).MTCODE_MEMORY_MODE;
+    const memoryMode = (yield* HostProcess.Environment).QAGENTS_MEMORY_MODE;
 
     const bootstrap = {
       mode: "desktop" as const,

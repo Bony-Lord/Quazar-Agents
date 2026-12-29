@@ -178,7 +178,12 @@ export const installFreeModels = Effect.fn("FreeModelCatalog.install")(function*
     (service) =>
       Effect.gen(function* () {
         const spec = FREE_CHAT_SERVICES[service];
-        const instanceId = ProviderInstanceId.make(spec.id);
+        const currentId = ProviderInstanceId.make(spec.id);
+        const previousId = ProviderInstanceId.make("mt-free-" + service);
+        const instanceId =
+          !before.providerInstances[currentId] && before.providerInstances[previousId]
+            ? previousId
+            : currentId;
         const previous = before.providerInstances[instanceId];
         // Never resurrect disabled profiles or overwrite an unrelated provider.
         if (!canUpdate(previous, service))
@@ -275,7 +280,7 @@ export const connectGatewayPreset = Effect.fn("FreeModelCatalog.connectGatewayPr
   let models: string | readonly string[] | undefined = input.models?.trim() || undefined;
   let agent: { commandPath: string; commandArgs: string[] } | undefined;
   if (input.presetId === "omniroute") {
-    const workspace = path.join(yield* HostProcess.HomeDirectory, ".mt", "tools", "workspace");
+    const workspace = path.join(yield* HostProcess.HomeDirectory, ".qagents", "tools", "workspace");
     const script = path.join(workspace, "web-assistant-acp.mjs");
     configPath = path.join(workspace, "opencode-omniroute.json");
     const node = yield* resolveCommandPath("node").pipe(Effect.orElseSucceed(() => null));
@@ -388,7 +393,7 @@ export const syncFreeModelCatalogs = Effect.fn("FreeModelCatalog.sync")(function
   const home = yield* HostProcess.HomeDirectory;
   const http = yield* HttpClient.HttpClient;
   const settings = yield* service.getSettings;
-  const base = path.join(home, ".mt");
+  const base = path.join(home, ".qagents");
   const failed: string[] = [];
   const readJson = (filename: string) =>
     fs.readFileString(filename).pipe(Effect.flatMap(decodeJson));
@@ -463,7 +468,9 @@ export const syncFreeModelCatalogs = Effect.fn("FreeModelCatalog.sync")(function
       id === "omniroute-free" &&
       instance?.driver === "acpRegistry" &&
       instance.environment?.some(
-        (entry) => entry.name === "MT_CHAT_PROVIDER" && entry.value === "omniroute",
+        (entry) =>
+          (entry.name === "QAGENTS_CHAT_PROVIDER" || entry.name === "MT_CHAT_PROVIDER") &&
+          entry.value === "omniroute",
       );
     if (
       !instance?.enabled ||

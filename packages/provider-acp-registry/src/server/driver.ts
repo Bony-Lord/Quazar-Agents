@@ -603,9 +603,13 @@ export const AcpRegistryDriver: ProviderDriver<AcpRegistrySettings, AcpRegistryD
       // explicit credential is eligible, never an inherited host variable.
       const api = effectiveConfig.directChat;
       const { service } = api;
-      const keyName = service === "gigachat" ? "MT_GIGACHAT_KEY" : "MT_GATEWAY_API_KEY";
+      const keyName = service === "gigachat" ? "QAGENTS_GIGACHAT_KEY" : "QAGENTS_GATEWAY_API_KEY";
       const keyless = service === "loopback" || service === "kilo" || service === "zen";
-      const key = environment.findLast((variable) => variable.name === keyName)?.value?.trim();
+      const legacyKeyName = service === "gigachat" ? "MT_GIGACHAT_KEY" : "MT_GATEWAY_API_KEY";
+      const key = (
+        environment.findLast((variable) => variable.name === keyName) ??
+        environment.findLast((variable) => variable.name === legacyKeyName)
+      )?.value?.trim();
       const hasKey = Boolean(key);
       let authState: "unknown" | "authenticated" | "unauthenticated" = keyless
         ? "authenticated"

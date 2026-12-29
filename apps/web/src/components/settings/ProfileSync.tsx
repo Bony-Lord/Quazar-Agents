@@ -1,6 +1,6 @@
 import {
   AuthSettingsWriteScope,
-  MT_PROFILE_ARCHIVE_LIMIT,
+  QAGENTS_PROFILE_ARCHIVE_LIMIT,
   type DesktopBridge,
   type DesktopProfileSyncRequest,
   type EnvironmentId,
@@ -275,7 +275,7 @@ export function ProfileSyncForm({ ru, settings, sync, apply, environmentId }: Pr
     return result;
   };
   const open = async (source?: File) => {
-    if (source && source.size > MT_PROFILE_ARCHIVE_LIMIT) throw new Error("archive");
+    if (source && source.size > QAGENTS_PROFILE_ARCHIVE_LIMIT) throw new Error("archive");
     const remote = source ? undefined : await request({ action: "read", repository: repo });
     const archive = source ? await source.text() : remote?.archive;
     if (!archive) throw new Error("empty");
@@ -288,7 +288,7 @@ export function ProfileSyncForm({ ru, settings, sync, apply, environmentId }: Pr
     setAccounts(data.accounts.length > 0);
     setPreferences(Boolean(data.preferences));
     setPreview(data);
-    if (remote?.revision) setRevision(remote.revision);
+    if (remote) setRevision(remote.revision);
   };
   const save = async () => {
     const data = exportProfile(settings, {
@@ -303,7 +303,6 @@ export function ProfileSyncForm({ ru, settings, sync, apply, environmentId }: Pr
         const current = await request({ action: "read", repository: repo });
         if (current.archive) {
           await decryptProfile(current.archive, password);
-          if (!current.revision) throw new Error("archive");
           setRevision(current.revision);
           setMessage(
             t(
@@ -316,7 +315,7 @@ export function ProfileSyncForm({ ru, settings, sync, apply, environmentId }: Pr
       }
       await request({ action: "write", repository: repo, archive, revision: revision ?? null });
     } else {
-      downloadText("mt-profile.mt", archive);
+      downloadText("QAgents-profile.qagents", archive);
     }
     clear();
     setMessage(
@@ -354,7 +353,7 @@ export function ProfileSyncForm({ ru, settings, sync, apply, environmentId }: Pr
                   <GitHubSetup
                     ru={ru}
                     onAccount={(login) => {
-                      const name = repo.split("/").at(-1) || "mt-private";
+                      const name = repo.split("/").at(-1) || "qagents-private";
                       const target = login + "/" + name;
                       if (target !== repo) {
                         clear();
@@ -373,7 +372,7 @@ export function ProfileSyncForm({ ru, settings, sync, apply, environmentId }: Pr
                           const account = await window.desktopBridge?.profileGitHubAccount?.();
                           if (!account) throw new Error("cli");
                           if ("error" in account) throw new Error(account.error);
-                          const name = repo.split("/").at(-1) || "mt-private";
+                          const name = repo.split("/").at(-1) || "qagents-private";
                           clear();
                           setRepository(account.login + "/" + name);
                         })
@@ -386,7 +385,7 @@ export function ProfileSyncForm({ ru, settings, sync, apply, environmentId }: Pr
                 <label className="min-w-40 flex-1">
                   {t("Репозиторий", "Repository")}
                   <Input
-                    placeholder="owner/mt-private"
+                    placeholder="owner/qagents-private"
                     value={repository}
                     onChange={(event) => {
                       clear();
@@ -438,7 +437,7 @@ export function ProfileSyncForm({ ru, settings, sync, apply, environmentId }: Pr
                 {t("Открыть архив", "Open archive")}
                 <Input
                   type="file"
-                  accept=".mt"
+                  accept=".qagents,.mt"
                   disabled={!canOpen}
                   onChange={(event) => {
                     const archive = event.target.files?.[0];
@@ -554,7 +553,7 @@ export function ProfileSyncForm({ ru, settings, sync, apply, environmentId }: Pr
                 <Button
                   size="sm"
                   variant="outline"
-                  onClick={() => downloadText("mt-context.txt", preview.note)}
+                  onClick={() => downloadText("QAgents-context.txt", preview.note)}
                 >
                   {t("Сохранить контекст", "Save context")}
                 </Button>

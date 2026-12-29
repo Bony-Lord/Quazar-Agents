@@ -34,7 +34,7 @@ it("omits a whole sensitive entry, including credential URLs, plus unsafe goal c
       user("Use https://someone:password@example.invalid/"),
       user("Authorization: Bearer sample_value"),
       user("TOKEN=1234"),
-      assistant("<mt_work_profile>personal</mt_work_profile>"),
+      assistant("<qagents_work_profile>personal</qagents_work_profile>"),
       assistant("Done"),
     ],
     { items: [], next: "api_key = x" },

@@ -1,6 +1,6 @@
 {
   "mcpServers": {
-    "mt-desktop": {
+    "qagents-desktop": {
       "command": "node",
       "args": ["scripts/run-desktop-mcp.ts"]
     }

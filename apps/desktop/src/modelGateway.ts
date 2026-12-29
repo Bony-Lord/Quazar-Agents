@@ -17,7 +17,7 @@ export function startConfiguredModelGateway(): void {
     owned?.kill();
   });
   void app.whenReady().then(async () => {
-    const configPath = NodePath.join(app.getPath("home"), ".mt", "gateway", "launch.json");
+    const configPath = NodePath.join(app.getPath("home"), ".qagents", "gateway", "launch.json");
     if (!NodeFS.existsSync(configPath)) return;
     try {
       const config: {

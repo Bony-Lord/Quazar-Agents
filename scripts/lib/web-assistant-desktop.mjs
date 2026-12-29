@@ -15,8 +15,8 @@ import { discoverWebLayout, builtInWebLayout } from "./web-assistant-discovery.m
 // and its answer cross the pipe, never a browser context or a CDP transport.
 export function desktopWebRequest(request, signal, env = process.env) {
   signal?.throwIfAborted();
-  const pipe = env.MT_WEB_AI_PIPE;
-  const token = env.MT_WEB_AI_TOKEN;
+  const pipe = env.QAGENTS_WEB_AI_PIPE;
+  const token = env.QAGENTS_WEB_AI_TOKEN;
   if (!pipe || !token) throw Error("Нет подключения к встроенному Web AI.");
   return new Promise((resolve, reject) => {
     const socket = NodeNet.connect(pipe);
@@ -25,7 +25,8 @@ export function desktopWebRequest(request, signal, env = process.env) {
     signal?.addEventListener("abort", abort, { once: true });
     socket.once("connect", () =>
       socket.write(
-        JSON.stringify({ ...request, profileId: env.MT_WEB_AI_PROFILE ?? "web-ai", token }) + "\n",
+        JSON.stringify({ ...request, profileId: env.QAGENTS_WEB_AI_PROFILE ?? "web-ai", token }) +
+          "\n",
       ),
     );
     socket.setEncoding("utf8");

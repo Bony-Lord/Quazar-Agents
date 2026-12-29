@@ -3,6 +3,7 @@ import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import type {
   DesktopChromeExtensionStatus,
   DesktopComputerUsePermission,
@@ -10,9 +11,9 @@ import type {
   DesktopComputerUsePrivacyPane,
 } from "@t3tools/contracts";
 import {
-  MTCODE_CHROME_EXTENSION_ID as CHROME_EXTENSION_ID,
-  MTCODE_CHROME_NATIVE_HOST,
-  MTCODE_DESKTOP_PROFILE,
+  QAGENTS_CHROME_EXTENSION_ID as CHROME_EXTENSION_ID,
+  QAGENTS_CHROME_NATIVE_HOST,
+  QAGENTS_DESKTOP_PROFILE,
 } from "@t3tools/shared/munimComputerUse";
 import * as Electron from "electron";
 
@@ -20,7 +21,7 @@ import { resolveChromeExtensionDirSync } from "../computerHistory/resolveBinary.
 import { ensureChromeNativeHostRegistered } from "./nativeHost.ts";
 
 function platformTag(): DesktopComputerUsePermissionsState["platform"] {
-  switch (process.platform) {
+  switch (HostProcess.Platform.defaultValue()) {
     case "darwin":
       return "darwin";
     case "win32":
@@ -61,7 +62,7 @@ function accessibilityStatus(): DesktopComputerUsePermission["status"] {
 
 function chromeProfileRoots(): string[] {
   const home = NodeOS.homedir();
-  switch (process.platform) {
+  switch (HostProcess.Platform.defaultValue()) {
     case "darwin":
       return [
         NodePath.join(home, "Library/Application Support/Google/Chrome"),
@@ -186,7 +187,7 @@ function bundledChromeExtensionVersion(): string | undefined {
  * the pre-munim-computer-use installer point at a relay for a bridge Quazar Agents no
  * longer binds, so they do not count.
  */
-const NATIVE_HOST_MANIFEST_NAMES = [`${MTCODE_CHROME_NATIVE_HOST}.json`] as const;
+const NATIVE_HOST_MANIFEST_NAMES = [`${QAGENTS_CHROME_NATIVE_HOST}.json`] as const;
 
 function anyHostManifest(directory: string): boolean {
   return NATIVE_HOST_MANIFEST_NAMES.some((name) => {
@@ -206,7 +207,7 @@ function nativeHostRegistered(root: string): boolean {
 function nativeHostRegisteredWindows(): boolean {
   const local = process.env.LOCALAPPDATA;
   if (!local) return false;
-  return anyHostManifest(NodePath.join(local, MTCODE_DESKTOP_PROFILE.name));
+  return anyHostManifest(NodePath.join(local, QAGENTS_DESKTOP_PROFILE.name));
 }
 
 /** Whether any Chrome/Chromium profile on this machine has Quazar Agents's extension enabled. */
@@ -228,7 +229,8 @@ function resolveChromeExtensionStatus(): {
   detail: string;
 } {
   let sawChrome = false;
-  let hostRegistered = process.platform === "win32" && nativeHostRegisteredWindows();
+  let hostRegistered =
+    HostProcess.Platform.defaultValue() === "win32" && nativeHostRegisteredWindows();
   const bundledVersion = bundledChromeExtensionVersion();
 
   for (const root of chromeProfileRoots()) {
@@ -267,8 +269,8 @@ function resolveChromeExtensionStatus(): {
     return {
       status: "missing",
       detail: extensionDir
-        ? `Native host registered — load the unpacked extension from ${extensionDir} in chrome://extensions`
-        : "Native host registered — load the unpacked extension in chrome://extensions",
+        ? `Native host registered. Load the unpacked extension from ${extensionDir} in chrome://extensions`
+        : "Native host registered. Load the unpacked extension in chrome://extensions",
     };
   }
   return {
@@ -336,12 +338,12 @@ function permissionStatusFor(
 function bundleIdentifier(): string {
   try {
     return Electron.app.getName() === ""
-      ? "com.munim.mtcode"
+      ? "dev.toicy.qagents"
       : ((
           Electron.app as unknown as { getBundleIdentifier?: () => string }
-        ).getBundleIdentifier?.() ?? "com.munim.mtcode");
+        ).getBundleIdentifier?.() ?? "dev.toicy.qagents");
   } catch {
-    return "com.munim.mtcode";
+    return "dev.toicy.qagents";
   }
 }
 
@@ -359,16 +361,11 @@ function privacySettingsUrl(pane: DesktopComputerUsePrivacyPane): string {
 export async function openComputerUsePrivacySettings(
   pane: DesktopComputerUsePrivacyPane,
 ): Promise<boolean> {
-  if (process.platform !== "darwin") {
+  if (HostProcess.Platform.defaultValue() !== "darwin") {
     return false;
   }
 
-  // A TCC row can outlive the signature it was granted to: after the app is
-  // re-signed, System Settings still shows it enabled while tccd logs "Failed
-  // to match existing code requirement" and refuses every call. The user then
-  // toggles a checkbox that is already on and nothing changes. Clearing the
-  // stale row first means the prompt below re-creates it against the signature
-  // running now.
+  // A stale TCC grant can refer to an older code signature. Reset only a denied entry before requesting permission.
   if (permissionStatusFor(pane) === "denied") {
     try {
       NodeChildProcess.spawnSync("tccutil", ["reset", tccServiceFor(pane), bundleIdentifier()], {

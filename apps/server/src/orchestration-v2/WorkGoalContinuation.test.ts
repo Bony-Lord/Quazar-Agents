@@ -33,7 +33,7 @@ const adapter = {
 const layer = Layer.merge(
   ProjectionStore.layer.pipe(Layer.provide(SqlitePersistence.layerMemory)),
   ProviderReplayHarness.layerWithRegistry(
-    { name: "mt-goals" },
+    { name: "qagents-goals" },
     ProviderAdapterRegistry.layerFromAdapters([adapter]),
     {
       databaseLayer: SqlitePersistence.layerMemory,

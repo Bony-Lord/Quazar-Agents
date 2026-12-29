@@ -358,7 +358,7 @@ const bootstrap = Effect.fn("desktop.bootstrap")(function* (backendStarted: bool
       decoded.desktopControl.enabled &&
       decoded.desktopControl.browserControlEnabled
     ) {
-      void ensureChromeNativeHostRegistered();
+      void ensureChromeNativeHostRegistered(environment.stateDir);
       // And load the extension itself into Chrome, once, so a new install
       // needs no trip to chrome://extensions.
       scheduleChromeExtensionAutoInstall({

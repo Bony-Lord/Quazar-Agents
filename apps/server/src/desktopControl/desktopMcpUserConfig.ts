@@ -1,20 +1,7 @@
-/**
- * User-config precedence for the bundled desktop MCP server (Quazar Agents fork).
- *
- * Providers auto-inject the bundled `mt-desktop` server into every session
- * (see desktopMcpLaunch.ts). When the user's own Claude config already defines
- * a server with that name, the user's definition wins: injection is skipped so
- * the SDK-supplied entry cannot shadow theirs.
- *
- * Claude Code reads MCP servers from `<cwd>/.mcp.json` (project scope) and
- * from `.claude.json` under `CLAUDE_CONFIG_DIR` (or `HOME` when unset): the
- * top-level `mcpServers` map (user scope) and `projects[<cwd>].mcpServers`
- * (local scope). Read failures and malformed JSON count as "not defined" so a
- * broken config never hides the bundled tools.
- */
+/** Respect configured desktop tools in Claude's project, user and local scopes. Ignore unreadable configuration files. */
 import * as NodeOS from "node:os";
 
-import { DESKTOP_MCP_SERVER_NAME } from "@t3tools/contracts";
+import { DESKTOP_MCP_CONFIG_NAMES } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -30,7 +17,7 @@ const definesDesktopServer = (value: unknown): boolean => {
   return (
     servers !== null &&
     typeof servers === "object" &&
-    DESKTOP_MCP_SERVER_NAME in (servers as Record<string, unknown>)
+    DESKTOP_MCP_CONFIG_NAMES.some((name) => Object.hasOwn(servers, name))
   );
 };
 
@@ -101,7 +88,7 @@ const userHomeDirectory = (environment: NodeJS.ProcessEnv): string =>
 /**
  * Cursor reads MCP servers from `<cwd>/.cursor/mcp.json` (project) and
  * `~/.cursor/mcp.json` (global), with Claude's `mcpServers` shape. The Agent
- * SDK loads both through `settingSources`, so a user-defined `mt-desktop`
+ * SDK loads both through `settingSources`, so a user-defined `qagents-desktop`
  * there wins over injection.
  */
 export const cursorUserDefinesDesktopMcp = Effect.fn("desktopControl.cursorUserDefinesDesktopMcp")(
@@ -130,11 +117,17 @@ export const cursorUserDefinesDesktopMcp = Effect.fn("desktopControl.cursorUserD
 );
 
 const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const TOML_DESKTOP_KEY = `(?:${escapeRegExp(DESKTOP_MCP_SERVER_NAME)}|"${escapeRegExp(DESKTOP_MCP_SERVER_NAME)}"|'${escapeRegExp(DESKTOP_MCP_SERVER_NAME)}')`;
+const TOML_DESKTOP_KEY =
+  "(?:" +
+  DESKTOP_MCP_CONFIG_NAMES.flatMap((name) => {
+    const key = escapeRegExp(name);
+    return [key, `"${key}"`, `'${key}'`];
+  }).join("|") +
+  ")";
 const TOML_TABLE_HEADER = /^\s*\[\[?\s*([^\]]+?)\s*\]\]?\s*(?:#.*)?$/;
 
 /**
- * True when Grok `config.toml` text defines `[mcp_servers.mt-desktop]`, either
+ * True when Grok `config.toml` text defines `[mcp_servers.qagents-desktop]`, either
  * as a table (or sub-table), a dotted key, or a key inside `[mcp_servers]`.
  */
 export function grokTomlDefinesDesktopMcp(contents: string): boolean {
@@ -158,7 +151,7 @@ export function grokTomlDefinesDesktopMcp(contents: string): boolean {
 /**
  * Grok reads MCP servers from `~/.grok/config.toml` (`GROK_HOME` when set) and
  * repo-level `.grok/config.toml` files on the cwd → git-root chain. A
- * user-defined `mt-desktop` in any of them wins over injection.
+ * user-defined `qagents-desktop` in any of them wins over injection.
  */
 export const grokUserDefinesDesktopMcp = Effect.fn("desktopControl.grokUserDefinesDesktopMcp")(
   function* (input: UserMcpLookup) {

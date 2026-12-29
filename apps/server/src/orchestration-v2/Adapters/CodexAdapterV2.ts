@@ -44,6 +44,7 @@ import {
 } from "../../provider/codexUsageLimits.ts";
 import {
   CodexSettings,
+  DESKTOP_MCP_CONFIG_NAMES,
   DESKTOP_MCP_SERVER_NAME,
   defaultInstanceIdForDriver,
   isOrchestrationV2WorkActive,
@@ -827,7 +828,7 @@ export const buildCodexTurnStartParams = Effect.fn("CodexAdapterV2.buildCodexTur
     readonly hasT3Mcp?: boolean;
     readonly browserToolsAvailable?: boolean;
     readonly deviceToolsAvailable?: boolean;
-    /** Quazar Agents: the session launched the `mt-desktop` Computer Use MCP server. */
+    /** Quazar Agents: the session launched the `qagents-desktop` Computer Use MCP server. */
     readonly desktopToolsAvailable?: boolean;
     /** Quazar Agents: the thread runs in the home folder (a computer-wide thread). */
     readonly computerHomeWorkspace?: boolean;
@@ -859,7 +860,7 @@ export const buildCodexTurnStartParams = Effect.fn("CodexAdapterV2.buildCodexTur
       input.omitServiceTier === true
         ? undefined
         : getCodexServiceTierOptionValue(input.modelSelection);
-    const mtCodeContext = {
+    const qagentsContext = {
       ...(input.computerHistoryContext
         ? { computerHistoryContext: input.computerHistoryContext }
         : {}),
@@ -882,7 +883,7 @@ export const buildCodexTurnStartParams = Effect.fn("CodexAdapterV2.buildCodexTur
       ]),
     );
     const t3Context =
-      input.hasT3Mcp === true || Object.keys(mtCodeContext).length > 0
+      input.hasT3Mcp === true || Object.keys(qagentsContext).length > 0
         ? buildCodexAdditionalContext(
             { model: input.modelSelection.model, reasoningEffort: effort ?? undefined },
             input.hasT3Mcp === true
@@ -891,7 +892,7 @@ export const buildCodexTurnStartParams = Effect.fn("CodexAdapterV2.buildCodexTur
                   device: input.deviceToolsAvailable ?? false,
                 }
               : false,
-            mtCodeContext,
+            qagentsContext,
           )
         : undefined;
     const additionalContext =
@@ -1543,7 +1544,7 @@ export interface CodexAppServerClientFactoryShape {
     readonly runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy;
     readonly settings: CodexSettings;
     readonly environment: NodeJS.ProcessEnv;
-    /** Quazar Agents: extra `app-server` args, e.g. `-c mcp_servers.mt-desktop.*`. */
+    /** Quazar Agents: extra `app-server` args, e.g. `-c mcp_servers.qagents-desktop.*`. */
     readonly extraAppServerArgs?: ReadonlyArray<string>;
   }) => Effect.Effect<
     CodexClient.CodexAppServerClient["Service"],
@@ -1575,7 +1576,7 @@ export function isComputerHomeCwd(cwd: string, homeDirectory: string = NodeOS.ho
 
 /**
  * Quazar Agents: `-c` overrides that register the munim-computer-use server as the
- * stdio MCP server `mt-desktop`. TOML literal strings keep Windows backslashes;
+ * stdio MCP server `qagents-desktop`. TOML literal strings keep Windows backslashes;
  * values containing `'` fall back to escaped basic strings.
  */
 export function codexDesktopMcpAppServerArgs(desktopMcp: DesktopMcpLaunch): Array<string> {
@@ -1655,9 +1656,9 @@ function codexThreadRuntimeParams(input: {
   };
 }
 
-const decodeMtQuestionChoices = Schema.decodeUnknownOption(
+const decodeQAgentsQuestionChoices = Schema.decodeUnknownOption(
   Schema.Struct({
-    mt_question_choices: Schema.Array(Schema.String.check(Schema.isMaxLength(200))).check(
+    qagents_question_choices: Schema.Array(Schema.String.check(Schema.isMaxLength(200))).check(
       Schema.isMaxLength(6),
     ),
   }),
@@ -1997,7 +1998,7 @@ export const createCodexAdapterV2 = Effect.fn("CodexAdapterV2.createCodexAdapter
   const serverSettings = yield* Effect.serviceOption(ServerSettings.ServerSettingsService);
   // Quazar Agents: monitor_start / monitor_unsubscribe route to the session's monitor runtime.
   const monitorSessions = yield* Effect.serviceOption(MonitorSession.MonitorSessions);
-  const mtCodeHooks = Option.isSome(serverSettings)
+  const qagentsHooks = Option.isSome(serverSettings)
     ? {
         resolveDesktopMcp: yield* makeResolveEnabledDesktopMcp().pipe(
           Effect.provideService(ServerSettings.ServerSettingsService, serverSettings.value),
@@ -2023,7 +2024,7 @@ export const createCodexAdapterV2 = Effect.fn("CodexAdapterV2.createCodexAdapter
     idAllocator,
     serverConfig,
     continuationRequests,
-    ...mtCodeHooks,
+    ...qagentsHooks,
     ...(Option.isSome(monitorSessions) ? { monitorSessions: monitorSessions.value } : {}),
     watchCommandStops: portDiscovery.watchAgentCommandStops,
     ...hooks,
@@ -2050,7 +2051,7 @@ export interface CodexAdapterV2Options {
   readonly idAllocator: IdAllocator.IdAllocatorV2["Service"];
   readonly serverConfig: ServerConfig["Service"];
   /**
-   * Quazar Agents: resolves the munim-computer-use (`mt-desktop`) MCP server when
+   * Quazar Agents: resolves the munim-computer-use (`qagents-desktop`) MCP server when
    * Computer Use is enabled. Re-read per session so Settings toggles apply to
    * the next session without restarting the app.
    */
@@ -2134,14 +2135,16 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 }),
               );
         };
-        // Quazar Agents: offer Computer Use (`mt-desktop`) whenever the desktop MCP
+        // Quazar Agents: offer Computer Use (`qagents-desktop`) whenever the desktop MCP
         // resolves and is enabled, wired via Codex `-c mcp_servers.*` like the
         // V1 adapter. Launch args that already configure the server win.
         const desktopMcp =
           adapterOptions.resolveDesktopMcp === undefined ||
           codexLaunchArgv(
             resolveCodexLaunchArgs(sessionSettings.launchArgs, sessionEnvironment),
-          ).some((argument) => argument.includes(`mcp_servers.${DESKTOP_MCP_SERVER_NAME}.`))
+          ).some((argument) =>
+            DESKTOP_MCP_CONFIG_NAMES.some((name) => argument.includes(`mcp_servers.${name}.`)),
+          )
             ? undefined
             : yield* adapterOptions.resolveDesktopMcp();
         const desktopToolsAvailable = desktopMcp !== undefined;
@@ -6385,31 +6388,34 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
 
         yield* client.handleServerRequest("mcpServer/elicitation/request", (payload) =>
           Effect.gen(function* () {
-            if (payload.mode !== "url" && payload.message.startsWith("[MT question] ")) {
-              const choices = decodeMtQuestionChoices(payload._meta);
+            if (payload.mode !== "url" && payload.message.startsWith("[QAgents question] ")) {
+              const choices = decodeQAgentsQuestionChoices(payload._meta);
               const requestedSchema =
-                Option.isSome(choices) && choices.value.mt_question_choices.length
+                Option.isSome(choices) && choices.value.qagents_question_choices.length
                   ? {
                       type: "object",
                       properties: {
                         answer: {
                           type: "string",
                           title: "Ответ",
-                          description: payload.message.slice(14),
-                          enum: choices.value.mt_question_choices,
+                          description: payload.message.slice("[QAgents question] ".length),
+                          enum: choices.value.qagents_question_choices,
                         },
                         answer__other: { type: "string", title: "Свой ответ" },
                       },
                       required: [],
                     }
                   : payload.requestedSchema;
-              const form = parseElicitationForm(requestedSchema, payload.message.slice(14));
+              const form = parseElicitationForm(
+                requestedSchema,
+                payload.message.slice("[QAgents question] ".length),
+              );
               const context = payload.turnId ? yield* awaitActiveTurn(payload.turnId) : undefined;
               if (!form || !context || form.questions.length === 0)
                 return {
                   action: "decline",
                 } satisfies CodexSchema.McpServerElicitationRequestResponse;
-              const nativeId = `mt-question:${context.providerTurnId}:${DateTime.toEpochMillis(yield* DateTime.now)}`;
+              const nativeId = `qagents-question:${context.providerTurnId}:${DateTime.toEpochMillis(yield* DateTime.now)}`;
               const artifacts = yield* buildUserInputRequestArtifacts({
                 context,
                 nativeItemId: nativeId,

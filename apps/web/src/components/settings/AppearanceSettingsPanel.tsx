@@ -187,8 +187,8 @@ export function AppearanceSettingsPanel() {
             onImportOpenChange={setIsImportThemeOpen}
             spaceControl={
               (appearanceMode === "space" ||
-                theme === "mt-nebula" ||
-                themeHalves?.dark === "mt-nebula") && (
+                theme === "qagents-nebula" ||
+                themeHalves?.dark === "qagents-nebula") && (
                 <>
                   <SettingsRow
                     data-space-scene-settings=""

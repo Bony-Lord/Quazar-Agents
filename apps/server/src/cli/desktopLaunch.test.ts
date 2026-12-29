@@ -22,6 +22,10 @@ it("resolves common Windows install paths under Local AppData", () => {
   const candidates = windowsDesktopExecutableCandidates(localAppData);
   assert.equal(
     candidates[0],
+    NodePath.join(localAppData, "Programs", "qagents", "Quazar Agents.exe"),
+  );
+  assert.include(
+    candidates,
     NodePath.join(localAppData, "Programs", "mtcode", "Quazar Agents.exe"),
   );
   assert.include(
@@ -40,7 +44,7 @@ it("resolves common Windows install paths under Local AppData", () => {
 
 it("recognizes AppImage-minted Linux desktop entries for gtk-launch", () => {
   assert.isTrue(isT3LinuxDesktopEntry(`Name=${legacyAppName}\nExec=/opt/mtcode/mtcode %U`));
-  assert.isTrue(isT3LinuxDesktopEntry("Name=Quazar Agents\nExec=/opt/mtcode/mtcode %U"));
+  assert.isTrue(isT3LinuxDesktopEntry("Name=Quazar Agents\nExec=/opt/qagents/qagents %U"));
   assert.isTrue(isT3LinuxDesktopEntry("Exec=/opt/Quazar-Agents-0.2.0-x86_64.AppImage %U"));
   assert.isFalse(isT3LinuxDesktopEntry("Name=Quazar Agents Manual\nExec=help manual"));
   assert.isFalse(isT3LinuxDesktopEntry("Name=Editor\nExec=/opt/smartcode-helper"));

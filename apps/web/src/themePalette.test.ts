@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 import { converter } from "culori/fn";
-import { BUILT_IN_THEMES, MT_CODE_THEME } from "@t3tools/shared/themePalettes";
+import { BUILT_IN_THEMES, QAGENTS_THEME } from "@t3tools/shared/themePalettes";
 
 import { CONTEXT_CHIP_ACCENTS, contextChipColorVariable } from "./lib/contextChipAccents";
 import { appAtomRegistry } from "./rpc/atomRegistry";
@@ -67,15 +67,17 @@ function contrastRatio(first: string, second: string): number {
 }
 
 it("keeps Nebula optional and separate from the Quazar Agents palette", () => {
-  const nebula = getThemeDefinition("mt-nebula");
+  expect(canonicalThemePreference("mt-code")).toBe("qagents");
+  expect(canonicalThemePreference("mt-nebula")).toBe("qagents-nebula");
+  const nebula = getThemeDefinition("qagents-nebula");
   expect(nebula?.appearance).toBe("dark");
-  expect(nebula?.colors.canvas).not.toBe(MT_CODE_THEME.variants?.dark?.canvas);
-  expect(getThemeDefinition("mt-code")).toEqual(MT_CODE_THEME);
+  expect(nebula?.colors.canvas).not.toBe(QAGENTS_THEME.variants?.dark?.canvas);
+  expect(getThemeDefinition("qagents")).toEqual(QAGENTS_THEME);
 });
 
 describe("Quazar Agents surfaces", () => {
   it.each(["light", "dark"] as const)("keeps %s text and controls distinct", (mode) => {
-    const colors = getThemeColorsForMode(MT_CODE_THEME, mode)!;
+    const colors = getThemeColorsForMode(QAGENTS_THEME, mode)!;
     for (const [ink, paper] of [
       ["text", "canvas"],
       ["textMuted", "canvas"],
@@ -752,11 +754,11 @@ describe("context chip colors", () => {
 
 describe("stored theme preferences", () => {
   it("uses a separate dark space mode without changing either selected palette", () => {
-    const halves = { light: "mt-code", dark: "ocean" };
-    expect(resolveThemeAppearance("mt-code", false, false, "space", halves)).toBe("dark");
-    expect(resolveDesktopTheme("mt-code", false, "space", halves)).toBe("dark");
-    expect(resolveThemeAppearance("mt-code", false, true, "system", halves)).toBe("light");
-    expect(resolveThemeHalf("mt-code", halves, "dark")).toBe("ocean");
+    const halves = { light: "qagents", dark: "ocean" };
+    expect(resolveThemeAppearance("qagents", false, false, "space", halves)).toBe("dark");
+    expect(resolveDesktopTheme("qagents", false, "space", halves)).toBe("dark");
+    expect(resolveThemeAppearance("qagents", false, true, "system", halves)).toBe("light");
+    expect(resolveThemeHalf("qagents", halves, "dark")).toBe("ocean");
   });
   it("lets built-in and published halves unlock an appearance the base theme lacks", () => {
     const lightOnly = parseThemeFile({

@@ -1343,16 +1343,13 @@ export const BackgroundActivitySettings = Schema.Struct({
 }).pipe(Schema.withDecodingDefault(Effect.succeed({})));
 export type BackgroundActivitySettings = typeof BackgroundActivitySettings.Type;
 
-/**
- * MCP server name for MT Desktop MCP (local desktop/browser control). Spawn-time
- * only - providers pass it when they launch, so nothing on disk carries the
- * old name and renaming it costs nothing but a rebuild.
- */
-export const DESKTOP_MCP_SERVER_NAME = "mt-desktop";
+/** Inject only the current server. User-defined entries under either name take precedence. */
+export const DESKTOP_MCP_SERVER_NAME = "qagents-desktop";
+export const DESKTOP_MCP_CONFIG_NAMES = [DESKTOP_MCP_SERVER_NAME, "mt-desktop"] as const;
 
-/** Local desktop / browser computer-use MCP (MT Desktop MCP / `mt-desktop`). */
+/** Local desktop / browser computer-use MCP (QAgents Desktop MCP / `qagents-desktop`). */
 export const DesktopControlSettings = Schema.Struct({
-  /** When false, providers do not inject MT Desktop MCP. Default on. */
+  /** When false, providers do not inject QAgents Desktop MCP. Default on. */
   enabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   /** Show the agent pointer overlay while controlling the desktop. */
   agentCursorEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
@@ -1478,20 +1475,33 @@ export type ProjectProviderInstanceOverride = typeof ProjectProviderInstanceOver
 
 /** Absent keys inherit; null is a value for nullable settings.
  * providerInstances overrides fields per instance; other keys replace the whole setting. */
+const AgentMode = Schema.Literals([
+  "fast",
+  "economy",
+  "research",
+  "thinking",
+  "web",
+  "conductor",
+  "skills",
+  "deep-dive",
+  "project",
+  "context",
+  "persistent",
+  "qagents-assistant",
+]);
+// Normalize saved profiles on decode. New settings write the current id.
 const AgentModes = Schema.Array(
-  Schema.Literals([
-    "fast",
-    "economy",
-    "research",
-    "thinking",
-    "web",
-    "conductor",
-    "skills",
-    "deep-dive",
-    "project",
-    "context",
-    "persistent",
-    "mt-assistant",
+  Schema.Union([
+    AgentMode,
+    Schema.Literal("mt-assistant").pipe(
+      Schema.decodeTo(
+        Schema.Literal("qagents-assistant"),
+        SchemaTransformation.transform({
+          decode: () => "qagents-assistant" as const,
+          encode: () => "mt-assistant" as const,
+        }),
+      ),
+    ),
   ]),
 ).check(Schema.isMaxLength(12));
 const AgentSkillPreferences = Schema.Struct({
@@ -1934,7 +1944,7 @@ export const ServerSettings = Schema.Struct({
     Schema.withDecodingDefault(Effect.succeed({})),
   ),
   observability: ObservabilitySettings.pipe(Schema.withDecodingDefault(Effect.succeed({}))),
-  // Local computer-use MCP (`mt-desktop`): agents can drive the desktop and an
+  // Local computer-use MCP (`qagents-desktop`): agents can drive the desktop and an
   // agent-owned Chrome tab group. Off disables injection even when the binary
   // is present. Sub-flags are passed through to the MCP process as env.
   desktopControl: DesktopControlSettings.pipe(Schema.withDecodingDefault(Effect.succeed({}))),

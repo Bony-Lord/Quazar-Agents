@@ -148,7 +148,7 @@ export function useViewerZoom(
     };
     const menu = (event: Event) => {
       if (!(event instanceof CustomEvent) || event.defaultPrevented) return;
-      if (event.type === "mt-viewer-wheel") {
+      if (event.type === "qagents-viewer-wheel") {
         if (!(node instanceof HTMLIFrameElement) || !node.matches(":hover")) return;
       } else if (zoomTarget() !== scope) return;
       if (event.detail !== "in" && event.detail !== "out" && event.detail !== "reset") return;
@@ -184,8 +184,8 @@ export function useViewerZoom(
     node.addEventListener("touchend", touch);
     node.addEventListener("touchcancel", touch);
     window.addEventListener("keydown", keydown, true);
-    window.addEventListener("mt-viewer-zoom", menu);
-    if (node instanceof HTMLIFrameElement) window.addEventListener("mt-viewer-wheel", menu);
+    window.addEventListener("qagents-viewer-zoom", menu);
+    if (node instanceof HTMLIFrameElement) window.addEventListener("qagents-viewer-wheel", menu);
     return () => {
       scope.removeAttribute("data-content-zoom");
       scope.removeEventListener("wheel", wheel);
@@ -194,8 +194,9 @@ export function useViewerZoom(
       node.removeEventListener("touchend", touch);
       node.removeEventListener("touchcancel", touch);
       window.removeEventListener("keydown", keydown, true);
-      window.removeEventListener("mt-viewer-zoom", menu);
-      if (node instanceof HTMLIFrameElement) window.removeEventListener("mt-viewer-wheel", menu);
+      window.removeEventListener("qagents-viewer-zoom", menu);
+      if (node instanceof HTMLIFrameElement)
+        window.removeEventListener("qagents-viewer-wheel", menu);
     };
   }, [ref, modal, wheelRate, enabled, modifierOnly]);
 }

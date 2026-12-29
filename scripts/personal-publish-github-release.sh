@@ -88,7 +88,7 @@ fi
 LINUX_HOST="${T3_MUNIM_LINUX_HOST:-$WIN_HOST}"
 LINUX_WIN_USER="${T3_MUNIM_LINUX_WIN_USER:-$WIN_USER}"
 LINUX_DISTRO="${T3_MUNIM_LINUX_DISTRO:-Ubuntu}"
-LINUX_OUT_DIR="mtcode-linux-release"
+LINUX_OUT_DIR="qagents-linux-release"
 # Hard ceiling for the whole remote build: wsl.exe can wedge over ssh, and a
 # hung Linux job must fail the release instead of stalling it forever.
 LINUX_TIMEOUT_SECONDS="${T3_MUNIM_LINUX_TIMEOUT_SECONDS:-5400}"

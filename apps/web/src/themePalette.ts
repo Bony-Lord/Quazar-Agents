@@ -11,8 +11,8 @@ import {
   EMBER_THEME,
   GROVE_THEME,
   IRIS_THEME,
-  MT_CODE_THEME,
-  MT_CODE_THEME_ID,
+  QAGENTS_THEME,
+  QAGENTS_THEME_ID,
   OCEAN_THEME,
   T3_CHAT_THEME,
   T3_CODE_LIGHT_THEME_COLORS,
@@ -39,8 +39,8 @@ export {
   EMBER_THEME,
   GROVE_THEME,
   IRIS_THEME,
-  MT_CODE_THEME,
-  MT_CODE_THEME_ID,
+  QAGENTS_THEME,
+  QAGENTS_THEME_ID,
   OCEAN_THEME,
   T3_CHAT_THEME,
   THEME_COLOR_ROLES,
@@ -415,6 +415,8 @@ export function subscribeToCustomThemes(listener: () => void): () => void {
 }
 
 const LEGACY_THEME_ID_ALIASES: Readonly<Record<string, string>> = {
+  "mt-code": QAGENTS_THEME_ID,
+  "mt-nebula": "qagents-nebula",
   [LEGACY_T3_CHAT_DARK_THEME_ID]: T3_CHAT_THEME_ID,
   "t3-grove": GROVE_THEME_ID,
   "t3-ocean": OCEAN_THEME_ID,

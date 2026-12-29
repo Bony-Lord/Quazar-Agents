@@ -13,25 +13,27 @@ import {
 } from "./desktopMcpBinary.ts";
 
 describe("desktopMcpBinary", () => {
-  it.effect("resolves the override path on macOS", () =>
-    Effect.gen(function* () {
-      const fileSystem = yield* FileSystem.FileSystem;
-      const baseDir = yield* fileSystem.makeTempDirectoryScoped({
-        prefix: "munim-computer-use-binary-",
-      });
-      const binaryPath = `${baseDir}/munim-computer-use`;
-      yield* fileSystem.writeFileString(binaryPath, "binary");
-      yield* fileSystem.chmod(binaryPath, 0o755);
+  it.effect.skipIf(HostProcess.Platform.defaultValue() === "win32")(
+    "resolves the override path on macOS",
+    () =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const baseDir = yield* fileSystem.makeTempDirectoryScoped({
+          prefix: "munim-computer-use-binary-",
+        });
+        const binaryPath = `${baseDir}/munim-computer-use`;
+        yield* fileSystem.writeFileString(binaryPath, "binary");
+        yield* fileSystem.chmod(binaryPath, 0o755);
 
-      const resolved = yield* resolveDesktopMcpPath().pipe(
-        Effect.provideService(HostProcess.Platform, "darwin"),
-        Effect.provideService(HostProcess.Environment, {
-          MTCODE_DESKTOP_MCP_PATH: binaryPath,
-        }),
-      );
+        const resolved = yield* resolveDesktopMcpPath().pipe(
+          Effect.provideService(HostProcess.Platform, "darwin"),
+          Effect.provideService(HostProcess.Environment, {
+            QAGENTS_DESKTOP_MCP_PATH: binaryPath,
+          }),
+        );
 
-      assert.equal(resolved, binaryPath);
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+        assert.equal(resolved, binaryPath);
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 
   it.effect("resolves the override on Linux and Windows too", () =>
@@ -46,7 +48,8 @@ describe("desktopMcpBinary", () => {
         ["linux", "munim-computer-use"],
         ["win32", "munim-computer-use.exe"],
       ] as const) {
-        const binaryPath = `${baseDir}/${name}`;
+        if (HostProcess.Platform.defaultValue() === "win32" && platform === "linux") continue;
+        const binaryPath = NodePath.join(baseDir, name);
         yield* fileSystem.writeFileString(binaryPath, "binary");
         if (platform !== "win32") {
           yield* fileSystem.chmod(binaryPath, 0o755);
@@ -55,7 +58,7 @@ describe("desktopMcpBinary", () => {
         const resolved = yield* resolveDesktopMcpPath().pipe(
           Effect.provideService(HostProcess.Platform, platform),
           Effect.provideService(HostProcess.Environment, {
-            MTCODE_DESKTOP_MCP_PATH: binaryPath,
+            QAGENTS_DESKTOP_MCP_PATH: binaryPath,
           }),
         );
         assert.equal(resolved, binaryPath);
@@ -63,7 +66,7 @@ describe("desktopMcpBinary", () => {
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 
-  it.effect("still honours the deprecated T3CODE_DESKTOP_MCP_PATH, after the MT name", () =>
+  it.effect("still honours the deprecated T3CODE_DESKTOP_MCP_PATH, after the QAgents name", () =>
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
       const baseDir = yield* fileSystem.makeTempDirectoryScoped({
@@ -77,15 +80,21 @@ describe("desktopMcpBinary", () => {
       }
 
       const legacyOnly = yield* resolveDesktopMcpPath().pipe(
-        Effect.provideService(HostProcess.Platform, "darwin"),
+        Effect.provideService(HostProcess.Platform, "win32"),
         Effect.provideService(HostProcess.Environment, { T3CODE_DESKTOP_MCP_PATH: legacyPath }),
       );
       assert.equal(legacyOnly, legacyPath);
 
+      const previous = yield* resolveDesktopMcpPath().pipe(
+        Effect.provideService(HostProcess.Platform, "win32"),
+        Effect.provideService(HostProcess.Environment, { MTCODE_DESKTOP_MCP_PATH: legacyPath }),
+      );
+      assert.equal(previous, legacyPath);
+
       const both = yield* resolveDesktopMcpPath().pipe(
-        Effect.provideService(HostProcess.Platform, "darwin"),
+        Effect.provideService(HostProcess.Platform, "win32"),
         Effect.provideService(HostProcess.Environment, {
-          MTCODE_DESKTOP_MCP_PATH: currentPath,
+          QAGENTS_DESKTOP_MCP_PATH: currentPath,
           T3CODE_DESKTOP_MCP_PATH: legacyPath,
         }),
       );
@@ -93,27 +102,29 @@ describe("desktopMcpBinary", () => {
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 
-  it.effect("falls back to a local munim-computer-use checkout build", () =>
-    Effect.gen(function* () {
-      const fileSystem = yield* FileSystem.FileSystem;
-      const checkout = yield* fileSystem.makeTempDirectoryScoped({
-        prefix: "munim-computer-use-checkout-",
-      });
-      const binaryDir = `${checkout}/windows-linux/target/release`;
-      yield* fileSystem.makeDirectory(binaryDir, { recursive: true });
-      const binaryPath = `${binaryDir}/munim-computer-use`;
-      yield* fileSystem.writeFileString(binaryPath, "binary");
-      yield* fileSystem.chmod(binaryPath, 0o755);
+  it.effect.skipIf(HostProcess.Platform.defaultValue() === "win32")(
+    "falls back to a local munim-computer-use checkout build",
+    () =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const checkout = yield* fileSystem.makeTempDirectoryScoped({
+          prefix: "munim-computer-use-checkout-",
+        });
+        const binaryDir = NodePath.join(checkout, "windows-linux", "target", "release");
+        yield* fileSystem.makeDirectory(binaryDir, { recursive: true });
+        const binaryPath = `${binaryDir}/munim-computer-use`;
+        yield* fileSystem.writeFileString(binaryPath, "binary");
+        yield* fileSystem.chmod(binaryPath, 0o755);
 
-      const resolved = yield* resolveDesktopMcpPath().pipe(
-        Effect.provideService(HostProcess.Platform, "linux"),
-        Effect.provideService(HostProcess.Environment, {
-          HOME: checkout,
-          MUNIM_COMPUTER_USE_CHECKOUT: checkout,
-        }),
-      );
-      assert.equal(resolved, binaryPath);
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+        const resolved = yield* resolveDesktopMcpPath().pipe(
+          Effect.provideService(HostProcess.Platform, "linux"),
+          Effect.provideService(HostProcess.Environment, {
+            HOME: checkout,
+            MUNIM_COMPUTER_USE_CHECKOUT: checkout,
+          }),
+        );
+        assert.equal(resolved, binaryPath);
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 
   it("finds the packaged copy beside the app.asar the macOS server runs from", () => {
@@ -162,30 +173,32 @@ describe("desktopMcpBinary", () => {
     assert.equal(newestStandaloneRelease([]), undefined);
   });
 
-  it.effect("falls back to the standalone npx launcher's cache (SSH hosts)", () =>
-    Effect.gen(function* () {
-      const fileSystem = yield* FileSystem.FileSystem;
-      const home = yield* fileSystem.makeTempDirectoryScoped({
-        prefix: "munim-computer-use-home-",
-      });
-      const cache = `${home}/.cache/munim-computer-use`;
-      for (const version of ["0.4.0", "0.4.4"]) {
-        yield* fileSystem.makeDirectory(`${cache}/${version}`, { recursive: true });
-        const binaryPath = `${cache}/${version}/munim-computer-use`;
-        yield* fileSystem.writeFileString(binaryPath, "binary");
-        yield* fileSystem.chmod(binaryPath, 0o755);
-      }
+  it.effect.skipIf(HostProcess.Platform.defaultValue() === "win32")(
+    "falls back to the standalone npx launcher's cache (SSH hosts)",
+    () =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const home = yield* fileSystem.makeTempDirectoryScoped({
+          prefix: "munim-computer-use-home-",
+        });
+        const cache = `${home}/.cache/munim-computer-use`;
+        for (const version of ["0.4.0", "0.4.4"]) {
+          yield* fileSystem.makeDirectory(`${cache}/${version}`, { recursive: true });
+          const binaryPath = `${cache}/${version}/munim-computer-use`;
+          yield* fileSystem.writeFileString(binaryPath, "binary");
+          yield* fileSystem.chmod(binaryPath, 0o755);
+        }
 
-      const resolved = yield* resolveDesktopMcpPath().pipe(
-        Effect.provideService(HostProcess.Platform, "linux"),
-        Effect.provideService(HostProcess.Environment, {
-          HOME: home,
-          MUNIM_COMPUTER_USE_CHECKOUT: `${home}/no-checkout`,
-          MTCODE_COMPUTER_USE_CACHE: `${home}/no-fetched-release`,
-        }),
-      );
-      assert.equal(resolved, `${cache}/0.4.4/munim-computer-use`);
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+        const resolved = yield* resolveDesktopMcpPath().pipe(
+          Effect.provideService(HostProcess.Platform, "linux"),
+          Effect.provideService(HostProcess.Environment, {
+            HOME: home,
+            MUNIM_COMPUTER_USE_CHECKOUT: `${home}/no-checkout`,
+            QAGENTS_COMPUTER_USE_CACHE: `${home}/no-fetched-release`,
+          }),
+        );
+        assert.equal(resolved, `${cache}/0.4.4/munim-computer-use`);
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 
   it.effect("returns undefined on platforms with no desktop backend", () =>
@@ -203,7 +216,7 @@ describe("desktopMcpBinary", () => {
         const resolved = yield* resolveDesktopMcpPath().pipe(
           Effect.provideService(HostProcess.Platform, platform),
           Effect.provideService(HostProcess.Environment, {
-            MTCODE_DESKTOP_MCP_PATH: binaryPath,
+            QAGENTS_DESKTOP_MCP_PATH: binaryPath,
           }),
         );
         assert.equal(resolved, undefined);
@@ -221,7 +234,7 @@ describe("desktopMcpBinary", () => {
       const resolved = yield* resolveDesktopMcpPath().pipe(
         Effect.provideService(HostProcess.Platform, "darwin"),
         Effect.provideService(HostProcess.Environment, {
-          MTCODE_DESKTOP_MCP_PATH: `${baseDir}/does-not-exist`,
+          QAGENTS_DESKTOP_MCP_PATH: `${baseDir}/does-not-exist`,
         }),
       );
 

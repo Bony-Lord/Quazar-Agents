@@ -46,7 +46,7 @@ export function assistantActivity(items: readonly Action[], ru: boolean) {
       item.toolSurface !== "browser" &&
       !(
         item.type === "dynamic_tool" &&
-        /(?:^|__|[./:])(?:mt[-_]desktop|computer[-_]use)(?:__|[./:])/.test(name)
+        /(?:^|__|[./:])(?:(?:qagents|mt)[-_]desktop|computer[-_]use)(?:__|[./:])/.test(name)
       )
     )
       continue;
@@ -70,20 +70,20 @@ export function assistantGuidance(
   text: string,
   desktop: boolean,
   ru: boolean,
-  mtAssistant = false,
+  quazarAssistant = false,
   quiet = false,
 ): string {
   const message = text.trim();
   if (!message) return "";
   const guidance: string[] = [];
-  if (mtAssistant) {
+  if (quazarAssistant) {
     guidance.push(
       ru
         ? "Режим Quazar Assistant. Считай окном назначения приложение Quazar Agents. Сначала прочитай его состояние и текущие настройки, затем помоги настроить приложение через разрешённые инструменты. Не отказывай только потому, что нужно войти в окно Quazar Agents. Если возможность или разрешение отсутствует, назови конкретный блокер и продолжи доступными шагами. Не обходи системные разрешения, учётные данные, защитные диалоги или VPN."
         : "Quazar Assistant mode. Treat the Quazar Agents app as the target window. Read its current state and settings first, then configure it with allowed tools. Do not refuse only because entering the Quazar Agents window is needed. If a capability or permission is missing, name the exact blocker and continue with available steps. Never bypass OS permissions, credentials, security prompts or VPN controls.",
     );
   }
-  if (quiet && (desktop || mtAssistant)) {
+  if (quiet && (desktop || quazarAssistant)) {
     guidance.push(
       ru
         ? "Не беспокоить. Можно только прочитать список приложений и доступный текст окна через list_apps и get_app_state с ocr=never. Не меняй фокус, сеанс, буфер обмена, ввод и настройки. Не открывай окна, запросы разрешений и снимки. Если этого недостаточно, дождись ответа пользователя в чате."

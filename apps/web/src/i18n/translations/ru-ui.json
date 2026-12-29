@@ -6453,7 +6453,7 @@
   "Confirm password": "Подтвердите пароль",
   "Passwords do not match.": "Пароли не совпадают.",
   "Re-encrypt and replace on GitHub": "Заново зашифровать и заменить на GitHub",
-  "owner/mt-private": "owner/mt-private",
+  "owner/qagents-private": "owner/qagents-private",
   "Default ({0})": "По умолчанию ({0})",
   "Deletes all {0} checkout entries and their threads on every machine. Files on disk are not touched.": "Удаляет все записи о рабочих копиях {0} и связанные с ними чаты на всех компьютерах. Файлы на диске не затрагиваются.",
   "Connect both machines using a version of": "Подключите оба компьютера, используя версию",

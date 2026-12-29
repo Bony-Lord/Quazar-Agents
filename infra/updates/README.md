@@ -60,7 +60,7 @@ the last complete UTC day**.
 address is stored, and the value is meaningless without `CLIENT_SALT`.
 
 **Active users are people, not installs.** Every update check carries an
-`x-mtcode-active-user` header: one code per Claude or ChatGPT account the desktop
+`x-qagents-active-user` header: one code per Claude or ChatGPT account the desktop
 finds signed in (`apps/desktop/src/updates/activeUser.ts`), each a one-way SHA-256
 of the provider's opaque account id and the UTC date, made on the device. Devices
 on one account send the same code that day, so `/stats` joins installs that share

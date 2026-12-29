@@ -11,7 +11,7 @@ const CLAUDE_UUID = "5f0c1d2e-aaaa-4bbb-8ccc-0123456789ab";
 const CODEX_ID = "8e7d6c5b-1111-4222-9333-abcdefabcdef";
 
 function home(files: Record<string, unknown>): string {
-  const directory = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "mtcode-active-user-"));
+  const directory = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "qagents-active-user-"));
   for (const [file, content] of Object.entries(files)) {
     NodeFS.mkdirSync(NodePath.dirname(NodePath.join(directory, file)), { recursive: true });
     NodeFS.writeFileSync(NodePath.join(directory, file), JSON.stringify(content));

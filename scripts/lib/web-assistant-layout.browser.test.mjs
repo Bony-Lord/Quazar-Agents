@@ -130,7 +130,7 @@ for (const kind of ["built-in", "custom"])
     const english = kind === "custom";
     const studio = await connectStudio(page, site, { root, locale: english ? "en" : "ru" });
     await studio.tick();
-    assert.equal(await page.evaluate(() => typeof globalThis.mtLayoutStudio), "undefined");
+    assert.equal(await page.evaluate(() => typeof globalThis.qagentsLayoutStudio), "undefined");
     await clickStudio(page, english ? "Find elements" : "Найти элементы");
     await clickStudio(page, english ? "Send" : "Отправить");
     await page.locator("#send").click();

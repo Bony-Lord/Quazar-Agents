@@ -409,7 +409,7 @@ describe("ThreadTitleRegenerationService", () => {
             ? adapter.instanceId
             : ProviderInstanceId.make(mode === "web" ? "web-ai" : "gateway-test");
         const driver = mode === "auto" ? adapter.driver : ProviderDriverKind.make("acpRegistry");
-        const selection = { instanceId, model: mode === "auto" ? "mt-auto" : "test-model" };
+        const selection = { instanceId, model: mode === "auto" ? "qagents-auto" : "test-model" };
         const harness = makeHarness({
           ...(mode === "auto"
             ? {

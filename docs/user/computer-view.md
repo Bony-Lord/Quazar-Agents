@@ -26,6 +26,6 @@ The button only appears for other computers that have the desktop control helper
 machine must have Computer Use enabled in its Settings. An installed Quazar Agents app ships the helper.
 An SSH host runs a bare server with no app bundle, so it uses a copy that host already has: a
 `~/computer-use` checkout build, the release `npx munim-computer-use` cached (0.4.1 or newer), or the
-binary named by `MTCODE_DESKTOP_MCP_PATH`. On macOS the helper also needs the Screen
+binary named by `QAGENTS_DESKTOP_MCP_PATH`. On macOS the helper also needs the Screen
 Recording permission. Everything travels over the same connection as the rest of the thread, so
 remote and tunneled environments work unchanged.

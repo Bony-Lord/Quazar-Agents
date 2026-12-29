@@ -1201,12 +1201,16 @@ export function EnvironmentProviderSettings({
         environment: [
           ...(webInstance?.environment ?? []).filter(
             (entry) =>
-              !["ELECTRON_RUN_AS_NODE", "MT_WEB_AI_PROFILE", "MT_CHAT_PROVIDER"].includes(
-                entry.name,
-              ),
+              ![
+                "ELECTRON_RUN_AS_NODE",
+                "QAGENTS_WEB_AI_PROFILE",
+                "QAGENTS_CHAT_PROVIDER",
+                "MT_WEB_AI_PROFILE",
+                "MT_CHAT_PROVIDER",
+              ].includes(entry.name),
           ),
           { name: "ELECTRON_RUN_AS_NODE", value: "1", sensitive: false },
-          { name: "MT_WEB_AI_PROFILE", value: webId, sensitive: false },
+          { name: "QAGENTS_WEB_AI_PROFILE", value: webId, sensitive: false },
         ],
         config: {
           customModels: Object.keys(webSites),
@@ -2064,7 +2068,10 @@ export function EnvironmentProviderSettings({
               <option
                 value="online-free"
                 disabled={
-                  !settings.providerInstances[ProviderInstanceId.make("mt-free-kilo")]?.enabled
+                  !(
+                    settings.providerInstances[ProviderInstanceId.make("qagents-free-kilo")] ??
+                    settings.providerInstances[ProviderInstanceId.make("mt-free-kilo")]
+                  )?.enabled
                 }
               >
                 Online · Kilo Free
@@ -2209,7 +2216,7 @@ export function EnvironmentProviderSettings({
                 disabled={readOnly || !canWriteSettings}
                 value={JSON.stringify([
                   settings.webAssistantRepairSelection?.instanceId ?? "codex",
-                  settings.webAssistantRepairSelection?.model ?? "mt-auto",
+                  settings.webAssistantRepairSelection?.model ?? "qagents-auto",
                 ])}
                 onChange={(event) => {
                   const [instanceId, model] = JSON.parse(event.target.value) as [string, string];
@@ -2221,7 +2228,7 @@ export function EnvironmentProviderSettings({
                   });
                 }}
               >
-                <option value={JSON.stringify(["codex", "mt-auto"])}>
+                <option value={JSON.stringify(["codex", "qagents-auto"])}>
                   Auto · connected agents
                 </option>
                 {serverProviders

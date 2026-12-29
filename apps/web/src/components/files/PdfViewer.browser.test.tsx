@@ -131,7 +131,7 @@ it("keeps the PDF point under the pointer and routes menu zoom only to the focus
     expect(wheel(true)).toBe(false);
     await vi.waitFor(() => expect(canvas().getBoundingClientRect().width).toBeGreaterThan(width));
     const menu = (detail: string) =>
-      window.dispatchEvent(new CustomEvent("mt-viewer-zoom", { detail, cancelable: true }));
+      window.dispatchEvent(new CustomEvent("qagents-viewer-zoom", { detail, cancelable: true }));
     region.focus();
     await userEvent.hover(region);
     expect(menu("reset")).toBe(false);

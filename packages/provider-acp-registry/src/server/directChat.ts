@@ -683,7 +683,7 @@ export function createAgent(options: {
     if (method === "initialize")
       return {
         protocolVersion: 1,
-        agentInfo: { name: "mt-direct-chat", version: "1" },
+        agentInfo: { name: "qagents-direct-chat", version: "1" },
         agentCapabilities: { loadSession: false },
         authMethods: [],
       };

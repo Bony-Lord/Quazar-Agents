@@ -51,7 +51,7 @@ const advisor: ServerProvider = {
   slashCommands: [],
 };
 const input = {
-  requested: { instanceId: codex, model: "mt-auto" },
+  requested: { instanceId: codex, model: "qagents-auto" },
   text: "Найди причину падения сборки сервера в проекте и исправь регрессию. Прогони тесты.",
   settings: online,
   projectId,
@@ -107,7 +107,7 @@ it("uses the actual free catalog and only discloses eligible choices without log
 });
 
 function directRequest() {
-  const id = ProviderInstanceId.make("mt-free-kilo");
+  const id = ProviderInstanceId.make("qagents-free-kilo");
   const direct = { ...advisor, instanceId: id, models: [model("kilo-auto/free")] };
   const settings = {
     ...online,
@@ -261,7 +261,7 @@ it.effect(
         "Acme",
         privateAlias,
         "confidential",
-        "mt-free-kilo",
+        "qagents-free-kilo",
         projectId,
         request.messageId,
       ])

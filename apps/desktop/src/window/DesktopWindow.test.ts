@@ -703,7 +703,7 @@ describe("DesktopWindow", () => {
     const app = "t3code://app/";
     const request = {
       url: "about:blank",
-      frameName: "mt-work-panel",
+      frameName: "qagents-work-panel",
       features: "popup,width=376,height=486",
       disposition: "new-window" as const,
       referrer: { url: app, policy: "default" as const },
@@ -953,7 +953,7 @@ describe("DesktopWindow", () => {
         onCreate?.(child, { frameName: "unrelated" });
         assert.isEmpty(on.mock.calls);
         assert.isEmpty(setAlwaysOnTop.mock.calls);
-        onCreate?.(child, { frameName: "mt-work-panel" });
+        onCreate?.(child, { frameName: "qagents-work-panel" });
         const show = on.mock.calls.find(([event]) => event === "show")?.[1];
         assert.isFunction(show);
         show();
@@ -1135,7 +1135,7 @@ describe("DesktopWindow", () => {
         const execute = vi.mocked(fakeWindow.window.webContents.executeJavaScript);
         execute.mockResolvedValueOnce(false);
         yield* desktopWindow.zoomMain("in");
-        assert.include(execute.mock.calls.at(-1)?.[0] ?? "", "mt-viewer-zoom");
+        assert.include(execute.mock.calls.at(-1)?.[0] ?? "", "qagents-viewer-zoom");
         assert.equal(fakeWindow.setZoomLevel.mock.calls.length, 0);
         yield* desktopWindow.zoomMain("out");
         assert.deepEqual(fakeWindow.setZoomLevel.mock.calls, [[-0.5]]);
@@ -1166,7 +1166,7 @@ describe("DesktopWindow", () => {
         execute.mockResolvedValueOnce(false);
         zoomChanged({}, "in");
         yield* Effect.yieldNow;
-        assert.include(execute.mock.calls.at(-1)?.[0] ?? "", "mt-viewer-wheel");
+        assert.include(execute.mock.calls.at(-1)?.[0] ?? "", "qagents-viewer-wheel");
         assert.equal(fakeWindow.setZoomLevel.mock.calls.length, 0);
         zoomChanged({}, "in");
         zoomChanged({}, "out");

@@ -110,8 +110,8 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
         const response = yield* connection
           .elicit({
             mode: "form",
-            message: `[MT question] ${input.question}`,
-            _meta: { mt_question_choices: choices },
+            message: `[QAgents question] ${input.question}`,
+            _meta: { qagents_question_choices: choices },
             requestedSchema: {
               type: "object",
               properties: {

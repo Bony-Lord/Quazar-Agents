@@ -90,7 +90,7 @@ export interface AcpRegistryAdapterV2Options {
   readonly selfInvocation: SelfInvocation;
   readonly nativeLogging?: Parameters<typeof makeAcpAdapterV2>[0]["nativeLogging"];
   /**
-   * Quazar Agents: resolves the munim-computer-use (`mt-desktop`) MCP server when
+   * Quazar Agents: resolves the munim-computer-use (`qagents-desktop`) MCP server when
    * Computer Use is enabled; re-read per session. Registry agents (Devin and
    * the rest) launch stdio MCP servers from `session/new`.
    */
@@ -169,14 +169,15 @@ function makeAcpRegistryRuntime(
       const api = options.settings.directChat;
       if (api !== undefined) {
         const key =
-          options.environment[
-            api.service === "gigachat" ? "MT_GIGACHAT_KEY" : "MT_GATEWAY_API_KEY"
-          ];
+          api.service === "gigachat"
+            ? (options.environment.QAGENTS_GIGACHAT_KEY ?? options.environment.MT_GIGACHAT_KEY)
+            : (options.environment.QAGENTS_GATEWAY_API_KEY ??
+              options.environment.MT_GATEWAY_API_KEY);
         const models = options.directModels ?? options.settings.customModels;
         const context = yield* Layer.build(
           AcpSessionRuntime.layer({
             ...runtimeInput,
-            spawn: { command: "mt-direct-chat", args: [] },
+            spawn: { command: "qagents-direct-chat", args: [] },
             customModels: models,
             inProcessClient: directChatClient({
               models,
@@ -213,9 +214,9 @@ function makeAcpRegistryRuntime(
                   ...resolved.spawn.env,
                   ...processEnvironment,
                   ELECTRON_RUN_AS_NODE: "1",
-                  MT_WEB_AI_PROFILE: options.instanceId,
-                  MT_WEB_AI_PIPE: options.webChat.pipe,
-                  MT_WEB_AI_TOKEN: options.webChat.token,
+                  QAGENTS_WEB_AI_PROFILE: options.instanceId,
+                  QAGENTS_WEB_AI_PIPE: options.webChat.pipe,
+                  QAGENTS_WEB_AI_TOKEN: options.webChat.token,
                 },
               }
             : processEnvironment === undefined
@@ -244,7 +245,7 @@ export const makeAcpRegistryAdapterV2 = Effect.fn("makeAcpRegistryAdapterV2")(fu
     yield* Effect.serviceOption(AcpRegistryRuntimeCoordinator.AcpRegistryRuntimeCoordinator),
   );
   const registryAgentId = options.settings.source === "local" ? "" : options.settings.agentId;
-  const isMtWebAssistant =
+  const isQuazarWebAssistant =
     isWebChatInstance(options.instanceId) &&
     options.settings.source === "local" &&
     /(?:^|[/\\])web-assistant-acp\.mjs$/u.test(options.settings.commandArgs[0] ?? "");
@@ -301,7 +302,7 @@ export const makeAcpRegistryAdapterV2 = Effect.fn("makeAcpRegistryAdapterV2")(fu
       options.directModels ??
       readCustomModelEntries(options.settings.customModels).map((entry) => entry.slug),
     compactViaAdvertisedCommand: true,
-    ...(isMtWebAssistant
+    ...(isQuazarWebAssistant
       ? ({
           sendAttachmentPathsInText: false as const,
           buildAttachmentPrompt: ({ attachments, resolveAttachmentPath }) =>

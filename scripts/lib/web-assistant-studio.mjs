@@ -16,7 +16,7 @@ const { setTimeout: delay } = NodeTimersPromises;
 // Executed in a separate Chromium world. No Node or Playwright binding is exposed to the page.
 export function mountStudio({ origin, name, roles, saved, expanded, english = false }) {
   if (location.origin !== origin || window !== window.top) return false;
-  if (globalThis.mtLayoutStudio?.alive()) return true;
+  if (globalThis.qagentsLayoutStudio?.alive()) return true;
   const host = document.createElement("div");
   host.style.cssText =
     "all:initial!important;position:fixed!important;top:14px!important;right:14px!important;z-index:2147483647!important";
@@ -571,7 +571,7 @@ export function mountStudio({ origin, name, roles, saved, expanded, english = fa
     },
     true,
   );
-  globalThis.mtLayoutStudio = {
+  globalThis.qagentsLayoutStudio = {
     alive: () => host.isConnected,
     take: () => {
       const result = action;
@@ -669,7 +669,10 @@ export async function connectStudio(
       contextId = undefined;
       return;
     }
-    if (!contextId || !(await evaluate("globalThis.mtLayoutStudio?.alive()").catch(() => false))) {
+    if (
+      !contextId ||
+      !(await evaluate("globalThis.qagentsLayoutStudio?.alive()").catch(() => false))
+    ) {
       const { frameTree } = await cdp.send("Page.getFrameTree");
       const world = await cdp.send("Page.createIsolatedWorld", {
         frameId: frameTree.frame.id,
@@ -688,7 +691,7 @@ export async function connectStudio(
       await evaluate("(" + mountStudio.toString() + ")(" + JSON.stringify(data) + ")");
       return;
     }
-    const request = await evaluate("globalThis.mtLayoutStudio.take()");
+    const request = await evaluate("globalThis.qagentsLayoutStudio.take()");
     if (!request) return;
     if (request.kind === "discover") {
       const current = request.layout;
@@ -700,7 +703,7 @@ export async function connectStudio(
       const data = await discoverWebLayout(page, site, origin, mapped ? current : undefined).catch(
         () => null,
       );
-      await evaluate("globalThis.mtLayoutStudio.detected(" + JSON.stringify(data) + ")");
+      await evaluate("globalThis.qagentsLayoutStudio.detected(" + JSON.stringify(data) + ")");
       return;
     }
     const reset = request.kind === "reset";
@@ -726,7 +729,7 @@ export async function connectStudio(
       failed = true;
     }
     await evaluate(
-      "globalThis.mtLayoutStudio.report(..." +
+      "globalThis.qagentsLayoutStudio.report(..." +
         JSON.stringify([message, failed, reset && !failed]) +
         ")",
     );

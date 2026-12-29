@@ -71,7 +71,7 @@ jobs:
 
       - name: Test account setup and local provider integration
         working-directory: apps/desktop
-        run: pnpm exec vp test run src/ipc/methods/profileSync.test.ts src/ipc/methods/localModels.test.ts src/ipc/methods/setupCommands.test.ts src/electron/externalBrowser.test.ts src/ipc/methods/window.test.ts
+        run: pnpm exec vp test run src/app/DesktopUserData.test.ts src/ipc/methods/profileSync.test.ts src/ipc/methods/localModels.test.ts src/ipc/methods/setupCommands.test.ts src/electron/externalBrowser.test.ts src/ipc/methods/window.test.ts
 
       - name: Build Windows installer
         env:
@@ -91,7 +91,7 @@ jobs:
           })
           if ($apps.Count -ne 1) { throw "Expected one unpacked Windows app, found $($apps.Count)" }
           # The upstream fixture uses different migration IDs from this fork.
-          node scripts/smoke-desktop-app.ts --executable $apps[0] --fixture-db scripts/fixtures/desktop-launch/mt-statev2.sqlite --artifacts-dir "$env:RUNNER_TEMP/desktop-launch-check" --check-account-menu --check-direct-chat --check-profile-transfer --check-mt-assistant --check-team --check-catalog --check-computer-use --check-window-guide --check-viewer-zoom --check-embedded-web
+          node scripts/smoke-desktop-app.ts --executable $apps[0] --fixture-db scripts/fixtures/desktop-launch/qagents-statev2.sqlite --artifacts-dir "$env:RUNNER_TEMP/desktop-launch-check" --check-account-menu --check-direct-chat --check-profile-transfer --check-qagents-assistant --check-team --check-catalog --check-computer-use --check-window-guide --check-viewer-zoom --check-embedded-web
 
       - name: Upload launch diagnostics
         if: failure()
@@ -159,7 +159,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenario: [clean, upgrade]
+        scenario: [clean, upgrade, upgrade-0.1.78]
     name: Windows installed app (${{ matrix.scenario }})
     runs-on: windows-latest
     timeout-minutes: 25

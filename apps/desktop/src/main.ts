@@ -1,3 +1,4 @@
+import { prepareQuazarProfiles, resolveRuntimeDesktopDistroId } from "./app/desktopDistro.ts";
 import * as MacPermissions from "./permissions/MacPermissions.ts";
 import { handleStdioError } from "./app/stdioErrors.ts";
 
@@ -102,6 +103,19 @@ if (process.argv.includes("--version")) {
     if (!(error instanceof Error) || !("code" in error) || error.code !== "EPIPE") throw error;
   }
   Electron.app.exit(0);
+}
+
+if (
+  Electron.app.isPackaged &&
+  !process.env.T3CODE_HOME?.trim() &&
+  !process.env.T3CODE_DESKTOP_ISOLATED_LAUNCH &&
+  resolveRuntimeDesktopDistroId({
+    env: process.env,
+    appPath: Electron.app.getAppPath(),
+    isDevelopment: false,
+  }) === "munim"
+) {
+  prepareQuazarProfiles(NodeOS.homedir(), Electron.app.getPath("appData"));
 }
 
 const layerDesktopEnvironment = Layer.unwrap(

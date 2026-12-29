@@ -15,7 +15,7 @@ it("keeps duplicate accounts distinct, includes custom APIs before refresh and p
     driver,
     displayName: "Lab",
     enabled: true,
-    models: [{ slug: "alpha" }, { slug: "mt-auto" }],
+    models: [{ slug: "alpha" }, { slug: "qagents-auto" }],
   };
   const rows = comparisonModels(
     [

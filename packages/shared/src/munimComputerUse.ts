@@ -11,11 +11,11 @@ export const MUNIM_COMPUTER_USE_RESOURCE_DIR = "munim-computer-use";
 export const MUNIM_COMPUTER_USE_EXTENSION_DIR = "chrome-extension";
 
 /** Points Quazar Agents at a specific binary (dev builds, local testing). */
-const MTCODE_DESKTOP_MCP_PATH_ENV = "MTCODE_DESKTOP_MCP_PATH";
+const QAGENTS_DESKTOP_MCP_PATH_ENV = "QAGENTS_DESKTOP_MCP_PATH";
 
 /**
  * Pre-rename override, still honoured so existing setups keep working.
- * @deprecated use {@link MTCODE_DESKTOP_MCP_PATH_ENV}.
+ * @deprecated use {@link QAGENTS_DESKTOP_MCP_PATH_ENV}.
  */
 const LEGACY_DESKTOP_MCP_PATH_ENV = "T3CODE_DESKTOP_MCP_PATH";
 
@@ -27,54 +27,64 @@ export function munimComputerUseExecutableName(platform: MunimComputerUsePlatfor
     : MUNIM_COMPUTER_USE_EXECUTABLE;
 }
 
-/** The binary's explicit-path override, preferring the MT name over the legacy one. */
+/** The binary's explicit-path override, preferring the QAgents name over the legacy one. */
 export function desktopMcpPathOverride(
   environment: Readonly<Record<string, string | undefined>>,
 ): string | undefined {
   const value =
-    environment[MTCODE_DESKTOP_MCP_PATH_ENV]?.trim() ||
+    environment[QAGENTS_DESKTOP_MCP_PATH_ENV]?.trim() ||
+    environment.MTCODE_DESKTOP_MCP_PATH?.trim() ||
     environment[LEGACY_DESKTOP_MCP_PATH_ENV]?.trim();
   return value ? value : undefined;
 }
 
-// ── MT identity ─────────────────────────────────────────────────────────────
+// ── QAgents identity ─────────────────────────────────────────────────────────────
 
 /** Chrome extension id, pinned by the `key` in the extension's manifest. */
-export const MTCODE_CHROME_EXTENSION_ID = "kgdolgnijopbghhomnblabjkmjhnoage";
+export const QAGENTS_CHROME_EXTENSION_ID = "kgdolgnijopbghhomnblabjkmjhnoage";
 
 /** Native-messaging host Quazar Agents registers for that extension. */
-export const MTCODE_CHROME_NATIVE_HOST = "com.munim.mtcode.desktop";
+export const QAGENTS_CHROME_NATIVE_HOST = "dev.toicy.qagents.desktop";
+export const PREVIOUS_CHROME_NATIVE_HOST = "com.munim.mtcode.desktop";
 
 /**
  * Agent-cursor overlay app. The overlay needs no TCC grant (it only draws a
- * window), so it carries MT's own bundle id rather than the standalone
+ * window), so it carries Quazar Agents' own bundle id rather than the standalone
  * server's `com.munimtech.computer-use.agent-cursor`.
  */
-export const MTCODE_AGENT_CURSOR_NAME = "MTCodeAgentCursor";
-export const MTCODE_AGENT_CURSOR_BUNDLE_ID = "com.munim.mtcode.agent-cursor";
+export const QAGENTS_AGENT_CURSOR_NAME = "QAgentsCursor";
+export const QAGENTS_AGENT_CURSOR_BUNDLE_ID = "dev.toicy.qagents.agent-cursor";
 
-/** Prefix of MT's tunables (`MTCODE_DESKTOP_BROWSER=0`, `MTCODE_DESKTOP_AGENT_CURSOR=0`, …). */
-export const MTCODE_DESKTOP_ENV_PREFIX = "MTCODE_DESKTOP_";
+/** Prefix of QAgents tunables (`QAGENTS_DESKTOP_BROWSER=0`, `QAGENTS_DESKTOP_AGENT_CURSOR=0`, …). */
+export const QAGENTS_DESKTOP_ENV_PREFIX = "QAGENTS_DESKTOP_";
 
 /**
  * The identity Quazar Agents runs munim-computer-use under (see "Embedding" in the
  * munim-computer-use README). `name` moves the bridge socket, support dir and
- * Windows pipe under `mtcode-desktop`, so Quazar Agents never shares a browser
+ * Windows pipe under `qagents-desktop`, so Quazar Agents never shares a browser
  * bridge with a standalone munim-computer-use install on the same machine.
  */
-export const MTCODE_DESKTOP_PROFILE = {
-  name: "mtcode-desktop",
-  envPrefix: MTCODE_DESKTOP_ENV_PREFIX,
-  agentCursorName: MTCODE_AGENT_CURSOR_NAME,
-  agentCursorBundleId: MTCODE_AGENT_CURSOR_BUNDLE_ID,
-  nativeHostNames: [MTCODE_CHROME_NATIVE_HOST],
-  extensionIds: [MTCODE_CHROME_EXTENSION_ID],
+export const QAGENTS_DESKTOP_PROFILE = {
+  name: "qagents-desktop",
+  envPrefix: QAGENTS_DESKTOP_ENV_PREFIX,
+  agentCursorName: QAGENTS_AGENT_CURSOR_NAME,
+  agentCursorBundleId: QAGENTS_AGENT_CURSOR_BUNDLE_ID,
+  nativeHostNames: [QAGENTS_CHROME_NATIVE_HOST],
+  extensionIds: [QAGENTS_CHROME_EXTENSION_ID],
   nativeHostDescription: "Quazar Agents desktop control bridge",
 } as const;
 
-/** Environment that puts a munim-computer-use process under the MT identity. */
-export function mtcodeDesktopProfileEnv(): { readonly COMPUTER_USE_PROFILE: string } {
-  return { COMPUTER_USE_PROFILE: JSON.stringify(MTCODE_DESKTOP_PROFILE) };
+/** Environment that puts a munim-computer-use process under the QAgents identity. */
+export function qagentsDesktopProfileEnv(options?: { includePreviousHost: boolean }): {
+  readonly COMPUTER_USE_PROFILE: string;
+} {
+  const profile = options?.includePreviousHost
+    ? {
+        ...QAGENTS_DESKTOP_PROFILE,
+        nativeHostNames: [QAGENTS_CHROME_NATIVE_HOST, PREVIOUS_CHROME_NATIVE_HOST],
+      }
+    : QAGENTS_DESKTOP_PROFILE;
+  return { COMPUTER_USE_PROFILE: JSON.stringify(profile) };
 }
 
 // ── release pin (native/munim-computer-use.json) ────────────────────────────
@@ -192,8 +202,8 @@ export function munimComputerUseAssetUrl(
 
 /**
  * Where fetched release assets are unpacked, shared by every checkout and
- * worktree: `$MTCODE_COMPUTER_USE_CACHE`, else `$XDG_CACHE_HOME/mtcode/…`,
- * else `~/.cache/mtcode/munim-computer-use/<version>/<asset key>`.
+ * worktree: `$QAGENTS_COMPUTER_USE_CACHE`, else `$XDG_CACHE_HOME/qagents/…`,
+ * else `~/.cache/qagents/munim-computer-use/<version>/<asset key>`.
  */
 export function munimComputerUseCacheDir(input: {
   readonly environment: Readonly<Record<string, string | undefined>>;
@@ -202,12 +212,12 @@ export function munimComputerUseCacheDir(input: {
   readonly key: MunimComputerUseAssetKey;
   readonly join: (...parts: string[]) => string;
 }): string {
-  const explicit = input.environment.MTCODE_COMPUTER_USE_CACHE?.trim();
+  const explicit = input.environment.QAGENTS_COMPUTER_USE_CACHE?.trim();
   const root =
     explicit ||
     input.join(
       input.environment.XDG_CACHE_HOME?.trim() || input.join(input.homeDir, ".cache"),
-      "mtcode",
+      "qagents",
       "munim-computer-use",
     );
   return input.join(root, input.version, input.key);

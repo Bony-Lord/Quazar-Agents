@@ -47,7 +47,7 @@ function useThemeCards() {
     ...STANDARD_THEME_CARDS.map((card) => ({ ...card, id: null })),
     ...[...BUILT_IN_THEMES, ...customThemes, ...environmentThemes]
       .filter((definition) => {
-        if (definition.id === "mt-nebula" || seen.has(definition.id)) return false;
+        if (definition.id === "qagents-nebula" || seen.has(definition.id)) return false;
         seen.add(definition.id);
         return true;
       })

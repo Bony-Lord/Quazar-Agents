@@ -30,6 +30,8 @@ export const DESKTOP_APP_NAMES = [
 ] as const;
 
 const FIXED_LINUX_DESKTOP_ENTRY_IDS = [
+  "dev.toicy.qagents",
+  "qagents",
   "com.munim.mtcode",
   "mtcode",
   "com.t3tools.t3code",
@@ -52,8 +54,9 @@ const WAIT_IGNORE_STDIO_OPTIONS = {
 
 export function windowsDesktopExecutableCandidates(localAppData: string): ReadonlyArray<string> {
   const programs = NodePath.join(localAppData, "Programs");
-  // NSIS keeps the install directory when it replaces the 0.1.x executable.
+  // Prefer the current installer, then previously installed builds.
   const out = [
+    NodePath.join(programs, "qagents", QUAZAR_AGENTS_NAME + ".exe"),
     NodePath.join(programs, "mtcode", QUAZAR_AGENTS_NAME + ".exe"),
     NodePath.join(programs, "mtcode", `${LEGACY_QUAZAR_APP_BASE_NAME}.exe`),
   ];
@@ -69,8 +72,8 @@ export function isT3LinuxDesktopEntry(contents: string): boolean {
   const appNames = [QUAZAR_AGENTS_NAME, LEGACY_QUAZAR_APP_BASE_NAME, "T3 Code"].join("|");
   return (
     new RegExp(`^Name\\s*=\\s*(?:${appNames})(?: \\([^)]+\\))?\\s*$`, "im").test(contents) ||
-    /\bcom\.(?:munim\.mtcode|t3tools\.t3code)\b/i.test(contents) ||
-    /^Exec\s*=\s*"?([^"\n]*\/)?(?:mtcode|T3[ -]?Code|MT-Code|Quazar-Agents)(?:[.-][^"\s/]*\.AppImage|\.AppImage)?(?=["\s]|$)/im.test(
+    /\b(?:dev\.toicy\.qagents|com\.(?:munim\.mtcode|t3tools\.t3code))\b/i.test(contents) ||
+    /^Exec\s*=\s*"?([^"\n]*\/)?(?:qagents|mtcode|T3[ -]?Code|MT-Code|Quazar-Agents)(?:[.-][^"\s/]*\.AppImage|\.AppImage)?(?=["\s]|$)/im.test(
       contents,
     )
   );

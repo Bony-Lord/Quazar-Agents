@@ -1,3 +1,4 @@
+import { isSmartModel } from "./smartModelRouting.ts";
 import { isWebChatInstance } from "@t3tools/contracts";
 import type { ModelBenchmarkSnapshot } from "./modelBenchmarks.ts";
 import { BENCHMARK_SOURCES, DEFAULT_MODEL_BENCHMARKS, modelBenchmark } from "./modelBenchmarks.ts";
@@ -14,7 +15,7 @@ export function modelInsights(input: {
   const ru = (input.locale ?? "ru").startsWith("ru");
   const t = (russian: string, english: string) => (ru ? russian : english);
   const { slug, driver, instanceId, accountTier, routingRole } = input;
-  if (slug.startsWith("mt-auto"))
+  if (isSmartModel(slug))
     return {
       tags: [t("Все провайдеры", "All providers"), t("По задаче", "Task-based")],
       detail: t(

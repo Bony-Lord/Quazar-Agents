@@ -135,11 +135,11 @@ export interface GrokAdapterV2Options {
   readonly continuationRequests?: Parameters<typeof makeAcpAdapterV2>[0]["continuationRequests"];
   readonly testHooks?: Parameters<typeof makeAcpAdapterV2>[0]["testHooks"];
   /**
-   * Quazar Agents: resolves the munim-computer-use (`mt-desktop`) MCP server when
+   * Quazar Agents: resolves the munim-computer-use (`qagents-desktop`) MCP server when
    * Computer Use is enabled; re-read per session.
    */
   readonly resolveDesktopMcp?: () => Effect.Effect<DesktopMcpLaunch | undefined>;
-  /** Quazar Agents: the user's own Grok `config.toml` defining `mt-desktop` wins over injection. */
+  /** Quazar Agents: the user's own Grok `config.toml` defining `qagents-desktop` wins over injection. */
   readonly userDefinesDesktopMcp?: (input: {
     readonly cwd?: string;
     readonly environment: NodeJS.ProcessEnv;
@@ -431,7 +431,7 @@ export function makeGrokAcpAdapterFlavor(
 }
 
 /**
- * Quazar Agents: Computer Use (`mt-desktop`) for Grok sessions; Grok launches stdio
+ * Quazar Agents: Computer Use (`qagents-desktop`) for Grok sessions; Grok launches stdio
  * MCP servers from `session/new`, unless its own config defines the name.
  */
 function grokResolveDesktopMcp(

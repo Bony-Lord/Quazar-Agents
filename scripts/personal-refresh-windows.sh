@@ -10,7 +10,7 @@
 #   T3_PERSONAL_REPO       default $HOME/dev/t3code
 #   T3_FORCE_REBUILD=1     force Blade rebuild even when SHA unchanged (default 1 here)
 #   T3_WIN_INSTALLER       path ON BLADE of an installer the publish already built
-#                          (e.g. C:/Users/muhha/dev/t3code-personal/release/MT-Code-0.0.53-x64.exe);
+#                          (e.g. C:/Users/muhha/dev/t3code-personal/release/Quazar-Agents-0.2.1-x64.exe);
 #                          installs it and skips the rebuild
 #   T3_BUILT_SHA           commit recorded on Blade with T3_WIN_INSTALLER
 set -euo pipefail

@@ -48,7 +48,7 @@ function setup(ru = true) {
     chromeExtension: {
       status: "missing",
       detail:
-        "Native host registered, load the unpacked extension from /opt/mt/agent in chrome://extensions",
+        "Native host registered, load the unpacked extension from /opt/qagents/agent in chrome://extensions",
     },
   };
   const bridge = {
@@ -116,7 +116,7 @@ it("keeps Chrome setup explicit and makes the bundled extension path available",
   using _bridge = stubGlobal("desktopBridge", bridge);
   await using view = await render(<ComputerUseSettings />);
   await view.getByRole("button", { name: "Manage" }).click();
-  await expect.element(page.getByText("/opt/mt/agent")).toBeVisible();
+  await expect.element(page.getByText("/opt/qagents/agent")).toBeVisible();
   expect(bridge.installChromeExtension).not.toHaveBeenCalled();
   await page.getByRole("button", { name: "Add to Chrome for me" }).click();
   expect(bridge.installChromeExtension).toHaveBeenCalledTimes(1);

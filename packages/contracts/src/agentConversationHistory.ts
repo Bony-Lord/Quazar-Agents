@@ -1,17 +1,10 @@
-/**
- * Quazar Agents fork-only orchestration RPC contracts that have no upstream
- * equivalent in the orchestration-v2 rewrite: on-demand provider agent
- * history (take #11138). These schemas lived in the old `orchestration.ts`,
- * which upstream deleted with the new orchestrator (de34391427). The fork's
- * Claude Code / Codex conversation import was dropped for upstream's
- * `agentSessions.*` importer.
- */
+/** Quazar Agents contracts for on-demand agent history alongside the agentSessions importer. */
 import * as Schema from "effect/Schema";
 
 import { NonNegativeInt, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
 
 /** WebSocket method names kept on the `orchestration.*` namespace for wire compatibility. */
-export const MT_ORCHESTRATION_WS_METHODS = {
+export const QAGENTS_ORCHESTRATION_WS_METHODS = {
   getAgentHistory: "orchestration.getAgentHistory",
 } as const;
 
@@ -47,7 +40,7 @@ export class OrchestrationGetAgentHistoryError extends Schema.TaggedError<Orches
   { message: Schema.String },
 ) {}
 
-export const MtOrchestrationRpcSchemas = {
+export const QuazarOrchestrationRpcSchemas = {
   getAgentHistory: {
     input: OrchestrationGetAgentHistoryInput,
     output: OrchestrationGetAgentHistoryResult,

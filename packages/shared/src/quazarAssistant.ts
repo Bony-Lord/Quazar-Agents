@@ -121,7 +121,7 @@ export function assistantProductMap(request: string) {
   ].join("\n");
 }
 
-export function mtAssistantInstructions(
+export function quazarAssistantInstructions(
   settings: ServerSettings,
   platform: string,
   project: boolean,
@@ -141,7 +141,7 @@ export function mtAssistantInstructions(
     "Quazar Agents settings at turn start " +
       JSON.stringify(overview) +
       ". Server and client may be different devices. Check available tools before acting.",
-    "For an app setup request, inspect the Quazar Agents window and settings with allowed tools when available, then explain the effect in the user's language. Do not refuse only because entering Quazar Agents is needed. If Computer Use is configured, use it for the Quazar Agents window after checking the current state. If it is unavailable, state the exact missing permission or capability and continue with a reversible settings card or precise manual step. Never bypass OS permissions, credentials, security prompts or VPN controls. For client settings offer a fenced mt-settings JSON card e.g. " +
+    "For an app setup request, inspect the Quazar Agents window and settings with allowed tools when available, then explain the effect in the user's language. Do not refuse only because entering Quazar Agents is needed. If Computer Use is configured, use it for the Quazar Agents window after checking the current state. If it is unavailable, state the exact missing permission or capability and continue with a reversible settings card or precise manual step. Never bypass OS permissions, credentials, security prompts or VPN controls. For client settings offer a fenced qagents-settings JSON card e.g. " +
       '{"changes":{"subagentSoundsEnabled":false},"open":"chat"}' +
       ". Both fields optional, at least one required. Only the user applies it and can undo. Never claim a card changed anything. No commands or secrets.",
     "Up to 5 boolean changes: " +

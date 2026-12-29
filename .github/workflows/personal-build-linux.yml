@@ -62,6 +62,7 @@ jobs:
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
+            apparmor \
             build-essential \
             patchelf \
             python3 \
@@ -98,7 +99,28 @@ jobs:
         run: vp run --filter @t3tools/desktop ensure:electron
 
       - name: Check embedded Web AI sessions across restarts
-        run: xvfb-run -a node apps/desktop/scripts/web-chat-smoke.cjs
+        shell: bash
+        working-directory: apps/desktop
+        run: |
+          set -euo pipefail
+          # Ubuntu 24.04 restricts unprivileged user namespaces. Allow Chromium's
+          # sandbox only for this pinned Electron binary on the ephemeral runner.
+          restriction=/proc/sys/kernel/apparmor_restrict_unprivileged_userns
+          if [[ -r "$restriction" && "$(cat "$restriction")" == 1 ]]; then
+            electron="$(node -p "require('node:fs').realpathSync(require('electron'))")"
+            [[ -x "$electron" && "$electron" == "$GITHUB_WORKSPACE/"*/electron/dist/electron ]]
+            sudo apparmor_parser -r -T <<PROFILE
+          abi <abi/4.0>,
+          include <tunables/global>
+          profile qagents-web-test "$electron" flags=(unconfined) {
+            userns,
+          }
+          PROFILE
+          fi
+          xvfb-run -a node scripts/web-chat-smoke.cjs
+
+      - name: Check executable discovery on a native POSIX filesystem
+        run: vp test run --maxWorkers=2 apps/server/src/desktopControl/desktopMcpBinary.test.ts apps/desktop/src/app/DesktopUserData.test.ts
 
       - name: Test Linux desktop integration and the AppImage launcher
         shell: bash
@@ -183,7 +205,7 @@ jobs:
                   raise SystemExit(f"Wrong size or SHA-512 for {package.name}")
           PY
 
-          scratch="$RUNNER_TEMP/mtcode-linux"
+          scratch="$RUNNER_TEMP/qagents-linux"
           mkdir -p "$scratch"
           dpkg-deb -x "$deb" "$scratch/deb"
           chmod +x "$appimage"
@@ -203,7 +225,7 @@ jobs:
         run: |
           set -euo pipefail
           for package in squashfs-root deb; do
-            root="$RUNNER_TEMP/mtcode-linux/$package"
+            root="$RUNNER_TEMP/qagents-linux/$package"
             updater="$(find "$root" -path '*/resources/app-update.yml' -type f -print -quit)"
             if [[ -z "$updater" ]]; then
               echo "::error::$package is missing app-update.yml"
@@ -214,10 +236,10 @@ jobs:
               grep -qFx "$expected" "$updater" || { echo "::error::$package is missing $expected"; exit 1; }
             done
             test -x "$resources/browser-secret/t3-browser-secret"
-            test -x "$resources/../mtcode"
+            test -x "$resources/../qagents"
             xvfb-run -a node scripts/smoke-desktop-app.ts \
-              --executable "$resources/../mtcode" \
-              --fixture-db scripts/fixtures/desktop-launch/mt-statev2.sqlite \
+              --executable "$resources/../qagents" \
+              --fixture-db scripts/fixtures/desktop-launch/qagents-statev2.sqlite \
               --artifacts-dir "$RUNNER_TEMP/desktop-launch-check/$package" \
               --check-direct-chat --check-profile-transfer --check-account-menu --check-computer-use \
               --check-window-guide --check-viewer-zoom --check-embedded-web

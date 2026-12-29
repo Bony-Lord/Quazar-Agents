@@ -425,7 +425,7 @@ it.effect(
         );
       });
       const main = ProviderInstanceId.make("codex");
-      const id = ProviderInstanceId.make("mt-free-kilo");
+      const id = ProviderInstanceId.make("qagents-free-kilo");
       const existing = { driver: ProviderDriverKind.make("codex"), enabled: true };
       yield* Effect.gen(function* () {
         const settings = yield* installFreeModels();
@@ -443,7 +443,9 @@ it.effect(
             customModels: ["kilo-auto/free", "test:free"],
           },
         });
-        expect(settings.providerInstances[ProviderInstanceId.make("mt-free-zen")]).toBeUndefined();
+        expect(
+          settings.providerInstances[ProviderInstanceId.make("qagents-free-zen")],
+        ).toBeUndefined();
         const refreshed = yield* syncFreeModelCatalogs();
         expect(refreshed.providerInstances[id]).toEqual(settings.providerInstances[id]);
         expect(requests.filter((s) => s.startsWith("POST"))).toHaveLength(2);

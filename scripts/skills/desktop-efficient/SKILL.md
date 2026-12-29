@@ -1,6 +1,6 @@
 ---
 name: desktop-efficient
-description: Fast, text-first Windows and browser automation in Quazar Agents through its native mt-desktop tools. Reduces round trips, avoids idle screen capture and supports real mouse fallback with result verification.
+description: Fast, text-first Windows and browser automation in Quazar Agents through its native qagents-desktop tools. Reduces round trips, avoids idle screen capture and supports real mouse fallback with result verification.
 ---
 
 Default to the fast workflow: application APIs/CLI first, then targeted text/UIA or browser DOM tools. If the application is already known, reuse its identity instead of listing every window again. `get_app_state` accepts a narrow `query`; use `ocr: "never"` when accessibility labels are sufficient. Read only the relevant subtree or text segment.

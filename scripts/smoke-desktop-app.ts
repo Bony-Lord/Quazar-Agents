@@ -52,7 +52,7 @@ const { values } = NodeUtil.parseArgs({
     russian: { type: "boolean" },
     "check-direct-chat": { type: "boolean" },
     "check-embedded-web": { type: "boolean" },
-    "check-mt-assistant": { type: "boolean" },
+    "check-qagents-assistant": { type: "boolean" },
     "check-rendering": { type: "boolean" },
     "check-profile-transfer": { type: "boolean" },
     "capture-workspace": { type: "boolean" },
@@ -76,7 +76,7 @@ const t3Home = NodePath.join(home, "t3");
 const cleanEnv = Object.fromEntries(
   Object.entries(process.env).filter(
     ([key]) =>
-      !/^(?:CODEX_|MTCODE_|T3CODE_(?:THREAD_|CLI_PATH|DESKTOP_HOST_SCOPE)|ELECTRON_RUN_AS_NODE)/i.test(
+      !/^(?:CODEX_|MTCODE_|QAGENTS_|T3CODE_(?:THREAD_|CLI_PATH|DESKTOP_HOST_SCOPE)|ELECTRON_RUN_AS_NODE)/i.test(
         key,
       ),
   ),
@@ -109,9 +109,10 @@ const measureWorkload =
 const requestCount = measureWorkload ? 3 : 1;
 if (values["check-team"] && !values["check-direct-chat"])
   throw new Error("Team checks require a loopback provider.");
-if (values["check-mt-assistant"] && !values["check-direct-chat"])
+if (values["check-qagents-assistant"] && !values["check-direct-chat"])
   throw new Error("Quazar Agents setup checks require a loopback provider.");
-const setupCard = '\n\n```mt-settings\n{"changes":{"wordWrap":false},"open":"appearance"}\n```';
+const setupCard =
+  '\n\n```qagents-settings\n{"changes":{"wordWrap":false},"open":"appearance"}\n```';
 const expectedTotal = values["check-direct-chat"]
   ? requestCount + (values["check-team"] ? 2 : 0)
   : 0;
@@ -189,7 +190,7 @@ const loopback = values["check-direct-chat"]
                     role: "assistant",
                     content:
                       marker(answer, received.length) +
-                      (values["check-mt-assistant"] && received.length === 1 ? setupCard : ""),
+                      (values["check-qagents-assistant"] && received.length === 1 ? setupCard : ""),
                   },
                 },
               ],
@@ -270,12 +271,12 @@ try {
     env: {
       ...cleanEnv,
       CODEX_HOME: NodePath.join(home, "codex"),
-      MTCODE_IMPORT_ALL_HISTORY: "0",
-      ...(values["measure-interactions"] && process.env.MTCODE_MEMORY_MODE === "default"
-        ? { MTCODE_MEMORY_MODE: "default" }
+      QAGENTS_IMPORT_ALL_HISTORY: "0",
+      ...(values["measure-interactions"] && process.env.QAGENTS_MEMORY_MODE === "default"
+        ? { QAGENTS_MEMORY_MODE: "default" }
         : {}),
       T3CODE_DESKTOP_ISOLATED_LAUNCH: "true",
-      MTCODE_CHROME_EXTENSION_AUTOINSTALL: "0",
+      QAGENTS_CHROME_EXTENSION_AUTOINSTALL: "0",
       ...(platform === "win32"
         ? {
             APPDATA: NodePath.join(home, "Roaming"),
@@ -546,7 +547,7 @@ try {
           await returnToChat();
         } else {
           await page.evaluate((variant) => {
-            localStorage.setItem("t3code:theme", "mt-code");
+            localStorage.setItem("t3code:theme", "qagents");
             localStorage.setItem(
               "t3code:theme-appearance-mode",
               variant === "nebula" ? "space" : variant,
@@ -557,12 +558,12 @@ try {
         await page
           .locator(
             mode === "nebula"
-              ? 'html.dark[data-theme-id="mt-nebula"]'
+              ? 'html.dark[data-theme-id="qagents-nebula"]'
               : mode === "system"
-                ? 'html[data-theme-id="mt-code"]'
+                ? 'html[data-theme-id="qagents"]'
                 : mode === "dark"
-                  ? 'html.dark[data-theme-id="mt-code"]'
-                  : 'html:not(.dark)[data-theme-id="mt-code"]',
+                  ? 'html.dark[data-theme-id="qagents"]'
+                  : 'html:not(.dark)[data-theme-id="qagents"]',
           )
           .waitFor();
         await page.getByText(THREAD_MESSAGE).waitFor({ timeout: STEP_TIMEOUT_MS });
@@ -613,8 +614,8 @@ try {
           if (
             !(
               renderer
-                ? ["mt-meteor", "mt-twinkle"]
-                : ["mt-orbit", "mt-meteor", "mt-twinkle", "mt-space-drift"]
+                ? ["qagents-meteor", "qagents-twinkle"]
+                : ["qagents-orbit", "qagents-meteor", "qagents-twinkle", "qagents-space-drift"]
             ).every((name) => names.includes(name))
           )
             throw new Error("Nebula effects missing: " + names.join(","));
@@ -758,7 +759,9 @@ try {
           await sceneOption("off").click();
           await returnToChat();
           await sky.waitFor({ state: "hidden", timeout: 5000 });
-          await page.locator('html.dark[data-theme-id="mt-nebula"]').waitFor({ state: "attached" });
+          await page
+            .locator('html.dark[data-theme-id="qagents-nebula"]')
+            .waitFor({ state: "attached" });
           await page.getByText(THREAD_MESSAGE).waitFor({ timeout: 5000 });
           await page.evaluate(() => {
             window.location.hash = "/settings/appearance";
@@ -948,7 +951,7 @@ try {
         await page.keyboard.press("Escape");
         await option.waitFor({ state: "hidden", timeout: 5000 });
       };
-      if (values["check-mt-assistant"]) await selectAssistant(true);
+      if (values["check-qagents-assistant"]) await selectAssistant(true);
       for (let index = 1; index <= requestCount; index++) {
         step = `sending local message ${index} and waiting for the reply`;
         const sent = marker(question, index);
@@ -973,19 +976,19 @@ try {
         .getByText(marker(answer, requestCount), { exact: true })
         .waitFor({ timeout: 15_000 });
       if (received.length !== requestCount) throw new Error("Reload resent a local message.");
-      if (values["check-mt-assistant"]) {
+      if (values["check-qagents-assistant"]) {
         step = "checking the settings proposal and undo after reloading the packaged app";
         const prompt = received[0]?.messages?.map((message) => message.content).join("\n") ?? "";
         if (
           !prompt.includes("Quazar Agents settings at turn start") ||
-          !prompt.includes("mt-settings")
+          !prompt.includes("qagents-settings")
         )
           throw new Error("The selected setup mode did not reach the provider.");
-        const card = page.locator("[data-mt-settings]").last();
+        const card = page.locator("[data-qagents-settings]").last();
         const apply = card.getByRole("button", { name: /^(Apply|Применить)$/ });
         await apply.waitFor({ timeout: 8000 });
         await card.scrollIntoViewIfNeeded();
-        await page.screenshot({ path: NodePath.join(artifactsDir, "mt-assistant.png") });
+        await page.screenshot({ path: NodePath.join(artifactsDir, "qagents-assistant.png") });
         await apply.click();
         await card
           .getByRole("button", { name: /^(Undo change|Отменить изменение)$/ })
@@ -1289,7 +1292,7 @@ try {
       const passphrase = "Local release fixture only";
       const password = machine.locator('input[type="password"]');
       await password.fill(passphrase);
-      const archive = NodePath.join(home, "transfer.mt");
+      const archive = NodePath.join(home, "transfer.qagents");
       // Electron handles downloads in the window's session, outside Playwright's page.
       // Set the destination before the OS can show a dialog or use the real Downloads folder.
       const shell = await app.browserWindow(page);
@@ -1317,7 +1320,7 @@ try {
       await page.reload({ waitUntil: "domcontentloaded" });
       await machine.locator("summary").click();
       await password.fill(passphrase);
-      await machine.locator('input[accept=".mt"]').setInputFiles(archive);
+      await machine.locator('input[accept*=".qagents"]').setInputFiles(archive);
       await machine.getByText(edited, { exact: true }).waitFor({ timeout: 15_000 });
       if (received.length !== expectedTotal)
         throw new Error("Opening the profile archive sent a chat request.");

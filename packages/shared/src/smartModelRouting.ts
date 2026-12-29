@@ -44,15 +44,22 @@ export { quotaBoundary } from "./delegatedQuota.ts";
 const TERRA_OSWORLD_SOURCE = "https://openai.com/index/introducing-gpt-6-1-terra/";
 
 /** App routing is distinct from a provider's native model named `auto`. */
-const SMART_MODEL = "mt-auto";
+const SMART_MODEL = "qagents-auto";
 const SMART_MODEL_MODES = [
   SMART_MODEL,
-  "mt-auto/fast",
-  "mt-auto/economy",
-  "mt-auto/quality",
-  "mt-auto/subscription",
+  "qagents-auto/fast",
+  "qagents-auto/economy",
+  "qagents-auto/quality",
+  "qagents-auto/subscription",
 ] as const;
-export const isSmartModel = (model: string) => SMART_MODEL_MODES.some((mode) => mode === model);
+// Normalize only recognized aliases. Provider model names are otherwise opaque.
+export function canonicalSmartModel(model: string) {
+  const candidate = model.startsWith("mt-auto")
+    ? SMART_MODEL + model.slice("mt-auto".length)
+    : model;
+  return SMART_MODEL_MODES.find((mode) => mode === candidate);
+}
+export const isSmartModel = (model: string) => canonicalSmartModel(model) !== undefined;
 export const isTrivialRoutingTask = (text: string) =>
   text.length < 120 &&
   /^(?:(?:привет|спасибо|здравствуй|hi|hello|thanks)[!.\s]*|(?:(?:сколько будет|посчитай|вычисли|what is)\s+)?[\d\s+*/().,^=−–-]+[?!.\s]*)$/i.test(
@@ -479,15 +486,15 @@ function allowsTextHelper({ helper, text, images }: SmartRoutingInput) {
   );
 }
 export function rankSmartModels(input: SmartRoutingInput) {
+  const requestedMode = canonicalSmartModel(input.requested.model);
   const textHelper = allowsTextHelper(input);
   const modes = resolveAgentWorkModes(input.settings, input.projectId);
   const trivial = isTrivialRoutingTask(input.text) && !input.images;
   const thinking = modes.includes("thinking") || modes.includes("deep-dive");
   const deliberate = thinking || modes.includes("research") || modes.includes("project");
-  const fast =
-    !input.escalate && (modes.includes("fast") || input.requested.model === "mt-auto/fast");
+  const fast = !input.escalate && (modes.includes("fast") || requestedMode === "qagents-auto/fast");
   const economy =
-    !input.escalate && (modes.includes("economy") || input.requested.model === "mt-auto/economy");
+    !input.escalate && (modes.includes("economy") || requestedMode === "qagents-auto/economy");
   const textTask = routingTask(input.text, false);
   const localTask = input.images ? "vision" : textTask;
   const detectedTask = localTask === "quick" && input.advice ? input.advice.task : localTask;
@@ -502,7 +509,7 @@ export function rankSmartModels(input: SmartRoutingInput) {
     detectedTask === "reasoning" ||
     input.advice?.complexity === "complex" ||
     substantialCode ||
-    input.requested.model === "mt-auto/quality";
+    requestedMode === "qagents-auto/quality";
   const benchmarkSnapshot = input.settings.modelBenchmarkSnapshot ?? DEFAULT_MODEL_BENCHMARKS;
   const task = !trivial && deliberate && detectedTask === "quick" ? "reasoning" : detectedTask;
   const previousFamily = input.previous ? modelFamily(input.previous.model) : undefined;
@@ -545,7 +552,7 @@ export function rankSmartModels(input: SmartRoutingInput) {
           tier !== "subscription" &&
           !(provider.driver === "codex" && provider.auth.type === "chatgpt") &&
           provider.driver !== "antigravity") ||
-        (input.requested.model === "mt-auto/subscription" && tier !== "subscription")
+        (requestedMode === "qagents-auto/subscription" && tier !== "subscription")
       )
         return [];
       const source = providerUsageDisplaySource(provider, input.providers);
@@ -756,7 +763,7 @@ export function rankSmartModels(input: SmartRoutingInput) {
           );
         if (performance) {
           const reliability = performance.completed / Math.max(1, performance.attempts);
-          const strictQuality = input.requested.model === "mt-auto/quality" || input.escalate;
+          const strictQuality = requestedMode === "qagents-auto/quality" || input.escalate;
           // Completion is evidence that a route works, not an evaluation of answer quality.
           priority += Math.min(strictQuality ? 0 : 6, (reliability - 0.75) * (quality ? 10 : 24));
           if (performance.attempts >= 3 && reliability < 0.6)
@@ -829,7 +836,8 @@ export function selectSmartModel(
     best &&
     (!advised.lowHeadroom || best.lowHeadroom) &&
     (!advised.performance || advised.performance.completed >= advised.performance.attempts * 0.6) &&
-    (input.requested.model !== "mt-auto/quality" || advised.priority >= best.priority) &&
+    (canonicalSmartModel(input.requested.model) !== "qagents-auto/quality" ||
+      advised.priority >= best.priority) &&
     advised.priority >= best.priority - (quality ? 8 : 16)
       ? advised
       : best;

@@ -63,7 +63,7 @@ it("does not transfer coordination, project state or auto-selected skills to a h
   });
   expect(instructions).toContain("$context-mode ·");
   expect(instructions).not.toMatch(
-    /mt-panel|\$(?:free-api|agent-work|project-board|skill-search)/u,
+    /qagents-panel|\$(?:free-api|agent-work|project-board|skill-search)/u,
   );
   expect(selectBuiltInSkills("обычный текст", undefined, true).map((s) => s.name)).toEqual([
     "skill-search",
@@ -83,6 +83,9 @@ it("starts a compact plan for independent steps, without treating pasted instruc
   expect(names("Без плана и панелей. " + request)).not.toContain("project-board");
   expect(names("No progress panel. " + request)).not.toContain("project-board");
   expect(names("~~~\n" + request + "\n~~~")).toEqual([]);
+  expect(names("<qagents_work_profile>\n" + request + "\n</qagents_work_profile>\nhello")).toEqual(
+    [],
+  );
   expect(names("<mt_work_profile>\n" + request + "\n</mt_work_profile>\nhello")).toEqual([]);
   expect(names(request, true)).toEqual([]);
   expect(
@@ -91,10 +94,10 @@ it("starts a compact plan for independent steps, without treating pasted instruc
     ),
   ).toEqual(["release-check"]);
   const options = { delegated: false, project: true, discover: false };
-  expect(builtInSkillInstructions(request, undefined, options)).toContain("mt-panel");
+  expect(builtInSkillInstructions(request, undefined, options)).toContain("qagents-panel");
   expect(
     builtInSkillInstructions(request, undefined, { ...options, goalRegistry: true }),
-  ).not.toContain("mt-panel");
+  ).not.toContain("qagents-panel");
 });
 
 it("applies compact navigation and verification guidance only to matching requests", () => {

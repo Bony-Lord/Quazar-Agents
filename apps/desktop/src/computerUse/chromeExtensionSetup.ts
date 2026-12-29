@@ -6,11 +6,12 @@ import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 
 import {
-  MTCODE_CHROME_EXTENSION_ID,
-  MTCODE_DESKTOP_ENV_PREFIX,
-  mtcodeDesktopProfileEnv,
+  QAGENTS_CHROME_EXTENSION_ID,
+  QAGENTS_DESKTOP_ENV_PREFIX,
+  qagentsDesktopProfileEnv,
 } from "@t3tools/shared/munimComputerUse";
 import * as Electron from "electron";
 
@@ -32,8 +33,8 @@ const MARKER_TITLE = "Quazar Agents is adding its Chrome extension";
 const MAX_AUTOMATIC_ATTEMPTS = 3;
 /** Let the window, backend and the user's own startup settle first. */
 const LAUNCH_DELAY_MS = 20_000;
-/** `MTCODE_CHROME_EXTENSION_AUTOINSTALL=0` turns the launch-time attempt off; `=1` allows it in dev. */
-const AUTOINSTALL_ENV = "MTCODE_CHROME_EXTENSION_AUTOINSTALL";
+/** `QAGENTS_CHROME_EXTENSION_AUTOINSTALL=0` turns the launch-time attempt off; `=1` allows it in dev. */
+const AUTOINSTALL_ENV = "QAGENTS_CHROME_EXTENSION_AUTOINSTALL";
 
 export interface ChromeExtensionSetupState {
   /** Quazar Agents has seen the extension installed at least once. */
@@ -93,7 +94,7 @@ function writeState(stateDir: string, state: ChromeExtensionSetupState) {
 
 /** Google Chrome's executable, when it is installed. */
 export function findChromeExecutable(
-  platform: NodeJS.Platform = NodeOS.platform(),
+  platform: NodeJS.Platform = HostProcess.Platform.defaultValue(),
   env: Readonly<Record<string, string | undefined>> = process.env,
   exists: (path: string) => boolean = NodeFS.existsSync,
 ): string | undefined {
@@ -121,14 +122,14 @@ export function findChromeExecutable(
 function chromeHasBeenUsed(): boolean {
   const home = NodeOS.homedir();
   const root =
-    NodeOS.platform() === "win32"
+    HostProcess.Platform.defaultValue() === "win32"
       ? NodePath.join(
           process.env.LOCALAPPDATA ?? NodePath.join(home, "AppData", "Local"),
           "Google",
           "Chrome",
           "User Data",
         )
-      : NodeOS.platform() === "darwin"
+      : HostProcess.Platform.defaultValue() === "darwin"
         ? NodePath.join(home, "Library", "Application Support", "Google", "Chrome")
         : NodePath.join(
             process.env.XDG_CONFIG_HOME ?? NodePath.join(home, ".config"),
@@ -166,7 +167,7 @@ async function runInstall(stateDir: string): Promise<ChromeExtensionInstallResul
   if (!binary)
     return { ok: false, detail: "This Quazar Agents installation is missing desktop control." };
   if (
-    NodeOS.platform() === "darwin" &&
+    HostProcess.Platform.defaultValue() === "darwin" &&
     !Electron.systemPreferences.isTrustedAccessibilityClient(false)
   ) {
     return {
@@ -182,18 +183,18 @@ async function runInstall(stateDir: string): Promise<ChromeExtensionInstallResul
 
   const helperEnv = {
     ...process.env,
-    ...mtcodeDesktopProfileEnv(),
+    ...qagentsDesktopProfileEnv(),
     // This helper only drives Chrome's UI; leave the browser bridge to the
     // desktop-control servers Quazar Agents runs for agents.
-    [`${MTCODE_DESKTOP_ENV_PREFIX}BROWSER`]: "0",
+    [`${QAGENTS_DESKTOP_ENV_PREFIX}BROWSER`]: "0",
   };
   const client = await startComputerUseClient(binary, helperEnv);
   // The macOS open panel only hears real keyboard input (see the driver).
   const realKeys =
-    NodeOS.platform() === "darwin"
+    HostProcess.Platform.defaultValue() === "darwin"
       ? await startComputerUseClient(binary, {
           ...helperEnv,
-          [`${MTCODE_DESKTOP_ENV_PREFIX}REMOTE_CONTROL`]: "1",
+          [`${QAGENTS_DESKTOP_ENV_PREFIX}REMOTE_CONTROL`]: "1",
         }).catch(() => undefined)
       : undefined;
   try {
@@ -209,10 +210,10 @@ async function runInstall(stateDir: string): Promise<ChromeExtensionInstallResul
     child.unref();
 
     await driveLoadUnpacked({
-      client,
-      platform: NodeOS.platform(),
+      desktopTools: client,
+      platform: HostProcess.Platform.defaultValue(),
       extensionDir,
-      extensionId: MTCODE_CHROME_EXTENSION_ID,
+      extensionId: QAGENTS_CHROME_EXTENSION_ID,
       markerTitle: MARKER_TITLE,
       ...(realKeys ? { realKeys } : {}),
       log: (line) => process.stderr.write(`[chrome-extension-setup] ${line}\n`),
@@ -265,7 +266,7 @@ export function scheduleChromeExtensionAutoInstall(options: {
         }
         if (!findChromeExecutable() || !chromeHasBeenUsed()) return;
         if (
-          NodeOS.platform() === "darwin" &&
+          HostProcess.Platform.defaultValue() === "darwin" &&
           !Electron.systemPreferences.isTrustedAccessibilityClient(false)
         ) {
           return;

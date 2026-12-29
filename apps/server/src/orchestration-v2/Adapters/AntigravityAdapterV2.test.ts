@@ -1,5 +1,8 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+// @effect-diagnostics-next-line nodeBuiltinImport:off -- test junctions need no elevation on Windows.
+import * as NodeFSP from "node:fs/promises";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import { assert, describe, it } from "@effect/vitest";
 import {
   ChatFileAttachment,
@@ -223,8 +226,8 @@ describe("AntigravityAdapterV2 session open", () => {
     Effect.gen(function* () {
       const host = yield* ProviderHost.ProviderHost;
       const launch = {
-        path: "/opt/mt/desktop",
-        env: [{ name: "MTCODE_DESKTOP_AGENT_CURSOR", value: "1" }],
+        path: "/opt/qagents/desktop",
+        env: [{ name: "QAGENTS_DESKTOP_AGENT_CURSOR", value: "1" }],
       };
       const instanceId = ProviderInstanceId.make("antigravity-desktop");
       let servers: ReadonlyArray<EffectAcpSchema.McpServer> = [];
@@ -268,7 +271,7 @@ describe("AntigravityAdapterV2 session open", () => {
         })
         .pipe(Effect.exit);
       assert.deepInclude(servers, {
-        name: "mt-desktop",
+        name: "qagents-desktop",
         command: launch.path,
         args: [],
         env: launch.env,
@@ -459,15 +462,22 @@ describe("AntigravityAdapterV2 client file system", () => {
         context("fs/read_text_file"),
       ).pipe(Effect.exit);
       assert.isTrue(Exit.isFailure(outsideRead));
-      const linkPath = path.join(workspace, "linked-secret.txt");
-      yield* fileSystem.symlink(outsideFile, linkPath);
+      const linkFile = Effect.fnUntraced(function* (target: string, name: string) {
+        const link = path.join(workspace, name);
+        if ((yield* HostProcess.Platform) === "win32") {
+          yield* Effect.promise(() => NodeFSP.symlink(path.dirname(target), link, "junction"));
+          return path.join(link, path.basename(target));
+        }
+        yield* fileSystem.symlink(target, link);
+        return link;
+      });
+      const linkPath = yield* linkFile(outsideFile, "linked-secret.txt");
       const linkedRead = yield* readTextFile(
         { sessionId: "mock-session-1", path: linkPath },
         context("fs/read_text_file"),
       ).pipe(Effect.exit);
       assert.isTrue(Exit.isFailure(linkedRead), "a read through an escaping symlink is denied");
-      const insideLink = path.join(workspace, "inside-link.ts");
-      yield* fileSystem.symlink(insidePath, insideLink);
+      const insideLink = yield* linkFile(insidePath, "inside-link.ts");
       const viaInsideLink = yield* readTextFile(
         { sessionId: "mock-session-1", path: insideLink },
         context("fs/read_text_file"),

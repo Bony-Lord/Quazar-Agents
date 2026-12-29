@@ -1,34 +1,13 @@
 ---
-description: Ship personal desktop builds to Mac + Blade + Dell together
+description: Verify Quazar Agents desktop releases
 alwaysApply: true
 ---
 
-# Personal desktop ship (Mac → Blade → Dell)
+# Quazar Agents desktop releases
 
-After changing the desktop app (or anything that needs a new installed build), do **not** stop at a Mac-only DMG install.
+Use the personal repository Bony-Lord/Quazar-Agents for desktop releases. The Windows and Linux builds use the same release commit and version. Keep the existing application identity so upgrades retain the local profile and chats.
 
-1. Commit on `personal` and make sure it is on `fork` (`sheehanmunim/t3code@personal`). Blade builds from that remote, not from this Mac tree.
-2. Ship the fleet with:
-
-```bash
-bash scripts/personal-ship-desktop.sh
-```
-
-That rebuilds Mac, then **must** install + relaunch via `scripts/personal-install-relaunch-mac.sh` (clears quarantine, signs, `open`s the app path, activates, verifies `MAC_GUI_VISIBLE`). Then Blade/Dell refresh.
-
-Never leave Mac install at "copied to /Applications" without relaunch. Do not use bare `pnpm dist:desktop:dmg:arm64` + `cp` / `codes.t3.mac.rebuild.once` unless the user asks for Mac-only — and even then call `personal-install-relaunch-mac.sh` so the app comes back on its own.
-
-That install script **must** be used (not a hand `cp` into `/Applications` while T3 is open). It detaches a worker that: force-quits every T3 Code process, swaps the bundle only after they are gone, then opens a fresh app and waits for `MAC_GUI_VISIBLE`. Copying over a live app is what leaves a white window that never relaunches.
-
-Electron GitHub auto-update is not the private fleet path. This SSH refresh pipeline is.
-
-For **public** downloads (munimtech.com), also publish Munim-identity installers:
-
-```bash
-bash scripts/personal-publish-github-release.sh
-```
-
-`personal-ship-desktop.sh` runs that after the fleet refresh unless `T3_SKIP_MUNIM_PUBLISH=1`. Munim builds use `T3CODE_DESKTOP_DISTRO=munim` → appId `com.munim.mtcode`, product name "MT Code", updater repo `munimtechnologies/mtcode`.
+The workflows in .github/workflows/personal-release-windows.yml and .github/workflows/personal-build-linux.yml exercise packaged launches, a Windows clean install and upgrade, Web AI, account setup, and local API chat. Verify the update manifests against the exact installer, block map, AppImage and Debian package before publishing the tested files.
 
 ## app.t3.codes + ahead fork
 

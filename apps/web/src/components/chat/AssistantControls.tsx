@@ -32,7 +32,7 @@ import { usePrimaryEnvironment } from "../../state/environments";
 import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
 import { threadEnvironment } from "../../state/threads";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
-import { MtAssistantSwitch } from "./MtAssistantSwitch";
+import { QuazarAssistantSwitch } from "./QuazarAssistantSwitch";
 import { WindowGuide } from "./WindowGuide";
 import { VoiceInputSetup } from "./VoiceInputSetup";
 import { assistantActivity, assistantGuidance } from "./assistantControls.logic";
@@ -66,10 +66,10 @@ export default function AssistantControls({
 }: Props) {
   const { threadId, environmentId } = threadRef;
   const primary = usePrimaryEnvironment();
-  const { desktopEnabled, mtAssistantActive } = useEnvironmentSettings(environmentId, (s) => ({
+  const { desktopEnabled, quazarAssistantActive } = useEnvironmentSettings(environmentId, (s) => ({
     desktopEnabled: s.desktopControl.enabled,
-    mtAssistantActive: resolveAgentWorkModes(s, projection.thread.projectId).includes(
-      "mt-assistant",
+    quazarAssistantActive: resolveAgentWorkModes(s, projection.thread.projectId).includes(
+      "qagents-assistant",
     ),
   }));
   const local =
@@ -81,7 +81,7 @@ export default function AssistantControls({
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const guide = useRef<{ stop: () => void }>(null);
   const [frame, setFrame] = useState<UploadChatImageAttachment | null>(null);
-  const [control, setControl] = useState(() => mtAssistantActive && desktopEnabled);
+  const [control, setControl] = useState(() => quazarAssistantActive && desktopEnabled);
   const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const {
     paused,
@@ -161,7 +161,7 @@ export default function AssistantControls({
     );
   const last = projection.messages.findLast((message) => message.role === "assistant")?.text;
   const excerpt = last
-    ?.split(/(?:\x60{3,}|~{3,})mt-(?:panel|settings|html)/, 1)[0]
+    ?.split(/(?:\x60{3,}|~{3,})(?:qagents|mt)-(?:panel|settings|html)/, 1)[0]
     ?.trim()
     .slice(-460);
   const pauseError =
@@ -222,7 +222,13 @@ export default function AssistantControls({
             messageId: newMessageId(),
             role: "user",
             attachments: frame ? [frame] : [],
-            text: assistantGuidance(original, desktop, ru, mtAssistantActive, focus.quiet === true),
+            text: assistantGuidance(
+              original,
+              desktop,
+              ru,
+              quazarAssistantActive,
+              focus.quiet === true,
+            ),
           },
           runtimeMode: projection.thread.runtimeMode,
           interactionMode: projection.thread.interactionMode,
@@ -276,7 +282,7 @@ export default function AssistantControls({
     : ru
       ? "Диктовать"
       : "Dictate";
-  const guideLabel = mtAssistantActive
+  const guideLabel = quazarAssistantActive
     ? ru
       ? "Работать в Quazar Agents"
       : "Work in Quazar Agents"
@@ -301,7 +307,7 @@ export default function AssistantControls({
         </button>
       </div>
       <div data-guide-body="">
-        <MtAssistantSwitch
+        <QuazarAssistantSwitch
           environmentId={environmentId}
           projectId={projection.thread.projectId}
           ru={ru}

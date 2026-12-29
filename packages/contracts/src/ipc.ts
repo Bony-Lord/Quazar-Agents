@@ -1295,10 +1295,12 @@ export const DesktopSkillUpdateResult = Schema.Struct({
 export type DesktopSkillUpdateResult = typeof DesktopSkillUpdateResult.Type;
 
 // Encrypted profile only. The passphrase and plaintext stay in the renderer.
-export const MT_PROFILE_ARCHIVE_LIMIT = 655_360;
-export const MtProfileArchive = Schema.String.check(
-  Schema.isMaxLength(MT_PROFILE_ARCHIVE_LIMIT),
-  Schema.isPattern(/^mt1\.[A-Za-z0-9+/]{22}==\.[A-Za-z0-9+/]{16}\.[A-Za-z0-9+/]{24,}={0,2}$/u),
+export const QAGENTS_PROFILE_ARCHIVE_LIMIT = 655_360;
+export const QuazarProfileArchive = Schema.String.check(
+  Schema.isMaxLength(QAGENTS_PROFILE_ARCHIVE_LIMIT),
+  Schema.isPattern(
+    /^(?:qagents1|mt1)\.[A-Za-z0-9+/]{22}==\.[A-Za-z0-9+/]{16}\.[A-Za-z0-9+/]{24,}={0,2}$/u,
+  ),
 );
 const profileRepository = Schema.String.check(
   Schema.isPattern(/^[a-zA-Z0-9][a-zA-Z0-9-]{0,38}\/[a-zA-Z0-9][a-zA-Z0-9_.-]{0,99}$/u),
@@ -1309,13 +1311,13 @@ export const DesktopProfileSyncRequest = Schema.Union([
   Schema.Struct({
     action: Schema.Literal("write"),
     repository: profileRepository,
-    archive: MtProfileArchive,
+    archive: QuazarProfileArchive,
     revision: profileRevision,
   }),
 ]);
 export type DesktopProfileSyncRequest = typeof DesktopProfileSyncRequest.Type;
 export const DesktopProfileSyncResult = Schema.Union([
-  Schema.Struct({ revision: profileRevision, archive: Schema.optionalKey(MtProfileArchive) }),
+  Schema.Struct({ revision: profileRevision, archive: Schema.optionalKey(QuazarProfileArchive) }),
   Schema.Struct({
     error: Schema.Literals([
       "owner",

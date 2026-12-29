@@ -1,12 +1,12 @@
 import { ProviderInstanceId, type ProviderDriverKind } from "@t3tools/contracts";
 import { resolveSelectableModel } from "@t3tools/shared/model";
-import { isSmartModel } from "@t3tools/shared/smartModelRouting";
+import { canonicalSmartModel } from "@t3tools/shared/smartModelRouting";
 import { type ProviderInstanceEntry } from "../../providerInstances";
 
 import type { ModelEsque } from "./providerIconUtils";
 
 export const AUTO_APP_MODEL_OPTION: ModelEsque = {
-  slug: "mt-auto",
+  slug: "qagents-auto",
   name: "Auto · all providers",
   shortName: "Auto",
   badge: "new",
@@ -15,31 +15,31 @@ export const AUTO_APP_MODEL_OPTIONS: ReadonlyArray<ModelEsque> = [
   AUTO_APP_MODEL_OPTION,
   {
     ...AUTO_APP_MODEL_OPTION,
-    slug: "mt-auto/fast",
+    slug: "qagents-auto/fast",
     name: "Auto · faster",
     shortName: "Auto · fast",
   },
   {
     ...AUTO_APP_MODEL_OPTION,
-    slug: "mt-auto/economy",
+    slug: "qagents-auto/economy",
     name: "Auto · economy",
     shortName: "Auto · save",
   },
   {
     ...AUTO_APP_MODEL_OPTION,
-    slug: "mt-auto/quality",
+    slug: "qagents-auto/quality",
     name: "Auto · complex tasks",
     shortName: "Auto · quality",
   },
   {
     ...AUTO_APP_MODEL_OPTION,
-    slug: "mt-auto/subscription",
+    slug: "qagents-auto/subscription",
     name: "Auto · subscriptions only",
     shortName: "Auto · subscriptions",
   },
 ];
 
-export const AUTO_PROFILE_ID = ProviderInstanceId.make("mt-auto-profile");
+export const AUTO_PROFILE_ID = ProviderInstanceId.make("qagents-auto-profile");
 
 /** App routing modes are resolved by the orchestrator, outside a provider's native catalog. */
 export function resolvePickerModel(
@@ -47,7 +47,7 @@ export function resolvePickerModel(
   slug: string,
   models: readonly ModelEsque[],
 ) {
-  return isSmartModel(slug) ? slug : resolveSelectableModel(driver, slug, models);
+  return canonicalSmartModel(slug) ?? resolveSelectableModel(driver, slug, models);
 }
 
 /** Saved account logins share a provider tab; separate gateways keep their catalogs. */

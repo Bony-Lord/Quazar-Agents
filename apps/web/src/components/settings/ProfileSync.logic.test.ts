@@ -172,6 +172,8 @@ it("round-trips an opt-in context and file with independent salts and refuses wr
   });
   const pass = "Достаточно длинный пароль получателя";
   const encrypted = await encryptProfile(data, pass);
+  expect(encrypted).toMatch(/^qagents1\./);
+  await expect(decryptProfile(encrypted.replace(/^qagents1/, "mt1"), pass)).rejects.toThrow();
   expect(encrypted).not.toContain("chat.md");
   expect(await encryptProfile(data, pass)).not.toEqual(encrypted);
   expect(await decryptProfile(encrypted, pass)).toEqual(data);

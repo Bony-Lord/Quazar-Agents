@@ -16,15 +16,15 @@ import {
   assistantPages,
   assistantSnapshot,
   matchesAssistantPatch,
-  mtAssistantInstructions,
+  quazarAssistantInstructions,
   parseAssistantSuggestion,
-} from "./mtAssistant.ts";
+} from "./quazarAssistant.ts";
 
 const decodePatch = Schema.decodeSync(ServerSettingsPatch);
 
 describe("Quazar Assistant", () => {
   it("adds a bounded route and source map for the requested controls without copying input", () => {
-    const guide = mtAssistantInstructions(
+    const guide = quazarAssistantInstructions(
       DEFAULT_SERVER_SETTINGS,
       "win32",
       false,
@@ -42,7 +42,12 @@ describe("Quazar Assistant", () => {
     const patch = decodePatch({ agentWorkModes: all });
     expect(resolveAgentWorkModes({ agentWorkModes: patch.agentWorkModes ?? [] })).toEqual(all);
     expect(workProfileInstructions([], false)).not.toContain("setup assistant");
-    expect(workProfileInstructions(["mt-assistant"], false)).toContain("setup assistant");
+    const restored = decodePatch({ agentWorkModes: ["mt-assistant", "persistent"] });
+    expect(restored.agentWorkModes).toEqual(["qagents-assistant", "persistent"]);
+    const prompt = workProfileInstructions(restored.agentWorkModes ?? [], false);
+    expect(prompt).toContain("setup assistant");
+    expect(prompt).toContain('<qagents_work_profile name="qagents-assistant,persistent">');
+    expect(prompt).not.toMatch(/\bmt[-_]|\bMT\b/i);
     expect(
       resolveAgentWorkModes(
         { ...patch, projectSettingsOverrides: { test: { agentWorkModes: [] } } },
@@ -59,8 +64,9 @@ describe("Quazar Assistant", () => {
         customInstructions: "Private",
       },
     };
-    const guide = mtAssistantInstructions(settings, "linux", true);
+    const guide = quazarAssistantInstructions(settings, "linux", true);
     expect(guide).not.toContain("Private");
+    expect(guide).toContain("qagents-settings");
     expect(guide).toContain('"host":"linux"');
     expect(guide).toContain('"modeScope":"project"');
     for (const name of [...Object.keys(assistantPages), ...Object.keys(assistantToggles)])
@@ -86,7 +92,7 @@ describe("Quazar Assistant", () => {
       expect(parseAssistantSuggestion(JSON.stringify({ changes: { [key]: true } }))).not.toBeNull();
   });
   it("describes Quazar Agents as the target app without granting an unbounded bypass", () => {
-    const guide = mtAssistantInstructions(
+    const guide = quazarAssistantInstructions(
       {
         ...DEFAULT_SERVER_SETTINGS,
         desktopControl: { ...DEFAULT_SERVER_SETTINGS.desktopControl, enabled: true },

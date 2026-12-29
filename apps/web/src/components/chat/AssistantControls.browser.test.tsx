@@ -31,7 +31,7 @@ vi.mock("../../hooks/useSettings", () => ({
   useEnvironmentSettings: (_id: string, select: (settings: unknown) => unknown) =>
     select({
       desktopControl: { enabled: true },
-      agentWorkModes: f.setupMode ? ["mt-assistant", "persistent"] : ["persistent"],
+      agentWorkModes: f.setupMode ? ["qagents-assistant", "persistent"] : ["persistent"],
     }),
   useUpdateEnvironmentSettings: () => f.save,
   getClientSettings: () => ({}),

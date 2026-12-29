@@ -49,7 +49,7 @@ describe("Codex runtime context", () => {
         .sort()
         .map((key) => context[key]!.value)
         .join("");
-    NodeAssert.equal(restore("mt_code_computer_history"), history);
+    NodeAssert.equal(restore("qagents_computer_history"), history);
     NodeAssert.match(
       restore("t3_code_runtime"),
       /<workspace_efficiency>[\s\S]*<pull_request_linking>[\s\S]*<worktree_handoff>/,

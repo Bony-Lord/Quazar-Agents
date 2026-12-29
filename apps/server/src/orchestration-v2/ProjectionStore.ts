@@ -1,3 +1,4 @@
+import { isSmartModel } from "@t3tools/shared/smartModelRouting";
 import type { ProjectThreadAwarenessV2Input } from "@t3tools/shared/agentAwareness";
 import { applyOrchestrationV2ThreadVisit, pendingGuestMessageCount } from "@t3tools/contracts";
 import { applyThreadPullRequestLinkUpdate } from "../sourceControl/threadPullRequests.ts";
@@ -4736,7 +4737,8 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
             AND json_extract(item.payload_json, '$.failure.code') IS NOT 'content_filter'
             AND (json_extract(item.payload_json, '$.failure.class') = 'usage_limit'
               OR (${booleanInt(options.autoSwitchAccounts === true)}
-                AND json_extract(t.payload_json, '$.modelSelection.model') LIKE 'mt-auto%'
+                AND (json_extract(t.payload_json, '$.modelSelection.model') LIKE 'qagents-auto%'
+                  OR json_extract(t.payload_json, '$.modelSelection.model') LIKE 'mt-auto%')
                 AND json_extract(item.payload_json, '$.failure.class') IN ('transport_error', 'provider_error')))
             AND (
               ${booleanInt(options.autoSwitchAccounts === true)}
@@ -4790,7 +4792,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
             summary.lastErrorClass !== "usage_limit" &&
             !(
               options.autoSwitchAccounts &&
-              thread.modelSelection.model.startsWith("mt-auto") &&
+              isSmartModel(thread.modelSelection.model) &&
               (summary.lastErrorClass === "transport_error" ||
                 summary.lastErrorClass === "provider_error")
             )

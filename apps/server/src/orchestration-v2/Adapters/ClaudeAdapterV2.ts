@@ -2311,7 +2311,7 @@ export function makeClaudeQueryOptions(input: {
       preset: "claude_code" as const,
       append: [
         buildRuntimeInstructions({ harness: "Claude Code" }) +
-          // Quazar Agents: `mt-desktop` can be attached without the t3-code server.
+          // Quazar Agents: `qagents-desktop` can be attached without the t3-code server.
           (input.mcpServers?.["t3-code"] === undefined
             ? ""
             : T3_CODE_ORCHESTRATION_INSTRUCTIONS +
@@ -5479,12 +5479,12 @@ export interface ClaudeAdapterV2Options {
   readonly scopedLimitNames?: Ref.Ref<ClaudeScopedLimitNames>;
   readonly onUsageLimits?: ManagedServerProvider["applyUsageLimits"];
   /**
-   * Quazar Agents: resolves the munim-computer-use (`mt-desktop`) MCP server when
+   * Quazar Agents: resolves the munim-computer-use (`qagents-desktop`) MCP server when
    * Computer Use is enabled; re-read whenever a query opens so Settings
    * toggles apply without restarting the app.
    */
   readonly resolveDesktopMcp?: () => Effect.Effect<DesktopMcpLaunch | undefined>;
-  /** Quazar Agents: the user's own Claude config defining `mt-desktop` wins over injection. */
+  /** Quazar Agents: the user's own Claude config defining `qagents-desktop` wins over injection. */
   readonly userDefinesDesktopMcp?: (input: {
     readonly cwd?: string;
     readonly environment: NodeJS.ProcessEnv;
@@ -5584,7 +5584,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
   );
   const routeModelCatalog = adapterOptions.routeModelCatalog ?? Effect.succeed;
 
-  // Quazar Agents: Computer Use (`mt-desktop`) rides next to the t3-code server. The
+  // Quazar Agents: Computer Use (`qagents-desktop`) rides next to the t3-code server. The
   // user's own Claude config defining that name wins, so the SDK entry cannot
   // shadow theirs.
   const withClaudeDesktopMcp = Effect.fnUntraced(function* (
@@ -12618,7 +12618,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               ? {}
               : { allowedTools: queryPolicy.allowedTools }),
           });
-          // Quazar Agents: attach Computer Use (`mt-desktop`) as a stdio MCP server,
+          // Quazar Agents: attach Computer Use (`qagents-desktop`) as a stdio MCP server,
           // as the V1 adapter did. Part of the policy key, so a Settings toggle
           // reopens the query with or without it.
           const mcpOverrides = yield* withClaudeDesktopMcp(
@@ -14487,7 +14487,7 @@ export const createClaudeAdapterV2 = Effect.fn("ClaudeAdapterV2Driver.create")(
     // Quazar Agents: Computer Use + Computer History need server settings; narrow
     // layers that omit them run without the fork extras.
     const serverSettings = yield* Effect.serviceOption(ServerSettings.ServerSettingsService);
-    const mtCodeHooks = Option.isSome(serverSettings)
+    const qagentsHooks = Option.isSome(serverSettings)
       ? {
           resolveDesktopMcp: yield* makeResolveEnabledDesktopMcp().pipe(
             Effect.provideService(ServerSettings.ServerSettingsService, serverSettings.value),
@@ -14515,7 +14515,7 @@ export const createClaudeAdapterV2 = Effect.fn("ClaudeAdapterV2Driver.create")(
       queryRunner,
       continuationRequests,
       installationGate,
-      ...mtCodeHooks,
+      ...qagentsHooks,
       ...hooks,
     });
   },

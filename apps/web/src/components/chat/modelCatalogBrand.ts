@@ -1,3 +1,4 @@
+import { isSmartModel } from "@t3tools/shared/smartModelRouting";
 import { isWebChatInstance } from "@t3tools/contracts";
 const gatewaySources: Readonly<Record<string, { name: string; url: string }>> = {
   "qwen-free": { name: "OVHcloud", url: "https://www.ovhcloud.com/en/public-cloud/ai-endpoints/" },
@@ -41,7 +42,7 @@ const manufacturers: ReadonlyArray<readonly [RegExp, string]> = [
   [/^(?:x-ai|xai|grok)(?:[-_./]|$)/i, "xAI"],
 ];
 
-export const MANUFACTURER_PROFILE_ID = "mt-manufacturers";
+export const MANUFACTURER_PROFILE_ID = "qagents-manufacturers";
 const nativeSources: Readonly<Record<string, { name: string; url: string }>> = {
   codex: { name: "Codex", url: "https://chatgpt.com/codex" },
   claudeAgent: { name: "Claude", url: "https://claude.ai/" },
@@ -50,7 +51,7 @@ const nativeSources: Readonly<Record<string, { name: string; url: string }>> = {
 };
 
 export function modelCatalogBrand(instanceId: string, slug: string, driverKind?: string) {
-  if (slug.startsWith("mt-auto")) return undefined;
+  if (isSmartModel(slug)) return undefined;
   if (isWebChatInstance(instanceId)) {
     const site = webSites[slug.split("/")[0] ?? ""];
     return site ? { supplier: site, manufacturer: site.manufacturer } : undefined;

@@ -1,6 +1,10 @@
 import { isSmartModel, selectSmartModel } from "@t3tools/shared/smartModelRouting";
 import { accountUsageBudgetBlock, exhaustedAccountUsageWindow } from "@t3tools/shared/usageLimits";
-import { AUTO_ESCALATION_PREFIX, resolveAgentWorkModes } from "@t3tools/shared/agentWorkProfiles";
+import {
+  AUTO_ESCALATION_PREFIX,
+  isAutoEscalation,
+  resolveAgentWorkModes,
+} from "@t3tools/shared/agentWorkProfiles";
 import { DELEGATED_QUOTA_HISTORY_MS, estimateDelegatedQuota } from "@t3tools/shared/delegatedQuota";
 import {
   delegatedQuotaAllows,
@@ -2804,7 +2808,7 @@ const make = Effect.gen(function* () {
           const instanceIds = yield* loadOrchestrationCapableInstanceIds();
           const routingInput = {
             helper: { role: input.role, worktree: input.isolation === "worktree" },
-            requested: { ...parent.thread.modelSelection, model: "mt-auto/economy" },
+            requested: { ...parent.thread.modelSelection, model: "qagents-auto/economy" },
             providers: providers
               .filter(
                 (provider) =>
@@ -3597,7 +3601,7 @@ const make = Effect.gen(function* () {
             (message) =>
               message.role === "user" &&
               message.createdBy === "agent" &&
-              message.text.startsWith(AUTO_ESCALATION_PREFIX),
+              isAutoEscalation(message.text),
           );
         if (handoffs.length >= 2)
           return yield* failure(

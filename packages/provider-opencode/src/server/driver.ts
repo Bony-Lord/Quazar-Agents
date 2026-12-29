@@ -301,7 +301,7 @@ export const OpenCodeDriver: ProviderDriver<
     if (resolvedBinaryPath === "opencode") {
       const v2Path = pathService.join(
         homeDirectory,
-        ".mt",
+        ".qagents",
         "tools",
         "opencode2",
         "node_modules",

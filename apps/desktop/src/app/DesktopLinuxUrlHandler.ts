@@ -91,7 +91,7 @@ export function renderUrlHandlerDesktopEntry(input: {
     "Terminal=false",
     "NoDisplay=true",
     "StartupNotify=false",
-    `MimeType=x-scheme-handler/${input.scheme};`,
+    `MimeType=x-scheme-handler/${input.scheme};${input.scheme === "qagents" ? "x-scheme-handler/mtcode;" : ""}`,
     "",
   ].join("\n");
 }

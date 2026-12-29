@@ -2653,51 +2653,51 @@ code {
 }
 
 @media (forced-colors: none) {
-  html[data-theme-id="mt-code"] {
-    --mt-shadow: color-mix(in oklab, #233e72 9%, transparent);
-    --mt-edge: color-mix(in oklab, var(--app-theme-accent) 15%, var(--border));
+  html[data-theme-id="qagents"] {
+    --qagents-shadow: color-mix(in oklab, #233e72 9%, transparent);
+    --qagents-edge: color-mix(in oklab, var(--app-theme-accent) 15%, var(--border));
   }
-  html.dark[data-theme-id="mt-code"] {
-    --mt-shadow: rgb(0 0 0 / 22%);
-    --mt-edge: color-mix(in oklab, var(--app-theme-accent) 12%, var(--border));
+  html.dark[data-theme-id="qagents"] {
+    --qagents-shadow: rgb(0 0 0 / 22%);
+    --qagents-edge: color-mix(in oklab, var(--app-theme-accent) 12%, var(--border));
   }
-  html[data-theme-id="mt-code"] [data-chat-header] {
+  html[data-theme-id="qagents"] [data-chat-header] {
     box-shadow: inset 0 -1px color-mix(in oklab, var(--border) 65%, transparent);
   }
-  html[data-theme-id="mt-code"] [data-app-sidebar] [data-sidebar-row][aria-current="page"] {
+  html[data-theme-id="qagents"] [data-app-sidebar] [data-sidebar-row][aria-current="page"] {
     border-radius: 10px;
     box-shadow:
       inset 2px 0 var(--app-theme-accent),
-      inset 0 0 0 1px var(--mt-edge),
-      0 2px 5px -2px var(--mt-shadow);
+      inset 0 0 0 1px var(--qagents-edge),
+      0 2px 5px -2px var(--qagents-shadow);
   }
-  html[data-theme-id="mt-code"] [data-slot="composer-host"] {
+  html[data-theme-id="qagents"] [data-slot="composer-host"] {
     box-shadow:
-      0 2px 5px -2px var(--mt-shadow),
-      0 15px 32px -12px var(--mt-shadow);
+      0 2px 5px -2px var(--qagents-shadow),
+      0 15px 32px -12px var(--qagents-shadow);
   }
-  html[data-theme-id="mt-code"] [data-slot="composer-host"]:focus-within {
+  html[data-theme-id="qagents"] [data-slot="composer-host"]:focus-within {
     --chat-composer-outline: color-mix(in oklab, var(--app-theme-accent) 64%, var(--border));
     box-shadow:
       0 0 0 3px color-mix(in oklab, var(--app-theme-accent) 10%, transparent),
-      0 12px 26px -8px var(--mt-shadow);
+      0 12px 26px -8px var(--qagents-shadow);
   }
-  html[data-theme-id="mt-code"] [data-settings-page-scroll] [data-settings-scroll-target] h2 {
+  html[data-theme-id="qagents"] [data-settings-page-scroll] [data-settings-scroll-target] h2 {
     letter-spacing: -0.02em;
   }
-  html[data-theme-id="mt-code"] [data-settings-page-scroll] [data-slot="settings-group"].border {
+  html[data-theme-id="qagents"] [data-settings-page-scroll] [data-slot="settings-group"].border {
     border-radius: 16px;
     border-color: var(--border);
     background: var(--card);
-    box-shadow: 0 4px 12px -6px var(--mt-shadow);
+    box-shadow: 0 4px 12px -6px var(--qagents-shadow);
   }
-  html[data-theme-id="mt-code"]
+  html[data-theme-id="qagents"]
     :is(#agent-personalization, #built-in-skills)
     [data-slot="settings-group"]
     > * {
     padding-block-start: 14px;
   }
-  html[data-theme-id="mt-code"]:not(.dark) [data-space-ambient]::before {
+  html[data-theme-id="qagents"]:not(.dark) [data-space-ambient]::before {
     content: "";
     position: absolute;
     inset: 0;

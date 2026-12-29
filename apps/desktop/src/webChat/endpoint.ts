@@ -28,7 +28,7 @@ export function webChatBootstrap(
 ) {
   if (!endpoint) return {};
   directory = env.isPackaged
-    ? env.path.join(env.resourcesPath, "mt-web-assistant")
+    ? env.path.join(env.resourcesPath, "qagents-web-assistant")
     : env.path.join(env.rootDir, "scripts", "lib");
   return {
     desktopWebChat: {

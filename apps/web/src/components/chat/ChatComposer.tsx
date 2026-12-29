@@ -3370,7 +3370,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                   insertComposerTextAtEndStable(
                     outputSkill || isWebChatInstance(selectedInstanceId)
                       ? "$" + (outputSkill ?? "qagents-output") + " "
-                      : "Оформи результат для чата Quazar Agents. Для интерактивного ответа добавь один блок mt-html с полным HTML, встроенными CSS и JS, доступными с клавиатуры элементами и без внешних запросов. Краткое пояснение оставь снаружи блока. ",
+                      : "Оформи результат для чата Quazar Agents. Для интерактивного ответа добавь один блок interactive-html с полным HTML, встроенными CSS и JS, доступными с клавиатуры элементами и без внешних запросов. Краткое пояснение оставь снаружи блока. ",
                     { ensureLeadingBoundary: true },
                   );
                 }

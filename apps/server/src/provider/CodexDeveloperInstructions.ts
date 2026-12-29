@@ -142,11 +142,11 @@ export function buildCodexAdditionalContext(
     },
     t3_code_chat_history: { kind: "application", value: T3_CODE_CHAT_HISTORY_INSTRUCTIONS },
     ...(options?.computerHistoryContext
-      ? contextEntries("mt_code_computer_history", options.computerHistoryContext)
+      ? contextEntries("qagents_computer_history", options.computerHistoryContext)
       : {}),
     ...(tools ? { t3_code_tools: { kind: "application", value: tools } } : {}),
     ...(desktopTools
-      ? { mt_code_desktop_tools: { kind: "application" as const, value: desktopTools } }
+      ? { qagents_desktop_tools: { kind: "application" as const, value: desktopTools } }
       : {}),
   };
 }

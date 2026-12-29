@@ -983,7 +983,7 @@ it.effect.each(["resume", "restart", "portable"] as const)(
         },
       });
       const value = yield* Deferred.await(started);
-      const recovery = value.appContext?.find((entry) => entry.key === "mt_unfinished_work");
+      const recovery = value.appContext?.find((entry) => entry.key === "qagents_unfinished_work");
       assert.equal("message" in value, kind !== "resume");
       assert.equal(!!recovery, kind !== "portable");
       const text = "message" in value ? value.message.text : "";
@@ -3386,7 +3386,7 @@ it.effect.each(["main", "subagent", "linked"] as const)(
       assert.equal(prompt.includes("$free-api ·"), false);
       assert.equal(prompt.includes("Private note"), role === "main");
       assert.equal(prompt.includes("$agent-work ·"), role === "main");
-      assert.equal(prompt.includes("mt-panel"), role === "main");
+      assert.equal(prompt.includes("qagents-panel"), role === "main");
       assert.equal(prompt.includes("$skill-vetter ·"), role === "main");
       assert.equal(prompt.includes("bounded helper"), role !== "main");
     }),

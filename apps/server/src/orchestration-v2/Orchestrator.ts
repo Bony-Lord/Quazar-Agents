@@ -1,4 +1,4 @@
-import { AUTO_ESCALATION_PREFIX, resolveAgentWorkModes } from "@t3tools/shared/agentWorkProfiles";
+import { isAutoEscalation, resolveAgentWorkModes } from "@t3tools/shared/agentWorkProfiles";
 import {
   editWorkGoals,
   holdsGoalRecovery,
@@ -1642,7 +1642,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       requestedSelection.model === "auto" &&
       (requestedDriver === "codex" || requestedSelection.instanceId === "codex");
     const automaticModel =
-      requestedSelection.model === "auto" && !codexAuto ? "mt-auto" : requestedSelection.model;
+      requestedSelection.model === "auto" && !codexAuto ? "qagents-auto" : requestedSelection.model;
     const automatic =
       isSmartModel(requestedSelection.model) ||
       (requestedSelection.model === "auto" && requestedDriver !== "cursor");
@@ -2104,7 +2104,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     const automatic =
       message.createdBy === "agent" &&
       message.creationSource === "server" &&
-      String(message.id).startsWith("mt-goals:");
+      String(message.id).startsWith("qagents-goals:");
     const resumed = source === "resume" || message.delegatedCompletion !== undefined;
     if (
       thread.lineage.relationshipToParent === "subagent" ||
@@ -2688,8 +2688,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           : (queuedMessage?.text ?? ""),
         queuedMessage?.attachments.some((attachment) => attachment.type === "image") ?? false,
         undefined,
-        queuedMessage?.createdBy === "agent" &&
-          queuedMessage.text.startsWith(AUTO_ESCALATION_PREFIX),
+        queuedMessage?.createdBy === "agent" && isAutoEscalation(queuedMessage.text),
       );
       const settings = yield* serverSettings.getSettings.pipe(Effect.orDie);
       const queuedRun = {
@@ -7558,7 +7557,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       steerTargetRunId
         ? projection.runs.find((run) => run.id === steerTargetRunId)?.modelSelection
         : recoverySelection,
-      command.createdBy === "agent" && command.text.startsWith(AUTO_ESCALATION_PREFIX),
+      command.createdBy === "agent" && isAutoEscalation(command.text),
     );
     let modelSelection = routing.modelSelection;
     // Stop leaves the run reading as running until its provider stops. A plain

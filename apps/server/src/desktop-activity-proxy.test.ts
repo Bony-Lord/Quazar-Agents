@@ -10,7 +10,7 @@ import { describe, expect, it } from "@effect/vitest";
 
 describe("desktop activity proxy", () => {
   it("keeps the client connected while Esc stops the helper until explicit resume", async () => {
-    const name = `mtcode-probe-${NodeCrypto.randomUUID()}`;
+    const name = `qagents-probe-${NodeCrypto.randomUUID()}`;
     // oxlint-disable-next-line t3code/no-global-process-runtime -- The test launches a real child using the host's IPC path syntax.
     const platform = NodeOS.platform();
     const pipe =
@@ -87,7 +87,7 @@ describe("desktop activity proxy", () => {
         `import { runDesktopActivityProxy } from ${JSON.stringify(proxy)}; runDesktopActivityProxy(process.execPath, ["--input-type=module", "-e", ${JSON.stringify(fixture)}]);`,
       ],
       {
-        env: { ...process.env, MTCODE_ACTIVITY_PIPE: pipe },
+        env: { ...process.env, QAGENTS_ACTIVITY_PIPE: pipe },
         windowsHide: true,
         stdio: ["pipe", "pipe", "pipe"],
       },

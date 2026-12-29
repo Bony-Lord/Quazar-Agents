@@ -96,8 +96,9 @@ describe("work goals", () => {
     expect(original.items).toEqual([]);
     expect(JSON.stringify(original)).not.toContain(source);
     expect(workGoalInstructions(original, first)).toContain('"plan":true');
+    expect(workGoalInstructions(original, first)).toContain("qagents-panel");
     const fence = (tasks: unknown[]) =>
-      "\x60\x60\x60mt-panel\n" +
+      "\x60\x60\x60qagents-panel\n" +
       JSON.stringify({ id: "goals", revision: 1, tasks }) +
       "\n\x60\x60\x60\n";
     const a = { id: "g1", title: "Проверить модели", state: "working", progress: null };
@@ -108,7 +109,8 @@ describe("work goals", () => {
       progress: null,
     };
     const report = livePanelsInMessage(
-      fence([a, b]) + fence([{ ...a, state: "done", evidence: "Проверены ответы 403 и 429" }]),
+      fence([a, b]).replace("qagents-panel", "mt-panel") +
+        fence([{ ...a, state: "done", evidence: "Проверены ответы 403 и 429" }]),
     )[0];
     const planned = decodeGoals(finishWorkGoals(original, report));
     expect(planned.items.map((i) => i.title)).toEqual([a.title, b.title]);

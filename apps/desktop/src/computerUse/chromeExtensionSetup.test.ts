@@ -52,11 +52,11 @@ describe("decideAutoInstall", () => {
       reason: "disabled",
     });
     assert.deepStrictEqual(
-      decideAutoInstall({}, false, { MTCODE_CHROME_EXTENSION_AUTOINSTALL: "1" }, true),
+      decideAutoInstall({}, false, { QAGENTS_CHROME_EXTENSION_AUTOINSTALL: "1" }, true),
       { run: true },
     );
     assert.deepStrictEqual(
-      decideAutoInstall({}, false, { MTCODE_CHROME_EXTENSION_AUTOINSTALL: "0" }, false),
+      decideAutoInstall({}, false, { QAGENTS_CHROME_EXTENSION_AUTOINSTALL: "0" }, false),
       { run: false, reason: "disabled" },
     );
   });

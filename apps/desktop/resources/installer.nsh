@@ -30,6 +30,16 @@
   Pop $0
 !macroend
 
+!macro customInit
+  ; Move only the standard per-user install location. The old uninstaller
+  ; reads its own path from the existing registry entry. Keep custom paths.
+  !if "${APP_ID}" == "dev.toicy.qagents"
+    ${If} $INSTDIR == "$LOCALAPPDATA\Programs\mtcode"
+      StrCpy $INSTDIR "$LOCALAPPDATA\Programs\qagents"
+    ${EndIf}
+  !endif
+!macroend
+
 !macro customInstall
   !ifndef DO_NOT_CREATE_START_MENU_SHORTCUT
     ${IfNot} ${FileExists} "$newStartMenuLink"

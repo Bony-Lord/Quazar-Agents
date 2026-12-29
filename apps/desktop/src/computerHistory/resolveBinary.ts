@@ -69,7 +69,7 @@ function packagedDir(): string | undefined {
 /**
  * Locate the munim-computer-use binary for Electron main (Computer History,
  * Chrome native-host registration). Same order as the server's resolver:
- * `MTCODE_DESKTOP_MCP_PATH` (then the deprecated `T3CODE_DESKTOP_MCP_PATH`),
+ * `QAGENTS_DESKTOP_MCP_PATH` (then the deprecated `T3CODE_DESKTOP_MCP_PATH`),
  * the packaged copy, a local checkout build, the fetched release.
  */
 export function resolveDesktopMcpBinaryPathSync(): string | undefined {
@@ -100,13 +100,7 @@ export function resolveDesktopMcpBinaryPathSync(): string | undefined {
 
 let stableExtensionDir: string | undefined;
 
-/**
- * Keep a copy of the bundled extension at `<stateDir>/chrome-extension` and
- * have Chrome load that one. Chrome remembers an unpacked extension by path,
- * and the bundled path is not stable everywhere (a Linux AppImage mounts at a
- * new /tmp path each launch; moving Quazar Agents.app moves it too). Refreshed on
- * every launch, so an Quazar Agents update reaches Chrome on its next restart.
- */
+/** Chrome binds unpacked extensions to a path. Keep a stable copy under the user's state directory. */
 export function syncChromeExtensionCopySync(stateDir: string): string | undefined {
   const source = bundledChromeExtensionDirSync();
   if (!source) return undefined;

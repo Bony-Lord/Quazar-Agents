@@ -1,6 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off - pre-ready distro resolution reads the packaged package.json synchronously before app services exist.
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import {
   LEGACY_QUAZAR_APP_ALPHA_NAME,
   LEGACY_QUAZAR_APP_DEV_NAME,
@@ -14,7 +15,7 @@ export function resolveThreadDeepLinkScheme(input: {
   readonly distroId: DesktopDistroId;
   readonly isDevelopment: boolean;
 }): string {
-  const scheme = input.distroId === "munim" ? "mtcode" : "t3code";
+  const scheme = input.distroId === "munim" ? "qagents" : "t3code";
   return input.isDevelopment ? `${scheme}-dev` : scheme;
 }
 
@@ -64,14 +65,14 @@ export function resolveRuntimeDesktopDistro(input: {
     return {
       id,
       baseName: QUAZAR_AGENTS_NAME,
-      userDataDirName: input.isDevelopment ? "mt-dev" : "mt",
+      userDataDirName: input.isDevelopment ? "qagents-dev" : "qagents",
       legacyUserDataDirName: input.isDevelopment
         ? LEGACY_QUAZAR_APP_DEV_NAME
         : LEGACY_QUAZAR_APP_ALPHA_NAME,
-      defaultHomeDirName: ".mt",
-      appUserModelId: input.isDevelopment ? "com.munim.mtcode.dev" : "com.munim.mtcode",
-      linuxDesktopEntryName: input.isDevelopment ? "mtcode-dev.desktop" : "mtcode.desktop",
-      linuxWmClass: input.isDevelopment ? "mtcode-dev" : "mtcode",
+      defaultHomeDirName: ".qagents",
+      appUserModelId: input.isDevelopment ? "dev.toicy.qagents.dev" : "dev.toicy.qagents",
+      linuxDesktopEntryName: input.isDevelopment ? "qagents-dev.desktop" : "qagents.desktop",
+      linuxWmClass: input.isDevelopment ? "qagents-dev" : "qagents",
     };
   }
   return {
@@ -102,4 +103,35 @@ export function desktopAppDisplayName(
     ...(appPath === undefined ? {} : { appPath }),
     isDevelopment: false,
   }).baseName;
+}
+
+/**
+ * Do this before Electron or the server opens any databases. Existing worktrees,
+ * native logins and Chrome's unpacked extension have absolute paths. Give the
+ * same files a new entry point rather than moving a live SQLite database.
+ * Fresh installations never create historical paths. A current profile wins.
+ */
+export function prepareQuazarProfiles(home: string, appData: string) {
+  function connect(parent: string, current: string, previous: string) {
+    const source = NodePath.join(parent, previous);
+    const destination = NodePath.join(parent, current);
+    if (!NodeFS.statSync(source, { throwIfNoEntry: false })?.isDirectory()) return;
+    if (NodeFS.lstatSync(destination, { throwIfNoEntry: false })) return;
+    try {
+      NodeFS.symlinkSync(
+        source,
+        destination,
+        HostProcess.Platform.defaultValue() === "win32" ? "junction" : "dir",
+      );
+    } catch (error) {
+      // A simultaneous launch may establish the same link first.
+      if (
+        (error as NodeJS.ErrnoException).code !== "EEXIST" ||
+        !NodeFS.statSync(destination, { throwIfNoEntry: false })?.isDirectory()
+      )
+        throw error;
+    }
+  }
+  connect(home, ".qagents", ".mt");
+  connect(appData, "qagents", "mt");
 }

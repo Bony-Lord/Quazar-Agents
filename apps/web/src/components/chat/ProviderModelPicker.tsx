@@ -1,3 +1,4 @@
+import { canonicalSmartModel } from "@t3tools/shared/smartModelRouting";
 import {
   ANTIGRAVITY_DEFAULT_MODEL,
   type ProviderInstanceId,
@@ -165,7 +166,7 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
   const activeInstanceId = props.activeInstanceId;
   const selectedInstanceOptions = props.modelOptionsByInstance.get(activeInstanceId) ?? [];
   const selectedModel =
-    AUTO_APP_MODEL_OPTIONS.find((option) => option.slug === props.model) ??
+    AUTO_APP_MODEL_OPTIONS.find((option) => option.slug === canonicalSmartModel(props.model)) ??
     resolveModelPickerSelectedModel({
       driverKind: activeEntry?.driverKind,
       model: props.model,

@@ -2,7 +2,7 @@
  * Public Connect identifiers baked into client builds. T3's values are the same
  * ones in `.env.example` (publishable key, JWT template, OAuth client id, relay
  * URL) — not secrets. Munim's Clerk keys come from the process env when
- * `~/.mt/munim-connect.env` is loaded.
+ * `~/.qagents/munim-connect.env` is loaded.
  */
 
 export const T3_CONNECT_PUBLISHABLE_KEY = "pk_live_Y2xlcmsudDMuY29kZXMk";

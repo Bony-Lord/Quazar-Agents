@@ -12,7 +12,9 @@ it("selects app Auto modes outside the native catalog without admitting unknown 
   const driver = ProviderDriverKind.make("codex");
   const models = [{ slug: "gpt-5.6-luna", name: "Luna" }];
   for (const mode of ["mt-auto", "mt-auto/fast", "mt-auto/quality", "mt-auto/subscription"]) {
-    expect(resolvePickerModel(driver, mode, models)).toBe(mode);
+    const current = mode.replace(/^mt-/, "qagents-");
+    expect(resolvePickerModel(driver, mode, models)).toBe(current);
+    expect(resolvePickerModel(driver, current, models)).toBe(current);
   }
   expect(resolvePickerModel(driver, "mt-auto/nonexistent", models)).toBeNull();
   expect(resolvePickerModel(driver, "gpt-5.6-luna", models)).toBe("gpt-5.6-luna");

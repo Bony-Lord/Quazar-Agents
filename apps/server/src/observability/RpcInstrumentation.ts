@@ -1,5 +1,5 @@
 import {
-  MT_ORCHESTRATION_WS_METHODS,
+  QAGENTS_ORCHESTRATION_WS_METHODS,
   ORCHESTRATION_V2_WS_METHODS,
   WS_METHODS,
   type WsRpcGroup,
@@ -39,7 +39,7 @@ const RPC_AGGREGATES = {
   [ORCHESTRATION_V2_WS_METHODS.subscribeShell]: "orchestrationV2",
   [ORCHESTRATION_V2_WS_METHODS.subscribeThread]: "orchestrationV2",
   [ORCHESTRATION_V2_WS_METHODS.subscribeCommandOutput]: "orchestrationV2",
-  [MT_ORCHESTRATION_WS_METHODS.getAgentHistory]: "orchestration",
+  [QAGENTS_ORCHESTRATION_WS_METHODS.getAgentHistory]: "orchestration",
   [ORCHESTRATION_V2_WS_METHODS.subscribePromptSuggestion]: "orchestrationV2",
   [WS_METHODS.projectsMutate]: "orchestration",
   [WS_METHODS.serverProbe]: "server",

@@ -1229,7 +1229,7 @@ describe("document output sanitization", () => {
     frame.focus();
     await userEvent.hover(frame);
     const send = (detail: string) =>
-      window.dispatchEvent(new CustomEvent("mt-viewer-zoom", { detail, cancelable: true }));
+      window.dispatchEvent(new CustomEvent("qagents-viewer-zoom", { detail, cancelable: true }));
     await act(() => expect(send("in")).toBe(false));
     expect(frame.style.zoom).toBe("1.25");
     expect(frame.srcdoc).toBe(source);

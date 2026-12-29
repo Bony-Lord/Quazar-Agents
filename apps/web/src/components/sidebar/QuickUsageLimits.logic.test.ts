@@ -4,7 +4,7 @@ import { selectedUsageModel } from "./QuickUsageLimits.logic";
 
 it("uses the unsent model/account pick and ignores old sticky choices in an existing chat", () => {
   const first = { instanceId: ProviderInstanceId.make("codex"), model: "gpt-6-luna" };
-  const next = { instanceId: ProviderInstanceId.make("codex-second"), model: "mt-auto" };
+  const next = { instanceId: ProviderInstanceId.make("codex-second"), model: "qagents-auto" };
   const draft = {
     activeProvider: next.instanceId,
     modelSelectionByProvider: { [next.instanceId]: next },
@@ -18,7 +18,7 @@ it("uses the unsent model/account pick and ignores old sticky choices in an exis
 });
 
 it("uses the executed account during Auto and clears it after the run", () => {
-  const auto = { instanceId: ProviderInstanceId.make("codex"), model: "mt-auto" };
+  const auto = { instanceId: ProviderInstanceId.make("codex"), model: "qagents-auto" };
   const draft = {
     activeProvider: auto.instanceId,
     modelSelectionByProvider: { [auto.instanceId]: auto },

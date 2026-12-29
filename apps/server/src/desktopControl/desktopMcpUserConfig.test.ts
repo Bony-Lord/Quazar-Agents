@@ -45,6 +45,11 @@ describe("claudeUserDefinesDesktopMcp", () => {
       });
 
       assert.equal(defined, true);
+      yield* fileSystem.writeFileString(
+        `${baseDir}/.mcp.json`,
+        '{"mcpServers":{"mt-desktop":{"command":"/usr/local/bin/legacy-desktop"}}}',
+      );
+      assert.isTrue(yield* claudeUserDefinesDesktopMcp({ cwd: baseDir, environment: {} }));
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 
@@ -77,7 +82,13 @@ describe("claudeUserDefinesDesktopMcp", () => {
       yield* fileSystem.makeDirectory(cwd);
       yield* fileSystem.writeFileString(
         `${baseDir}/.claude.json`,
-        `{"projects":{"${cwd}":{"mcpServers":{"${DESKTOP_MCP_SERVER_NAME}":{"command":"/usr/local/bin/my-desktop"}}}}}`,
+        JSON.stringify({
+          projects: {
+            [cwd]: {
+              mcpServers: { [DESKTOP_MCP_SERVER_NAME]: { command: "/usr/local/bin/my-desktop" } },
+            },
+          },
+        }),
       );
 
       const defined = yield* claudeUserDefinesDesktopMcp({
@@ -175,6 +186,8 @@ describe("cursorUserDefinesDesktopMcp", () => {
 describe("grokTomlDefinesDesktopMcp", () => {
   it("matches tables, sub-tables, dotted keys, and keys under [mcp_servers]", () => {
     const name = DESKTOP_MCP_SERVER_NAME;
+    assert.isTrue(grokTomlDefinesDesktopMcp('[mcp_servers."qagents-desktop"]'));
+    assert.isTrue(grokTomlDefinesDesktopMcp("[mcp_servers.mt-desktop]"));
     assert.isTrue(grokTomlDefinesDesktopMcp(`[mcp_servers.${name}]\ncommand = "/bin/x"`));
     assert.isTrue(grokTomlDefinesDesktopMcp(`[mcp_servers."${name}".env]\nA = "1"`));
     assert.isTrue(grokTomlDefinesDesktopMcp(`mcp_servers.${name}.command = "/bin/x"`));

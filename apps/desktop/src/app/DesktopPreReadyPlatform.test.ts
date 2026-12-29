@@ -286,12 +286,12 @@ describe("DesktopPreReadyPlatform", () => {
     );
     return Effect.gen(function* () {
       const options = yield* DesktopPreReadyPlatform.make;
-      assert.equal(options.linux?.linuxDesktopEntryName, "mtcode.desktop");
+      assert.equal(options.linux?.linuxDesktopEntryName, "qagents.desktop");
       const entry = writeFileSyncMock.mock.calls.find(
-        ([path]) => path === "/xdg/applications/mtcode.desktop",
+        ([path]) => path === "/xdg/applications/qagents.desktop",
       )?.[1];
       assert.include(entry, "Name=Quazar Agents\n");
-      assert.include(entry, "MimeType=x-scheme-handler/mtcode;");
+      assert.include(entry, "MimeType=x-scheme-handler/qagents;");
       assert.deepEqual(setNameMock.mock.calls, [["Quazar Agents"]]);
     }).pipe(
       Effect.provideService(HostProcess.Platform, "linux"),

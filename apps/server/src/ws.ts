@@ -105,7 +105,7 @@ import {
   type TerminalMetadataStreamEvent,
   type VcsPullEvent,
   type PullRequestRef,
-  MT_ORCHESTRATION_WS_METHODS,
+  QAGENTS_ORCHESTRATION_WS_METHODS,
   WS_METHODS,
   WsRpcGroupFirst,
   WsRpcGroupSecond,
@@ -2104,7 +2104,7 @@ export const layerWsRpc = (
       // MERGE-TODO(orchestration-v2): fork agent history (#11138 take) read through the
       // deleted ProviderService/V1 adapters; no client calls it today, so report unsupported
       // until the V2 adapters expose a history reader.
-      [MT_ORCHESTRATION_WS_METHODS.getAgentHistory]: (_input) =>
+      [QAGENTS_ORCHESTRATION_WS_METHODS.getAgentHistory]: (_input) =>
         Effect.succeed({
           status: "unsupported" as const,
           entries: [],

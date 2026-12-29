@@ -27,7 +27,7 @@ import * as UsageLimitRecoveryWorker from "./UsageLimitRecoveryWorker.ts";
 import { limitRecoveryCommand } from "./UsageLimitRecoveryWorker.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 
-it.effect.each(["gpt-test", "mt-auto"])(
+it.effect.each(["gpt-test", "qagents-auto"])(
   "continues %s once on another saved login after quota exhaustion",
   (model) =>
     Effect.gen(function* () {
@@ -63,7 +63,7 @@ it.effect.each(["gpt-test", "mt-auto"])(
         version: null,
         checkedAt: DateTime.formatIso(DateTime.makeUnsafe(now)),
         auth: { status: "authenticated", email: `${instanceId}@example.com` },
-        models: (model === "mt-auto" ? ["gpt-test-mini", "gpt-6.1-sol"] : ["gpt-test"]).map(
+        models: (model === "qagents-auto" ? ["gpt-test-mini", "gpt-6.1-sol"] : ["gpt-test"]).map(
           (slug) => ({ slug, name: slug, isCustom: false, capabilities: null }),
         ),
         skills: [],
@@ -93,7 +93,7 @@ it.effect.each(["gpt-test", "mt-auto"])(
                     id: ThreadId.make("paused"),
                     workGoals: { ...candidate.workGoals, state: "paused", reason: "stop" },
                   },
-                  ...(model === "mt-auto"
+                  ...(model === "qagents-auto"
                     ? [{ ...failedThread(1000, -HOUR_MS), id: ThreadId.make("before-mode") }]
                     : []),
                   {
@@ -124,8 +124,8 @@ it.effect.each(["gpt-test", "mt-auto"])(
             Layer.mock(ServerSettings.ServerSettingsService)({
               getSettings: Effect.succeed({
                 ...DEFAULT_SERVER_SETTINGS,
-                autoSwitchLimitedAccounts: model !== "mt-auto",
-                ...(model === "mt-auto"
+                autoSwitchLimitedAccounts: model !== "qagents-auto",
+                ...(model === "qagents-auto"
                   ? {
                       projectSettingsOverrides: {
                         [candidate.projectId]: { agentWorkModes: ["persistent"] },
@@ -150,7 +150,7 @@ it.effect.each(["gpt-test", "mt-auto"])(
           assert.equal(command.modelSelection?.instanceId, b);
           assert.equal(
             command.modelSelection?.model,
-            model === "mt-auto" ? "gpt-6.1-sol" : "gpt-test",
+            model === "qagents-auto" ? "gpt-6.1-sol" : "gpt-test",
           );
           assert.equal(command.manualContinuationOfRunId, candidate.latestRunId);
           assert.isUndefined(command.usageLimitContinuationOfRunId);

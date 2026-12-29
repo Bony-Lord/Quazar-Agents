@@ -19,7 +19,7 @@ type Entry = Pick<
 export const historyFileLimit = 256 * 1024;
 const encode = new TextEncoder();
 const unsafeText =
-  /(?:\b(?:sk-[\w-]{8,}|gh[pousr]_|github_pat_|AKIA[A-Z\d]{16}|eyJ[\w-]{10,}\.)|-----BEGIN [\w ]*PRIVATE KEY-----|:\/\/[^\s/?#@]+@|\b(?:bearer|basic)\s+[\w+/=.-]{8,}|(?:password|passwd|passphrase|пароль|secret|token|authorization|cookie|api[_-]?key)["']?\s*[:=]|<(?:mt_work_profile|environment_context|system_instruction|developer_instructions)\b|\0)/iu;
+  /(?:\b(?:sk-[\w-]{8,}|gh[pousr]_|github_pat_|AKIA[A-Z\d]{16}|eyJ[\w-]{10,}\.)|-----BEGIN [\w ]*PRIVATE KEY-----|:\/\/[^\s/?#@]+@|\b(?:bearer|basic)\s+[\w+/=.-]{8,}|(?:password|passwd|passphrase|пароль|secret|token|authorization|cookie|api[_-]?key)["']?\s*[:=]|<(?:qagents_work_profile|mt_work_profile|environment_context|system_instruction|developer_instructions)\b|\0)/iu;
 
 const stateNames = {
   done: "Готово",

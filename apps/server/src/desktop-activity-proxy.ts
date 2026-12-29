@@ -93,9 +93,9 @@ export function runDesktopActivityProxy(binary: string, args: readonly string[] 
   delete environment.ELECTRON_RUN_AS_NODE;
   const scopeId = NodeCrypto.randomUUID();
   const pipe =
-    process.env.MTCODE_DESKTOP_REMOTE_CONTROL === "1"
+    process.env.QAGENTS_DESKTOP_REMOTE_CONTROL === "1"
       ? undefined
-      : process.env.MTCODE_ACTIVITY_PIPE;
+      : process.env.QAGENTS_ACTIVITY_PIPE;
   type Child = ReturnType<typeof spawn>;
   type RpcId = string | number;
   const running = new Set<RpcId>();
@@ -228,7 +228,7 @@ export function runDesktopActivityProxy(binary: string, args: readonly string[] 
   const startChild = (reinitialize: boolean): Promise<Child> => {
     const native = spawn();
     child = native;
-    const replayId = reinitialize && initialize ? `mtcode-${NodeCrypto.randomUUID()}` : undefined;
+    const replayId = reinitialize && initialize ? `qagents-${NodeCrypto.randomUUID()}` : undefined;
     return new Promise<Child>((resolve, reject) => {
       const fail = (cause: Error) => {
         clearTimeout(timer);

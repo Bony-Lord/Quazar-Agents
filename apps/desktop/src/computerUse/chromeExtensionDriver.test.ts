@@ -94,7 +94,7 @@ Google Chrome  [google-chrome]  pid=20  windows=1`);
 filter: "Address and search bar" — 1 matching element
 
 ── window 0: "Quazar Agents is adding its Chrome extension - Google Chrome"
-                  [e6] TextField "Address and search bar" value="data:text/html,<!--mtcode-extension-setup--><title>MT%20Code…"`);
+                  [e6] TextField "Address and search bar" value="data:text/html,<!--qagents-extension-setup--><title>Quazar%20Agents…"`);
     assert.strictEqual(elements.length, 1);
     assert.strictEqual(elements[0]?.role, "TextField");
     assert.strictEqual(elements[0]?.windowId, "");
@@ -102,7 +102,7 @@ filter: "Address and search bar" — 1 matching element
       elements[0]?.windowTitle,
       "Quazar Agents is adding its Chrome extension - Google Chrome",
     );
-    assert.ok(elements[0]?.value.includes("mtcode-extension-setup"));
+    assert.ok(elements[0]?.value.includes("qagents-extension-setup"));
   });
 
   it("reads the extensions page controls and the installed id", () => {

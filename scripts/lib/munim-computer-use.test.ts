@@ -7,7 +7,7 @@ import * as NodePath from "node:path";
 
 import { assert, describe, it } from "@effect/vitest";
 import {
-  MTCODE_AGENT_CURSOR_BUNDLE_ID,
+  QAGENTS_AGENT_CURSOR_BUNDLE_ID,
   munimComputerUsePinProblems,
   parseMunimComputerUseManifest,
   type MunimComputerUseManifest,
@@ -71,7 +71,7 @@ describe("munim-computer-use pin", () => {
     const error = await fetchPinnedAsset({
       manifest: manifestWith({ "linux-x64": { name: "a.tar.gz", sha256: "FILL-AT-RELEASE" } }),
       key: "linux-x64",
-      environment: { MTCODE_COMPUTER_USE_CACHE: scratch() },
+      environment: { QAGENTS_COMPUTER_USE_CACHE: scratch() },
       download: async () => {
         downloaded = true;
       },
@@ -91,7 +91,7 @@ describe("munim-computer-use pin", () => {
     const options = {
       manifest,
       key: "linux-x64" as const,
-      environment: { MTCODE_COMPUTER_USE_CACHE: NodePath.join(dir, "cache") },
+      environment: { QAGENTS_COMPUTER_USE_CACHE: NodePath.join(dir, "cache") },
       download: async (url: string, destination: string) => {
         downloads += 1;
         assert.equal(
@@ -114,7 +114,7 @@ describe("munim-computer-use pin", () => {
     const error = await fetchPinnedAsset({
       manifest: manifestWith({ "linux-x64": { name: "bin.tar.gz", sha256: "0".repeat(64) } }),
       key: "linux-x64",
-      environment: { MTCODE_COMPUTER_USE_CACHE: NodePath.join(dir, "cache") },
+      environment: { QAGENTS_COMPUTER_USE_CACHE: NodePath.join(dir, "cache") },
       download: async (_url, destination) => NodeFS.copyFileSync(archive, destination),
     }).catch((cause: unknown) => cause);
     assert.match((error as Error).message, /sha256 mismatch/);
@@ -123,13 +123,25 @@ describe("munim-computer-use pin", () => {
     );
   });
 
-  it("stages a local build with MT's agent-cursor app on macOS", async () => {
+  it("stages a local build with the QAgents agent-cursor app on macOS", async () => {
     const dir = scratch();
     const binary = NodePath.join(dir, "munim-computer-use");
     NodeFS.writeFileSync(binary, "binary");
     const extension = NodePath.join(dir, "extension");
     NodeFS.mkdirSync(extension);
-    NodeFS.writeFileSync(NodePath.join(extension, "manifest.json"), "{}");
+    const oldName = ["MT", "Code"].join(" ");
+    const manifest = JSON.stringify({
+      name: oldName + " Desktop Control",
+      description: "Lets " + oldName + " agents work",
+      version: "1.2.3",
+      key: "unchanged",
+      icons: { "16": "icons/icon-16.png" },
+    });
+    NodeFS.writeFileSync(NodePath.join(extension, "manifest.json"), manifest);
+    NodeFS.writeFileSync(
+      NodePath.join(extension, "background.js"),
+      'const GROUP_TITLE = "' + oldName + '";',
+    );
     const destination = NodePath.join(dir, "stage", "munim-computer-use");
 
     const staged = await stageMunimComputerUse({
@@ -138,27 +150,38 @@ describe("munim-computer-use pin", () => {
       arch: "arm64",
       destination,
       environment: {
-        MTCODE_COMPUTER_USE_BINARY: binary,
-        MTCODE_COMPUTER_USE_EXTENSION_DIR: extension,
+        QAGENTS_COMPUTER_USE_BINARY: binary,
+        QAGENTS_COMPUTER_USE_EXTENSION_DIR: extension,
       },
     });
 
     assert.equal(staged, NodePath.join(destination, "munim-computer-use"));
-    assert.ok(NodeFS.existsSync(NodePath.join(destination, "chrome-extension", "manifest.json")));
+    const copy = NodePath.join(destination, "chrome-extension");
+    assert.deepEqual(
+      JSON.parse(NodeFS.readFileSync(NodePath.join(copy, "manifest.json"), "utf8")),
+      {
+        ...JSON.parse(manifest),
+        name: "Quazar Agents Desktop Control",
+        description: "Lets Quazar Agents work",
+      },
+    );
+    assert.equal(NodeFS.readFileSync(NodePath.join(extension, "manifest.json"), "utf8"), manifest);
+    assert.include(
+      NodeFS.readFileSync(NodePath.join(copy, "background.js"), "utf8"),
+      'GROUP_TITLE = "Quazar Agents"',
+    );
+    assert.equal(
+      NodeFS.readFileSync(NodePath.join(copy, "icons", "icon-16.png")).readUInt32BE(16),
+      16,
+    );
     const plist = NodeFS.readFileSync(
-      NodePath.join(destination, "MTCodeAgentCursor.app", "Contents", "Info.plist"),
+      NodePath.join(destination, "QAgentsCursor.app", "Contents", "Info.plist"),
       "utf8",
     );
-    assert.include(plist, MTCODE_AGENT_CURSOR_BUNDLE_ID);
+    assert.include(plist, QAGENTS_AGENT_CURSOR_BUNDLE_ID);
     assert.ok(
       NodeFS.existsSync(
-        NodePath.join(
-          destination,
-          "MTCodeAgentCursor.app",
-          "Contents",
-          "MacOS",
-          "MTCodeAgentCursor",
-        ),
+        NodePath.join(destination, "QAgentsCursor.app", "Contents", "MacOS", "QAgentsCursor"),
       ),
     );
   });

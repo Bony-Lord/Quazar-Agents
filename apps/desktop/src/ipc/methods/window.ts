@@ -399,7 +399,7 @@ export const webChat = DesktopIpc.makeIpcMethod({
       return { changed: false, error: "Локальное окружение отключено." };
     const env = yield* DesktopEnvironment.DesktopEnvironment;
     const dir = env.isPackaged
-      ? env.path.join(env.resourcesPath, "mt-web-assistant")
+      ? env.path.join(env.resourcesPath, "qagents-web-assistant")
       : env.path.join(env.rootDir, "scripts", "lib");
     const fs = yield* FileSystem.FileSystem;
     const script = env.path.join(dir, "web-assistant-acp.mjs");

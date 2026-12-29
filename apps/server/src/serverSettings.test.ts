@@ -151,7 +151,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
   it.effect("rejects stale catalog writes after a concurrent edit or removal", () =>
     Effect.gen(function* () {
       const service = yield* ServerSettingsModule.ServerSettingsService;
-      const id = ProviderInstanceId.make("mt-free-kilo");
+      const id = ProviderInstanceId.make("qagents-free-kilo");
       const instance = {
         driver: ProviderDriverKind.make("acpRegistry"),
         enabled: true,

@@ -2568,7 +2568,12 @@ describe("OrchestratorMcpService provider resolution", () => {
             .pipe(Effect.flip);
 
         // App Auto is selected before the orchestrator resolves a native model.
-        for (const mode of ["mt-auto", "mt-auto/fast", "mt-auto/quality", "mt-auto/subscription"]) {
+        for (const mode of [
+          "qagents-auto",
+          "qagents-auto/fast",
+          "qagents-auto/quality",
+          "qagents-auto/subscription",
+        ]) {
           yield* OrchestratorMcpService.requireAdvertisedModel(
             {
               ...codex,
@@ -4756,7 +4761,7 @@ describe("OrchestratorMcpService thread lookup", () => {
     Effect.gen(function* () {
       const auto = {
         ...launched,
-        modelSelection: { ...launched.modelSelection, model: "mt-auto" },
+        modelSelection: { ...launched.modelSelection, model: "qagents-auto" },
       };
       const ownScope: McpInvocationScope = {
         ...client,

@@ -22,11 +22,11 @@ it("isolates accounts and keeps the key and invented zero cost out of remote con
   expect(result.plan.noBilling).toBe(false);
   expect(result.plan.providerInstance.accountTier).toBe("paid-api");
   expect(result.plan.providerInstance.environment).toContainEqual({
-    name: "MT_GATEWAY_API_KEY",
+    name: "QAGENTS_GATEWAY_API_KEY",
     value: remote.apiKey,
     sensitive: true,
   });
-  expect(result.plan.configFile?.contents).toContain("{env:MT_GATEWAY_API_KEY}");
+  expect(result.plan.configFile?.contents).toContain("{env:QAGENTS_GATEWAY_API_KEY}");
   expect(result.plan.configFile?.contents).not.toContain(remote.apiKey);
   expect(result.plan.configFile?.contents).not.toContain('"cost"');
 });
@@ -78,7 +78,7 @@ it("uses the ACP transport and scoped credentials for GigaChat and the installed
     accountId: "me",
   });
   expect(chat.ok && chat.plan.providerInstance.environment).toContainEqual({
-    name: "MT_GIGACHAT_KEY",
+    name: "QAGENTS_GIGACHAT_KEY",
     value: remote.apiKey,
     sensitive: true,
   });
@@ -109,7 +109,7 @@ it("keeps SAMP account keys separate, uses the direct client and never opts unkn
           customModels: ["dynamic-a", "dynamic-b"],
           directChat: { service: "samp", baseUrl: "https://api.samp.team/v1" },
         },
-        environment: [{ name: "MT_GATEWAY_API_KEY", sensitive: true, value: remote.apiKey }],
+        environment: [{ name: "QAGENTS_GATEWAY_API_KEY", sensitive: true, value: remote.apiKey }],
       },
     });
   }

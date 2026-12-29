@@ -1,6 +1,6 @@
 # Use two disposable Windows VMs. Never run an installer on a developer's PC.
 param(
-    [Parameter(Mandatory)][ValidateSet('clean', 'upgrade')][string] $Scenario,
+    [Parameter(Mandatory)][ValidateSet('clean', 'upgrade', 'upgrade-0.1.78')][string] $Scenario,
     [Parameter(Mandatory)][ValidatePattern('^\d+\.\d+\.\d+$')][string] $Version,
     [Parameter(Mandatory)][string] $ReleaseDirectory
 )
@@ -13,13 +13,15 @@ $release = (Resolve-Path -LiteralPath $ReleaseDirectory).Path
 # NSIS starts the new app via the shell (StdUtils.ExecShellAsUser). The
 # shell need not inherit the temporary T3CODE_HOME from the old process.
 # Use the disposable account's empty default home for all three launches.
-$homeDir = Join-Path $env:USERPROFILE '.mt'
-$installDir = Join-Path $env:LOCALAPPDATA 'Programs/MTCode'
+$homeDir = Join-Path $env:USERPROFILE '.qagents'
+$previousHome = Join-Path $env:USERPROFILE '.mt'
+$installDir = Join-Path $env:LOCALAPPDATA 'Programs/qagents'
+$previousInstall = Join-Path $env:LOCALAPPDATA 'Programs/mtcode'
 $exe = Join-Path $installDir 'Quazar Agents.exe'
 $legacyAppName = @('MT', 'Code') -join ' '
 $legacyExeName = "$legacyAppName.exe"
 $initialExe = $exe
-if ((Test-Path -LiteralPath $homeDir) -or (Test-Path -LiteralPath $installDir) -or (Get-Process -Name 'Quazar Agents',$legacyAppName -ErrorAction SilentlyContinue)) {
+if ((Test-Path -LiteralPath $previousHome) -or (Test-Path -LiteralPath $previousInstall) -or (Test-Path -LiteralPath $homeDir) -or (Test-Path -LiteralPath $installDir) -or (Get-Process -Name 'Quazar Agents',$legacyAppName -ErrorAction SilentlyContinue)) {
     throw 'Expected a fresh machine with no previous installation or test profile.'
 }
 $installerName = "Quazar-Agents-$Version-x64.exe"
@@ -29,16 +31,24 @@ if ((Get-Content -LiteralPath (Join-Path $release 'SHA256SUMS.txt')) -cnotcontai
     throw 'The candidate installer changed during transfer.'
 }
 $initialVersion = $Version
-if ($Scenario -eq 'upgrade') {
-    $previous = gh api repos/Bony-Lord/Quazar-Agents/releases/latest | ConvertFrom-Json
+if ($Scenario -ne 'clean') {
+    # Test machines that missed the first release under the new product name.
+    $fromLegacy = $Scenario -eq 'upgrade-0.1.78'
+    $source = if ($fromLegacy) { 'tags/v0.1.78' } else { 'latest' }
+    $previous = gh api "repos/Bony-Lord/Quazar-Agents/releases/$source" | ConvertFrom-Json
     if ($LASTEXITCODE -ne 0 -or $previous.tag_name -cnotmatch '^v(\d+\.\d+\.\d+)$') { throw 'Missing prior stable release.' }
     $initialVersion = $Matches[1]
+    if ($fromLegacy -and $initialVersion -ne '0.1.78') { throw 'Unexpected legacy release.' }
+    $Scenario = 'upgrade'
     if ([version]$initialVersion -ge [version]$Version) { throw 'Expected an upgrade to a newer version.' }
-    # Older releases share the application ID, install folder and user profile.
+    # Exercise the old profile and default install location on an actual update.
+    if ([version]$initialVersion -le [version]'0.2.0') {
+        $initialExe = Join-Path $previousInstall 'Quazar Agents.exe'
+    }
     $name = "Quazar-Agents-$initialVersion-x64.exe"
     if ($name -cnotin $previous.assets.name) {
-        $name = "MT-Code-$initialVersion-x64.exe"
-        $initialExe = Join-Path $installDir $legacyExeName
+        $name = ($legacyAppName -replace " ", "-") + "-$initialVersion-x64.exe"
+        $initialExe = Join-Path $previousInstall $legacyExeName
     }
     $asset = @($previous.assets | Where-Object name -CEQ $name)
     if ($asset.Count -ne 1 -or $asset[0].digest -cnotmatch '^sha256:[0-9a-f]{64}$') { throw 'Missing previous installer digest.' }
@@ -57,7 +67,8 @@ if ($setup.ExitCode -ne 0 -or !(Test-Path -LiteralPath $initialExe -PathType Lea
 Write-Output "Installed $initialVersion as $([IO.Path]::GetFileName($initialExe)) in the Windows Programs directory."
 $check = Join-Path $PSScriptRoot 'smoke-windows-install.ts'
 $checkArgs = @('--version', $Version, '--profile', $homeDir)
-node $check --executable $initialExe @checkArgs --scenario $Scenario --from $initialVersion --feed $release
+$initialArgs = @('--version', $Version, '--profile', $(if ($initialExe -eq $exe) { $homeDir } else { $previousHome }))
+node $check --executable $initialExe @initialArgs --scenario $Scenario --from $initialVersion --feed $release
 if ($LASTEXITCODE -ne 0) { throw "Installed $initialVersion failed the $Scenario check." }
 if ($Scenario -eq 'clean') {
     Write-Output "Clean install passed for $Version. The app opened twice and retained a changed preference."
@@ -115,7 +126,7 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
-public static class MtSmokeWindow {
+public static class QuazarSmokeWindow {
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
 }
 '@
@@ -127,18 +138,18 @@ do {
     $ready.Refresh()
     if ($ready.HasExited) { throw 'The updated app crashed before Quit.' }
     $handle = $ready.MainWindowHandle
-    if ($handle -ne 0 -and [MtSmokeWindow]::GetForegroundWindow() -eq $handle) { break }
+    if ($handle -ne 0 -and [QuazarSmokeWindow]::GetForegroundWindow() -eq $handle) { break }
     [void]$shell.AppActivate([int]$ready.Id)
     Start-Sleep -Milliseconds 250
 } while ([DateTime]::UtcNow -lt $focusDeadline)
-if ($handle -eq 0 -or [MtSmokeWindow]::GetForegroundWindow() -ne $handle) {
+if ($handle -eq 0 -or [QuazarSmokeWindow]::GetForegroundWindow() -ne $handle) {
     throw 'The runner could not focus the updated application for Quit.'
 }
 # Send two independent chords. A repeated modifier in one SendKeys
 # expression is rejected by Windows Forms before any input is sent.
 [System.Windows.Forms.SendKeys]::SendWait('^q')
 Start-Sleep -Milliseconds 100
-if ($ready.HasExited -or [MtSmokeWindow]::GetForegroundWindow() -ne $handle) {
+if ($ready.HasExited -or [QuazarSmokeWindow]::GetForegroundWindow() -ne $handle) {
     throw 'The verified window lost focus before the second Quit shortcut.'
 }
 [System.Windows.Forms.SendKeys]::SendWait('^q')

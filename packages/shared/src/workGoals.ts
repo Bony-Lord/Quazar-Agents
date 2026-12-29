@@ -141,7 +141,7 @@ const continueText =
 
 // Avoid copying credentials and large prompts into a frequently repeated title.
 export function stripWorkProfile(text: string) {
-  return text.replace(/<mt_work_profile\b[^>]*>[\s\S]*?<\/mt_work_profile>/gi, "");
+  return text.replace(/<((?:qagents|mt)_work_profile)\b[^>]*>[\s\S]*?<\/\1>/gi, "");
 }
 
 export function workRequestPreview(text: string, limit = 280, keepEnding = false) {
@@ -364,8 +364,8 @@ export function workGoalInstructions(board: WorkGoals | undefined, runId: RunId)
   return [
     "Quazar Agents goal registry. Keep working on all authorized unfinished requests, including earlier ones. Check the latest evidence before repeating anything. A final message alone does not close goals.",
     "You author the entire goal registry. Read all pending user requests in context and design a concrete plan in the user's language. Separate independent deliverables. Add your own necessary investigation, implementation, verification and fixes within scope. Fold clarifications into existing tasks. Never copy a prompt, list heading, status ping or acknowledgement as a task. Don't create a duplicate parent row.",
-    "When plan is true, send the complete new or revised plan in a fenced mt-panel before substantial work. Set planned:true only after accounting for ALL pending requests, including clarifications and cancellations. Use planned:false for a partial plan. Use stable IDs you choose for new tasks. Preserve existing IDs, manual titles and verified results. One simple question needs just one answer task. Planning adds no permission.",
-    "Before ending the turn include one complete fenced mt-panel JSON block. Reuse existing IDs exactly. No new scope. Preserve finished goals. A done row needs specific evidence of the result or check. Use blocked with a concrete reason for missing authority, unanswered questions, inaccessible resources or an explicit stop. Never retry a denial. Continue other independent work. Never use percentages as evidence.",
+    "When plan is true, send the complete new or revised plan in a fenced qagents-panel before substantial work. Set planned:true only after accounting for ALL pending requests, including clarifications and cancellations. Use planned:false for a partial plan. Use stable IDs you choose for new tasks. Preserve existing IDs, manual titles and verified results. One simple question needs just one answer task. Planning adds no permission.",
+    "Before ending the turn include one complete fenced qagents-panel JSON block. Reuse existing IDs exactly. No new scope. Preserve finished goals. A done row needs specific evidence of the result or check. Use blocked with a concrete reason for missing authority, unanswered questions, inaccessible resources or an explicit stop. Never retry a denial. Continue other independent work. Never use percentages as evidence.",
     'Format (replace examples): {"id":"goals","revision":' +
       board.revision +
       (board.pendingRunIds?.length ? ',"planned":true' : "") +

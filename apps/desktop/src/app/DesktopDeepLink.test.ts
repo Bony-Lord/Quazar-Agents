@@ -38,14 +38,14 @@ const OTHER_THREAD_ID = "bb22cc33-dd44-4e55-9f66-001122334455";
 const PAYLOAD = { environmentId: ENVIRONMENT_ID, threadId: THREAD_ID };
 
 describe("resolveThreadDeepLinkScheme", () => {
-  it("keeps the registered scheme across product renames", () => {
+  it("generates links for the installed product", () => {
     assert.equal(
       resolveThreadDeepLinkScheme({ distroId: "default", isDevelopment: false }),
       "t3code",
     );
     assert.equal(
       resolveThreadDeepLinkScheme({ distroId: "munim", isDevelopment: false }),
-      "mtcode",
+      "qagents",
     );
   });
 
@@ -56,13 +56,18 @@ describe("resolveThreadDeepLinkScheme", () => {
     );
     assert.equal(
       resolveThreadDeepLinkScheme({ distroId: "munim", isDevelopment: true }),
-      "mtcode-dev",
+      "qagents-dev",
     );
   });
 });
 
 describe("parseThreadDeepLink", () => {
   it("parses a production-scheme thread link", () => {
+    for (const scheme of ["qagents", "mtcode"]) {
+      const url = scheme + "://threads/" + ENVIRONMENT_ID + "/" + THREAD_ID;
+      assert.deepEqual(DesktopDeepLink.parseThreadDeepLink(url, "qagents"), PAYLOAD);
+      assert.isNull(DesktopDeepLink.parseThreadDeepLink(url, "qagents-dev"));
+    }
     assert.deepEqual(
       DesktopDeepLink.parseThreadDeepLink(`t3code://app/${ENVIRONMENT_ID}/${THREAD_ID}`, "t3code"),
       PAYLOAD,
@@ -514,7 +519,7 @@ describe("DesktopDeepLink", () => {
         },
       );
 
-      assert.deepEqual(harness.registeredSchemes, ["mtcode"]);
+      assert.deepEqual(harness.registeredSchemes, ["qagents"]);
       // The branded scheme is also the one parsed; a t3code:// link is not ours.
       assert.deepEqual(yield* subscribeAs(harness, renderer), PAYLOAD);
     });
@@ -544,7 +549,7 @@ describe("DesktopDeepLink", () => {
 
     return Effect.gen(function* () {
       yield* configureWith(makeServices(harness, { distroId: "munim" }), {
-        processArguments: ["mtcode", `t3code://threads/${ENVIRONMENT_ID}/${THREAD_ID}`],
+        processArguments: ["qagents", `t3code://threads/${ENVIRONMENT_ID}/${THREAD_ID}`],
       });
 
       assert.isNull(yield* subscribeAs(harness, renderer));

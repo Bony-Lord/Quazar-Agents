@@ -7,7 +7,7 @@
     "./modelBenchmarks": "./src/modelBenchmarks.ts",
     "./modelInsights": "./src/modelInsights.ts",
     "./agentWorkProfiles": "./src/agentWorkProfiles.ts",
-    "./mtAssistant": "./src/mtAssistant.ts",
+    "./quazarAssistant": "./src/quazarAssistant.ts",
     "./workGoals": "./src/workGoals.ts",
     "./livePanel": "./src/livePanel.ts",
     "./skillSafety": "./src/skillSafety.ts",

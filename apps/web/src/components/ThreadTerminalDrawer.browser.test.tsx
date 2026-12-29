@@ -245,7 +245,7 @@ it("zooms the terminal font under the pointer without resizing Quazar Agents or 
   expect(fixture.setFont.mock.lastCall?.[0].size).toBeGreaterThan(base);
   viewport.style.height = "120px";
   await userEvent.hover(viewport);
-  const reset = new CustomEvent("mt-viewer-zoom", { detail: "reset", cancelable: true });
+  const reset = new CustomEvent("qagents-viewer-zoom", { detail: "reset", cancelable: true });
   await act(async () => {
     window.dispatchEvent(reset);
   });

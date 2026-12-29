@@ -22,7 +22,7 @@ import type { ProjectionStoreV2Shape } from "./ProjectionStore.ts";
 type Send = Extract<OrchestrationV2Command, { type: "message.dispatch" }>;
 
 function goalContinuationMessage(threadId: ThreadId, board: WorkGoals): Send {
-  const identity = "mt-goals:" + threadId + ":" + board.revision;
+  const identity = "qagents-goals:" + threadId + ":" + board.revision;
   const russian = board.items.some((item) => /[а-яё]/i.test(item.title));
   return {
     type: "message.dispatch",

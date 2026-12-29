@@ -57,7 +57,12 @@ async function location(root, destination) {
     root,
     destination:
       destination ??
-      NodePath.join(NodeOS.homedir(), ".mt", "project-maps", hash(root.toLowerCase()).slice(0, 20)),
+      NodePath.join(
+        NodeOS.homedir(),
+        ".qagents",
+        "project-maps",
+        hash(root.toLowerCase()).slice(0, 20),
+      ),
   };
 }
 export async function updateMap(root, destination) {

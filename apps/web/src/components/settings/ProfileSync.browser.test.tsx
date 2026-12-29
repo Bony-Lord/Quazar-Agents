@@ -11,7 +11,7 @@ import { decryptProfile, encryptProfile, exportProfile } from "./ProfileSync.log
 import "~/index.css";
 
 const password = "A local test passphrase";
-const repository = "person/mt-private";
+const repository = "person/qagents-private";
 const revision = "a".repeat(40);
 const makeArchive = () =>
   encryptProfile(
@@ -40,7 +40,7 @@ it("previews an encrypted transfer as text and applies only selected changes", a
     <ProfileSyncForm ru={false} settings={DEFAULT_SERVER_SETTINGS} apply={apply} sync={sync} />,
   );
   await view.getByRole("checkbox", { name: /GitHub/ }).click();
-  await view.getByPlaceholder("owner/mt-private").fill(repository);
+  await view.getByPlaceholder("owner/qagents-private").fill(repository);
   const field = view.getByLabelText(/Archive password/);
   await field.fill(password);
   await view.getByRole("button", { name: "Read from GitHub" }).click();
@@ -74,7 +74,7 @@ it("requires confirmation to replace an archive and rereads after a write confli
     <ProfileSyncForm ru={false} settings={DEFAULT_SERVER_SETTINGS} apply={vi.fn()} sync={sync} />,
   );
   await view.getByRole("checkbox", { name: /GitHub/ }).click();
-  await view.getByPlaceholder("owner/mt-private").fill(repository);
+  await view.getByPlaceholder("owner/qagents-private").fill(repository);
   await view.getByLabelText(/Archive password/).fill(password);
   const write = view.getByRole("button", { name: "Write to GitHub" });
   await write.click();
@@ -89,7 +89,7 @@ it("requires confirmation to replace an archive and rereads after a write confli
     action: "write",
     repository,
     revision,
-    archive: expect.stringMatching(/^mt1[.]/),
+    archive: expect.stringMatching(/^qagents1[.]/),
   });
   expect(JSON.stringify(sync.mock.calls)).not.toContain(password);
   await write.click();
@@ -106,7 +106,7 @@ it("rotates the verified revision without applying filters or exposing either pa
     <ProfileSyncForm ru={false} settings={DEFAULT_SERVER_SETTINGS} apply={apply} sync={sync} />,
   );
   await view.getByRole("checkbox", { name: /GitHub/ }).click();
-  await view.getByPlaceholder("owner/mt-private").fill(repository);
+  await view.getByPlaceholder("owner/qagents-private").fill(repository);
   await view.getByLabelText(/Archive password/).fill(password);
   await view.getByRole("button", { name: "Read from GitHub" }).click();
   await view.getByText("Change GitHub archive password").click();

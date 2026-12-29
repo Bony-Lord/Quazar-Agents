@@ -25,7 +25,7 @@ export function ComputerUseActivity({
         item.status === "running" &&
         (item.toolSurface === "computer" ||
           (item.type === "dynamic_tool" &&
-            /(?:mt-desktop|mt_desktop|computer.use)/i.test(item.toolName ?? ""))),
+            /(?:(?:qagents|mt)[-_]desktop|computer.use)/i.test(item.toolName ?? ""))),
     );
   const [recentlyActive, setRecentlyActive] = useState(false);
   // Keep the indicator visible between short tool calls, using the overlay's idle timeout.

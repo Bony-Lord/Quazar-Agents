@@ -142,8 +142,8 @@ export function webConversationUrl(
 const fence = String.fromCharCode(96).repeat(3);
 export function normalizeWebAssistantAnswer(answer) {
   return answer.replace(
-    /(^|\n)(?:mt-html|interactive-html)[\t ]*\r?\n(\s*(?:<!doctype html[^>]*>\s*)?<html\b[\s\S]*?<\/html>)/i,
-    (_, boundary, html) => boundary + fence + "mt-html\n" + html.trim() + "\n" + fence,
+    /(^|\n)(?:qagents-html|mt-html|interactive-html)[\t ]*\r?\n(\s*(?:<!doctype html[^>]*>\s*)?<html\b[\s\S]*?<\/html>)/i,
+    (_, boundary, html) => boundary + fence + "interactive-html\n" + html.trim() + "\n" + fence,
   );
 }
 
@@ -153,7 +153,7 @@ function stripOutputSkill(input) {
 
 const visualInstructions = [
   "Choose the smallest format that helps: Markdown for short answers or tables, Mermaid for a simple workflow.",
-  "For an interactive result, include one complete HTML document in a fenced mt-html block.",
+  "For an interactive result, include one complete HTML document in a fenced interactive-html block.",
   "Use inline CSS and JS and embedded data only. Include no external assets, libraries, network calls, credentials or machine paths.",
   "Use a restrained visual style, clear units and labels, readable contrast, keyboard-operable controls and a layout that fits a narrow chat pane.",
   "Put a short text explanation outside the block. Mark missing or example data explicitly. Do not invent sources or claim to have tested code you have not run.",
@@ -268,8 +268,8 @@ export async function runWebAssistant(
           "The site changed after attaching the files. The message was not submitted.",
         );
     }
-    const openMarker = `MT_BEGIN_${token}`,
-      closeMarker = `MT_END_${token}`;
+    const openMarker = `QAGENTS_BEGIN_${token}`,
+      closeMarker = `QAGENTS_END_${token}`;
     const request = stripOutputSkill(input);
     const wantsVisual = request !== input.trim();
     const prompt = [
@@ -388,7 +388,7 @@ export async function runWebAssistant(
 
 async function requireBrowserAccess() {
   const dir =
-    process.env.MTCODE_COMPUTER_CONTROL_DIR ?? NodePath.join(process.env.APPDATA ?? "", "mt");
+    process.env.QAGENTS_COMPUTER_CONTROL_DIR ?? NodePath.join(process.env.APPDATA ?? "", "qagents");
   const present = async (name) => {
     try {
       await NodeFSP.access(NodePath.join(dir, name));
@@ -406,26 +406,26 @@ async function requireBrowserAccess() {
 export async function withBrowserBridge(run, { signal } = {}) {
   await requireBrowserAccess();
   const binary =
-    process.env.MTCODE_BROWSER_MCP ??
+    process.env.QAGENTS_BROWSER_MCP ??
     NodePath.join(
       process.env.LOCALAPPDATA ?? "",
       "Programs",
-      "MTCode",
+      "qagents",
       "resources",
       "munim-computer-use",
       "munim-computer-use.exe",
     );
   const profilePath = NodePath.join(
     process.env.LOCALAPPDATA ?? "",
-    "mtcode-desktop",
-    "com.munim.mtcode.desktop.json",
+    "qagents-desktop",
+    "dev.toicy.qagents.desktop.json",
   );
   const profile = await NodeFSP.readFile(profilePath, "utf8").then(JSON.parse);
   const env = {
     ...process.env,
     COMPUTER_USE_PROFILE: JSON.stringify({
-      name: "mtcode-desktop",
-      envPrefix: "MTCODE_DESKTOP_",
+      name: "qagents-desktop",
+      envPrefix: "QAGENTS_DESKTOP_",
       nativeHostNames: [profile.name],
       extensionIds: ["kgdolgnijopbghhomnblabjkmjhnoage"],
     }),
@@ -477,7 +477,7 @@ export async function withBrowserBridge(run, { signal } = {}) {
     await request("initialize", {
       protocolVersion: "2024-11-05",
       capabilities: {},
-      clientInfo: { name: "mtcode-web-assistant", version: "1" },
+      clientInfo: { name: "qagents-web-assistant", version: "1" },
     });
     child.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n');
     return await run(async (name, args) => {
@@ -553,7 +553,7 @@ export async function runConfiguredWebAssistant(
     if (model) throw Error("Модель больше не привязана к этому сайту. Обновите разметку.");
     if (
       !Object.hasOwn(sites, site) ||
-      (process.env.MT_WEB_AI_PROFILE && process.env.MT_WEB_AI_PROFILE !== "web-ai")
+      (process.env.QAGENTS_WEB_AI_PROFILE && process.env.QAGENTS_WEB_AI_PROFILE !== "web-ai")
     )
       throw Error(
         "Для отдельного аккаунта откройте @layout и сохраните разметку сайта перед отправкой.",
@@ -572,7 +572,7 @@ export async function runConfiguredWebAssistant(
   }
   const path = NodePath.join(
     NodeOS.homedir(),
-    ".mt",
+    ".qagents",
     "tools",
     "workspace",
     "web-assistant-recipes.json",

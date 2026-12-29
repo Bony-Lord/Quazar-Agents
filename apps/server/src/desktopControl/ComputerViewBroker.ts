@@ -15,7 +15,7 @@ import {
   selectComputerViewDisplay,
   type ComputerViewDisplayInfo,
 } from "@t3tools/shared/computerView";
-import { MTCODE_DESKTOP_ENV_PREFIX } from "@t3tools/shared/munimComputerUse";
+import { QAGENTS_DESKTOP_ENV_PREFIX } from "@t3tools/shared/munimComputerUse";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
@@ -204,7 +204,7 @@ export const make = Effect.gen(function* ComputerViewBrokerMake() {
       env: {
         ...Object.fromEntries(launch.env.map(({ name, value }) => [name, value])),
         // A remote human uses the real pointer and keyboard.
-        [`${MTCODE_DESKTOP_ENV_PREFIX}REMOTE_CONTROL`]: "1",
+        [`${QAGENTS_DESKTOP_ENV_PREFIX}REMOTE_CONTROL`]: "1",
       },
       extendEnv: true,
       stdin: { stream: "pipe", endOnDone: false },

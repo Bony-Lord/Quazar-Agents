@@ -916,6 +916,7 @@ it("chooses verified efficient alternatives only within the measured difficulty 
   expect(run(79, 4)?.selection.instanceId).toBe("codex");
   expect(run(45, 8, "mt-auto/economy")?.selection.instanceId).toBe("codex");
   expect(run(79, 8, "mt-auto/quality")?.selection.instanceId).toBe("codex");
+  expect(run(79, 8, "qagents-auto/quality")?.selection.instanceId).toBe("codex");
 });
 
 it("separates everyday text from engineering requests in Russian and English", () => {

@@ -3,7 +3,7 @@
  * palettes, high-contrast environments and embedded user content.
  */
 @media (forced-colors: none) and (prefers-contrast: no-preference) {
-  html.dark[data-theme-id="mt-nebula"] {
+  html.dark[data-theme-id="qagents-nebula"] {
     --space-line: #b6d8ed22;
     --space-edge: #90d9ff55;
     --space-silver: #c4d2dc;
@@ -44,8 +44,8 @@
       container-type: inline-size;
       background:
         linear-gradient(to bottom, #0c1116 7%, #111519 32%, #0d1115 64%, #09121ad9 88%, #070b10ad),
-        url("./assets/nebula/mt-stars.webp") right bottom / 670px auto,
-        url("./assets/nebula/mt-sky.webp") 21% 60% / auto 130%,
+        url("./assets/nebula/qagents-stars.webp") right bottom / 670px auto,
+        url("./assets/nebula/qagents-sky.webp") 21% 60% / auto 130%,
         #0e1216;
       box-shadow: inset -1px 0 #cedfec08;
     }

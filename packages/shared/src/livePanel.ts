@@ -116,7 +116,7 @@ export function mergeGoalReports(earlier: LivePanel | undefined, latest: LivePan
 // A single pass through complete top-level fences. Ignore quoted examples and fences
 // inside other code blocks. Only assistant messages are candidates at the call sites.
 export function livePanelsInMessage(text: string): LivePanel[] {
-  if (!text.includes("mt-panel")) return [];
+  if (!text.includes("qagents-panel") && !text.includes("mt-panel")) return [];
   const panels = new Map<string, LivePanel>();
   const lines = /^ {0,3}(\x60{3,}|~{3,})([^\r\n]*)/gm;
   let open: { marker: string; from: number; panel: boolean } | undefined;
@@ -124,7 +124,11 @@ export function livePanelsInMessage(text: string): LivePanel[] {
     const marker = match[1]!;
     const label = match[2]!.trim();
     if (!open) {
-      open = { marker, from: match.index + match[0].length, panel: label === "mt-panel" };
+      open = {
+        marker,
+        from: match.index + match[0].length,
+        panel: label === "qagents-panel" || label === "mt-panel",
+      };
     } else if (marker.startsWith(open.marker) && !label) {
       if (open.panel && match.index - open.from <= MAX_PANEL_LENGTH) {
         const panel = parseLivePanel(text.slice(open.from, match.index));

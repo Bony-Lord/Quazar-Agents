@@ -10,7 +10,7 @@ import {
   assistantSnapshot,
   matchesAssistantPatch,
   parseAssistantSuggestion,
-} from "@t3tools/shared/mtAssistant";
+} from "@t3tools/shared/quazarAssistant";
 import { ArrowRightIcon, CheckIcon, SlidersHorizontalIcon, Undo2Icon } from "lucide-react";
 import { useState } from "react";
 import {
@@ -24,7 +24,7 @@ import { useThreadShell } from "../../state/entities";
 import { useEnvironmentScope } from "../../state/session";
 import { Button } from "../ui/button";
 
-export default function MtSettingsCard({
+export default function QuazarSettingsCard({
   code,
   threadRef,
 }: {
@@ -34,7 +34,7 @@ export default function MtSettingsCard({
   const thread = useThreadShell(threadRef);
   const allowed = useEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope);
   const active = useEnvironmentSettings(threadRef.environmentId, (s) =>
-    resolveAgentWorkModes(s, thread?.projectId).includes("mt-assistant"),
+    resolveAgentWorkModes(s, thread?.projectId).includes("qagents-assistant"),
   );
   const proposal = parseAssistantSuggestion(code);
   if (!proposal || !active || !allowed || !thread || thread.archivedAt || thread.deletedAt)
@@ -94,7 +94,7 @@ function SettingsPreview({ proposal: { changes, open } }: { proposal: AssistantS
   };
   return (
     <section
-      data-mt-settings=""
+      data-qagents-settings=""
       className="my-2 max-w-md space-y-3 rounded-xl border border-border bg-card p-3 text-sm text-card-foreground"
     >
       <div className="flex items-center gap-2 font-medium">

@@ -1,3 +1,4 @@
+import { isSmartModel } from "@t3tools/shared/smartModelRouting";
 import { gatewayModelIds, type ServerProvider } from "@t3tools/contracts";
 import { benchmarkModelId, type ModelBenchmarkSnapshot } from "@t3tools/shared/modelBenchmarks";
 import type { ApiAccounts } from "./GatewaySettings.logic";
@@ -20,7 +21,7 @@ export function comparisonModels(
 ) {
   const rows = new Map<string, Candidate>();
   const add = (instanceId: string, name: string, driver: string, slug: string) => {
-    if (!slug || slug.startsWith("mt-auto")) return;
+    if (!slug || isSmartModel(slug)) return;
     const account = accounts[instanceId];
     if (account?.hidden || account?.enabled === false) return;
     const candidate = {

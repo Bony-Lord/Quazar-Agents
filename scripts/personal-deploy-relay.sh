@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Deploy the Munim-owned T3 Connect relay through the repo's Alchemy stack
-# (infra/relay/). Configuration and secrets come from ~/.mt/munim-relay.env
+# (infra/relay/). Configuration and secrets come from ~/.qagents/munim-relay.env
 # (template: scripts/personal-munim-relay.env.example) — the Alchemy
 # equivalent of `wrangler secret put`; nothing secret is checked in.
 #
@@ -31,7 +31,7 @@ fi
 
 export PATH="/opt/homebrew/opt/node@24/bin:$HOME/.vite-plus/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 REPO="${T3_PERSONAL_REPO:-$(cd "$(dirname "$0")/.." && pwd)}"
-ENV_FILE="${MUNIM_RELAY_ENV_FILE:-$HOME/.mt/munim-relay.env}"
+ENV_FILE="${MUNIM_RELAY_ENV_FILE:-$HOME/.qagents/munim-relay.env}"
 
 if [[ ! -f "$ENV_FILE" ]]; then
   echo "missing $ENV_FILE — copy scripts/personal-munim-relay.env.example there and fill it in" >&2

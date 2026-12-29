@@ -171,8 +171,8 @@ import {
 import { KeybindingsConfigError } from "./keybindings.ts";
 import { OrchestrationSearchThreadsError } from "./threadSearch.ts";
 import {
-  MT_ORCHESTRATION_WS_METHODS,
-  MtOrchestrationRpcSchemas,
+  QAGENTS_ORCHESTRATION_WS_METHODS,
+  QuazarOrchestrationRpcSchemas,
   OrchestrationGetAgentHistoryError,
 } from "./agentConversationHistory.ts";
 import {
@@ -2055,11 +2055,14 @@ const WsOrchestrationV2DispatchCommandRpc = Rpc.make(ORCHESTRATION_V2_WS_METHODS
   error: Schema.Union([OrchestrationV2DispatchCommandError, EnvironmentAuthorizationError]),
 });
 
-const WsOrchestrationGetAgentHistoryRpc = Rpc.make(MT_ORCHESTRATION_WS_METHODS.getAgentHistory, {
-  payload: MtOrchestrationRpcSchemas.getAgentHistory.input,
-  success: MtOrchestrationRpcSchemas.getAgentHistory.output,
-  error: Schema.Union([OrchestrationGetAgentHistoryError, EnvironmentAuthorizationError]),
-});
+const WsOrchestrationGetAgentHistoryRpc = Rpc.make(
+  QAGENTS_ORCHESTRATION_WS_METHODS.getAgentHistory,
+  {
+    payload: QuazarOrchestrationRpcSchemas.getAgentHistory.input,
+    success: QuazarOrchestrationRpcSchemas.getAgentHistory.output,
+    error: Schema.Union([OrchestrationGetAgentHistoryError, EnvironmentAuthorizationError]),
+  },
+);
 
 const WsOrchestrationV2GetTurnDiffRpc = Rpc.make(ORCHESTRATION_V2_WS_METHODS.getTurnDiff, {
   payload: OrchestrationV2RpcSchemas.getTurnDiff.input,

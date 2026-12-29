@@ -2337,76 +2337,78 @@ describe("AcpAdapterV2", () => {
     }).pipe(Effect.provide(layerTest), Effect.scoped),
   );
 
-  it.effect("adds Computer Use (mt-desktop) next to the t3-code bridge in every transport", () =>
-    Effect.gen(function* () {
-      const selfInvocation = yield* resolveSelfInvocation().pipe(
-        Effect.provideService(HostProcess.IsExecutable, true),
-      );
-      const instanceId = ProviderInstanceId.make("acp-test-desktop-mcp");
-      const threadId = ThreadId.make("thread-acp-desktop-mcp");
-      yield* (yield* McpProviderSessions.McpProviderSessions).set({
-        environmentId: EnvironmentId.make("environment-acp-desktop-mcp"),
-        threadId,
-        providerSessionId: "mcp-session-acp-desktop-mcp",
-        providerInstanceId: instanceId,
-        endpoint: "http://127.0.0.1:43123/mcp",
-        authorizationHeader: "Bearer desktop-mcp-token",
-        browserToolsAvailable: false,
-      });
-
-      const resolvedFor: Array<string> = [];
-      let runtimeInput: AcpAdapterV2RuntimeInput | undefined;
-      const adapter = yield* makeAcpAdapterV2({
-        instanceId,
-        flavor: {
-          driver: ACP_TEST_DRIVER,
-          capabilities: AcpProviderCapabilitiesV2,
-          makeRuntime: (input) =>
-            Effect.sync(() => {
-              runtimeInput = input;
-            }).pipe(Effect.andThen(Effect.die("runtime is not started in this test"))),
-        },
-        selfInvocation,
-        resolveDesktopMcp: (input: { readonly cwd: string }) =>
-          Effect.sync(() => {
-            resolvedFor.push(input.cwd);
-            return {
-              path: "/opt/mt/munim-computer-use",
-              env: [{ name: "MTCODE_DESKTOP_AGENT_CURSOR", value: "0" }],
-            };
-          }),
-      });
-      yield* adapter
-        .openSession({
+  it.effect(
+    "adds Computer Use (qagents-desktop) next to the t3-code bridge in every transport",
+    () =>
+      Effect.gen(function* () {
+        const selfInvocation = yield* resolveSelfInvocation().pipe(
+          Effect.provideService(HostProcess.IsExecutable, true),
+        );
+        const instanceId = ProviderInstanceId.make("acp-test-desktop-mcp");
+        const threadId = ThreadId.make("thread-acp-desktop-mcp");
+        yield* (yield* McpProviderSessions.McpProviderSessions).set({
+          environmentId: EnvironmentId.make("environment-acp-desktop-mcp"),
           threadId,
-          providerSessionId: ProviderSessionId.make("provider-session-acp-desktop-mcp"),
-          modelSelection: { instanceId, model: "default" },
-          runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
-            runtimeMode: "full-access",
-            interactionMode: "default",
-            cwd: process.cwd(),
-          }),
-        })
-        .pipe(Effect.exit);
+          providerSessionId: "mcp-session-acp-desktop-mcp",
+          providerInstanceId: instanceId,
+          endpoint: "http://127.0.0.1:43123/mcp",
+          authorizationHeader: "Bearer desktop-mcp-token",
+          browserToolsAvailable: false,
+        });
 
-      const desktopServer = {
-        name: "mt-desktop",
-        command: "/opt/mt/munim-computer-use",
-        args: [],
-        env: [{ name: "MTCODE_DESKTOP_AGENT_CURSOR", value: "0" }],
-      };
-      assert.deepEqual(resolvedFor, [process.cwd()]);
-      assert.deepEqual(
-        runtimeInput?.mcpServers.map((server) => server.name),
-        ["t3-code", "mt-desktop"],
-      );
-      assert.deepEqual(runtimeInput?.mcpServers[1], desktopServer);
-      // Agents speaking MCP-over-ACP still launch the stdio desktop server.
-      assert.deepEqual(runtimeInput?.acpMcpServers, [
-        { type: "acp", name: "t3-code", serverId: "t3-code" },
-        desktopServer,
-      ]);
-    }).pipe(Effect.provide(layerTest), Effect.scoped),
+        const resolvedFor: Array<string> = [];
+        let runtimeInput: AcpAdapterV2RuntimeInput | undefined;
+        const adapter = yield* makeAcpAdapterV2({
+          instanceId,
+          flavor: {
+            driver: ACP_TEST_DRIVER,
+            capabilities: AcpProviderCapabilitiesV2,
+            makeRuntime: (input) =>
+              Effect.sync(() => {
+                runtimeInput = input;
+              }).pipe(Effect.andThen(Effect.die("runtime is not started in this test"))),
+          },
+          selfInvocation,
+          resolveDesktopMcp: (input: { readonly cwd: string }) =>
+            Effect.sync(() => {
+              resolvedFor.push(input.cwd);
+              return {
+                path: "/opt/qagents/munim-computer-use",
+                env: [{ name: "QAGENTS_DESKTOP_AGENT_CURSOR", value: "0" }],
+              };
+            }),
+        });
+        yield* adapter
+          .openSession({
+            threadId,
+            providerSessionId: ProviderSessionId.make("provider-session-acp-desktop-mcp"),
+            modelSelection: { instanceId, model: "default" },
+            runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+              runtimeMode: "full-access",
+              interactionMode: "default",
+              cwd: process.cwd(),
+            }),
+          })
+          .pipe(Effect.exit);
+
+        const desktopServer = {
+          name: "qagents-desktop",
+          command: "/opt/qagents/munim-computer-use",
+          args: [],
+          env: [{ name: "QAGENTS_DESKTOP_AGENT_CURSOR", value: "0" }],
+        };
+        assert.deepEqual(resolvedFor, [process.cwd()]);
+        assert.deepEqual(
+          runtimeInput?.mcpServers.map((server) => server.name),
+          ["t3-code", "qagents-desktop"],
+        );
+        assert.deepEqual(runtimeInput?.mcpServers[1], desktopServer);
+        // Agents speaking MCP-over-ACP still launch the stdio desktop server.
+        assert.deepEqual(runtimeInput?.acpMcpServers, [
+          { type: "acp", name: "t3-code", serverId: "t3-code" },
+          desktopServer,
+        ]);
+      }).pipe(Effect.provide(layerTest), Effect.scoped),
   );
 
   it.live.each([

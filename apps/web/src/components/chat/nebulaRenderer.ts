@@ -1,7 +1,7 @@
 import type { SkyFrame } from "./nebulaJourney.logic";
-import skyUrl from "../../assets/nebula/mt-sky.webp";
-import starsUrl from "../../assets/nebula/mt-stars.webp";
-import bandsUrl from "../../assets/nebula/mt-bands.webp";
+import skyUrl from "../../assets/nebula/qagents-sky.webp";
+import starsUrl from "../../assets/nebula/qagents-stars.webp";
+import bandsUrl from "../../assets/nebula/qagents-bands.webp";
 
 const vertex = `#version 300 es
 out vec2 uv;

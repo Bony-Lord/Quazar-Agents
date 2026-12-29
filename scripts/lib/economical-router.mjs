@@ -77,7 +77,7 @@ export function selectRoute(domain, requested, available = routes) {
 export async function availableRoutes() {
   const filename = NodePath.join(
     NodeOS.homedir(),
-    ".mt",
+    ".qagents",
     "tools",
     "workspace",
     "assistant-routes.json",
@@ -125,7 +125,7 @@ export async function delegate(
       credential === "omni-inference"
         ? JSON.parse(
             await NodeFSP.readFile(
-              NodePath.join(NodeOS.homedir(), ".mt", "omniroute", "mt-key.json"),
+              NodePath.join(NodeOS.homedir(), ".qagents", "omniroute", "mt-key.json"),
               "utf8",
             ),
           ).key
@@ -197,7 +197,7 @@ export async function delegate(
     if (typeof text !== "string" || !text.trim()) throw Error("Local route returned no text");
     return { route: route.id, verified: false, text, usage: result.usage ?? null };
   }
-  const tools = NodePath.join(NodeOS.homedir(), ".mt", "tools", "workspace");
+  const tools = NodePath.join(NodeOS.homedir(), ".qagents", "tools", "workspace");
   const executable = NodePath.join(
     process.env.APPDATA ?? "",
     "npm",

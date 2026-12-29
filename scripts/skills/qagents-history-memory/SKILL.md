@@ -3,7 +3,7 @@ name: qagents-history-memory
 description: Retrieve earlier Codex chats from the local Quazar Agents archive when continuing old projects, resolving prior decisions or restoring context after compaction. Keeps complete history outside the prompt and reads only relevant chunks.
 ---
 
-Use `node "$HOME/.mt/tools/workspace/history-archive.mjs" search --query "specific terms"` (PowerShell uses `$env:USERPROFILE` instead of `$HOME` if needed). The default archive is the existing history folder under `~/Documents`.
+Use `node "$HOME/.qagents/tools/workspace/history-archive.mjs" search --query "specific terms"` (PowerShell uses `$env:USERPROFILE` instead of `$HOME` if needed). The default archive is the Quazar Agents History folder under `~/Documents`, with existing archives reused on upgrade.
 
 1. Search with project names plus specific decisions, paths or errors. Results contain threadId, chunkIndex and source ordinals.
 2. Read selected evidence with `read --thread ID --chunk N --max-chars 24000`. Follow the returned message/offset cursor for an oversized message; do not silently lose its tail. Retrieve neighboring chunks only when relevant.

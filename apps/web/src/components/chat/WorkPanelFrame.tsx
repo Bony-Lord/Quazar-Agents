@@ -116,7 +116,7 @@ export function WorkPanelFrame({
       const win = isElectron
         ? window.open(
             "about:blank",
-            "mt-work-panel",
+            "qagents-work-panel",
             "popup,width=" + Math.round(bounds.width) + ",height=" + Math.round(bounds.height),
           )
         : await pip?.requestWindow({ width: bounds.width, height: bounds.height });

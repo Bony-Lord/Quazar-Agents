@@ -97,17 +97,17 @@ describe("computer control warning", () => {
   });
 
   it("blocks on missing Esc and failed display, and invalidates a pending action across a quick resume", async () => {
-    const home = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "mt-activity-test-"));
+    const home = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "qagents-activity-test-"));
     desktop.home = home;
     const marker = NodePath.join(home, "computer-use.paused");
     const quiet = NodePath.join(home, "computer-use.quiet");
-    const previous = process.env.MTCODE_ACTIVITY_PIPE;
-    const previousDir = process.env.MTCODE_COMPUTER_CONTROL_DIR;
+    const previous = process.env.QAGENTS_ACTIVITY_PIPE;
+    const previousDir = process.env.QAGENTS_COMPUTER_CONTROL_DIR;
     let peer: NodeNet.Socket | undefined;
     try {
       NodeFS.writeFileSync(marker, "paused\n");
       startComputerActivityBridge();
-      const socket = NodeNet.createConnection(process.env.MTCODE_ACTIVITY_PIPE!);
+      const socket = NodeNet.createConnection(process.env.QAGENTS_ACTIVITY_PIPE!);
       peer = socket;
       await new Promise<void>((resolve, reject) => {
         socket.once("error", reject);
@@ -191,10 +191,10 @@ describe("computer control warning", () => {
       desktop.loseDisplay = false;
       peer?.destroy();
       desktop.quit();
-      if (previousDir === undefined) delete process.env.MTCODE_COMPUTER_CONTROL_DIR;
-      else process.env.MTCODE_COMPUTER_CONTROL_DIR = previousDir;
-      if (previous === undefined) delete process.env.MTCODE_ACTIVITY_PIPE;
-      else process.env.MTCODE_ACTIVITY_PIPE = previous;
+      if (previousDir === undefined) delete process.env.QAGENTS_COMPUTER_CONTROL_DIR;
+      else process.env.QAGENTS_COMPUTER_CONTROL_DIR = previousDir;
+      if (previous === undefined) delete process.env.QAGENTS_ACTIVITY_PIPE;
+      else process.env.QAGENTS_ACTIVITY_PIPE = previous;
       NodeFS.rmSync(marker, { force: true });
       NodeFS.rmSync(quiet, { force: true });
       NodeFS.rmdirSync(home);

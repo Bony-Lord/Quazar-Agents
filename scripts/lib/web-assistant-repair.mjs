@@ -53,14 +53,14 @@ export async function runRepairThread(
 }
 
 export async function repairWebAssistant({ site, cwd, report = "", signal }) {
-  const mtHome = process.env.T3CODE_HOME ?? NodePath.join(NodeOS.homedir(), ".mt");
-  const tools = NodePath.join(NodeOS.homedir(), ".mt", "tools", "workspace");
+  const qagentsHome = process.env.T3CODE_HOME ?? NodePath.join(NodeOS.homedir(), ".qagents");
+  const tools = NodePath.join(NodeOS.homedir(), ".qagents", "tools", "workspace");
   const settings = JSON.parse(
-    await NodeFSP.readFile(NodePath.join(mtHome, "userdata", "settings.json"), "utf8"),
+    await NodeFSP.readFile(NodePath.join(qagentsHome, "userdata", "settings.json"), "utf8"),
   );
   const selection = settings.webAssistantRepairSelection ?? {
     instanceId: "codex",
-    model: "mt-auto",
+    model: "qagents-auto",
   };
   const provider = settings.providerInstances?.[selection.instanceId];
   if (
@@ -72,7 +72,7 @@ export async function repairWebAssistant({ site, cwd, report = "", signal }) {
   ) {
     throw Error("Выбранный помощник недоступен. Выбери агента в настройках веб-провайдеров.");
   }
-  const install = NodePath.join(process.env.LOCALAPPDATA, "Programs", "MTCode");
+  const install = NodePath.join(process.env.LOCALAPPDATA, "Programs", "qagents");
   const diagnosis = NodePath.join(tools, "web-ai", site, "last-result.json");
   const diagnostic = await NodeFSP.readFile(diagnosis, "utf8").catch((error) => {
     if (error.code === "ENOENT") return "Диагностика ещё не записана.";
@@ -105,7 +105,7 @@ export async function repairWebAssistant({ site, cwd, report = "", signal }) {
           ...process.env,
           ELECTRON_RUN_AS_NODE: "1",
           T3CODE_DESKTOP_CLI_LAUNCHER: "1",
-          T3CODE_HOME: mtHome,
+          T3CODE_HOME: qagentsHome,
         },
       },
     );

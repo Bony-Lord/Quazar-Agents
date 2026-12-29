@@ -234,7 +234,7 @@ import { reportMarkdownActionFailure } from "./chat/markdownActionFailure";
 
 const isAssetNotFoundError = Schema.is(AssetWorkspaceAssetNotFoundError);
 
-const MtSettingsCard = React.lazy(() => import("./chat/MtSettingsCard"));
+const QuazarSettingsCard = React.lazy(() => import("./chat/QuazarSettingsCard"));
 
 interface ChatMarkdownProps {
   allowAssistantSettings?: boolean;
@@ -1697,7 +1697,7 @@ const CHAT_MARKDOWN_COMPONENTS = {
 
     const language = extractFenceLanguage(codeBlock.className);
     if (
-      language === "mt-settings" &&
+      (language === "qagents-settings" || language === "mt-settings") &&
       allowAssistantSettings &&
       threadRef &&
       !inline &&
@@ -1706,11 +1706,11 @@ const CHAT_MARKDOWN_COMPONENTS = {
     ) {
       return (
         <Suspense fallback={<pre>{codeBlock.code}</pre>}>
-          <MtSettingsCard code={codeBlock.code} threadRef={threadRef} />
+          <QuazarSettingsCard code={codeBlock.code} threadRef={threadRef} />
         </Suspense>
       );
     }
-    if (language === "mt-panel") {
+    if (language === "qagents-panel" || language === "mt-panel") {
       return (
         <WorkPanelLink
           code={codeBlock.code}
@@ -1768,7 +1768,7 @@ const CHAT_MARKDOWN_COMPONENTS = {
         </MarkdownMermaidCodeBlock>
       );
     }
-    if (language === "mt-html" || language === "interactive-html") {
+    if (language === "qagents-html" || language === "mt-html" || language === "interactive-html") {
       return (
         <InteractiveHtmlBlock
           code={codeBlock.code}
@@ -1884,8 +1884,8 @@ function ChatMarkdown({
   ...props
 }: ChatMarkdownProps) {
   const text =
-    !inline && /^(?:mt-html|interactive-html)\s*\n\s*</.test(originalText.trimStart())
-      ? `\`\`\`mt-html\n${originalText.trimStart().replace(/^(?:mt-html|interactive-html)\s*\n/, "")}\n\`\`\``
+    !inline && /^(?:qagents-html|mt-html|interactive-html)\s*\n\s*</.test(originalText.trimStart())
+      ? `\`\`\`interactive-html\n${originalText.trimStart().replace(/^(?:qagents-html|mt-html|interactive-html)\s*\n/, "")}\n\`\`\``
       : originalText;
   const { componentState, handleCopy, markdownRef, localMediaPreview, closeLocalMediaPreview } =
     useChatMarkdownState({ text, inline, ...props });

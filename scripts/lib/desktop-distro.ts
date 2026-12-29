@@ -1,4 +1,4 @@
-/** Quazar Agents retains the original distro selector, package ID and protocol for upgrades. */
+/** Quazar Agents accepts previous deep links when upgrading. */
 import { QUAZAR_AGENTS_NAME, QUAZAR_AGENTS_REPOSITORY } from "@t3tools/shared/quazarAgents";
 
 export type DesktopDistroId = "default" | "munim";
@@ -42,21 +42,21 @@ const OFFICIAL: DesktopDistroIdentity = {
 
 const MUNIM: DesktopDistroIdentity = {
   id: "munim",
-  // Keep the installed application identity for in-place upgrades and deep links.
-  appId: "com.munim.mtcode",
+  // The Windows upgrade identity is pinned separately in the installer config.
+  appId: "dev.toicy.qagents",
   productName: QUAZAR_AGENTS_NAME,
-  packageName: "mtcode",
+  packageName: "qagents",
   artifactName: "Quazar-Agents-${version}-${arch}.${ext}",
   description: "Quazar Agents desktop workspace for coding agents",
   author: "Bony-Lord",
   updateRepository: QUAZAR_AGENTS_REPOSITORY,
-  protocolSchemes: ["mtcode", "mtcode-dev"],
+  protocolSchemes: ["qagents", "qagents-dev", "mtcode", "mtcode-dev"],
   protocolName: QUAZAR_AGENTS_NAME,
-  linuxExecutableName: "mtcode",
-  linuxStartupWmClass: "mtcode",
+  linuxExecutableName: "qagents",
+  linuxStartupWmClass: "qagents",
   linuxMaintainer: "Bony-Lord <228292075+Bony-Lord@users.noreply.github.com>",
   nsisShortcutName: QUAZAR_AGENTS_NAME,
-  nsisInstallDirectoryName: "mtcode",
+  nsisInstallDirectoryName: "qagents",
 };
 
 export function resolveDesktopDistroId(

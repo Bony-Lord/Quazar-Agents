@@ -2,18 +2,7 @@
 // @effect-diagnostics globalTimers:off - polling waits in a plain async driver.
 // @effect-diagnostics globalDate:off - wait deadlines in a plain async driver.
 // @effect-diagnostics extendsNativeError:off - plain Promise helper, never in an Effect failure channel.
-/**
- * Loads Quazar Agents's unpacked Chrome extension by driving Chrome's own UI with
- * munim-computer-use, the way a person would: open chrome://extensions, turn
- * on Developer mode, press "Load unpacked" and pick the folder.
- *
- * Google Chrome no longer accepts `--load-extension`, refuses remote debugging
- * on the user's own profile, and only side-loads Web Store items, so going
- * through the UI is the one route that ends with the extension in the
- * browser the user is signed into.
- *
- * The parsing helpers are pure so they can be tested without Chrome.
- */
+/** Load the unpacked extension using Chrome's own UI in the signed-in profile. */
 import * as NodeChildProcess from "node:child_process";
 import * as NodeReadline from "node:readline";
 
@@ -184,7 +173,7 @@ export async function startComputerUseClient(
   await request("initialize", {
     protocolVersion: "2025-06-18",
     capabilities: {},
-    clientInfo: { name: "mtcode-chrome-extension-setup", version: "1" },
+    clientInfo: { name: "qagents-chrome-extension-setup", version: "1" },
   });
   send({ jsonrpc: "2.0", method: "notifications/initialized" });
 
@@ -210,7 +199,7 @@ export async function startComputerUseClient(
 // ── the drive ───────────────────────────────────────────────────────────────
 
 export interface DriveOptions {
-  readonly client: ComputerUseClient;
+  readonly desktopTools: ComputerUseClient;
   readonly platform: NodeJS.Platform;
   /** Folder to load; Chrome remembers this path. */
   readonly extensionDir: string;
@@ -241,11 +230,11 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
  * {@link chromeSetupPageUrl}). Resolves once the page lists the extension id.
  */
 export async function driveLoadUnpacked(options: DriveOptions): Promise<void> {
-  const { client, platform, extensionDir, extensionId, markerTitle } = options;
+  const { desktopTools, platform, extensionDir, extensionId, markerTitle } = options;
   const log = options.log ?? (() => {});
 
   const call = async (tool: string, args: Record<string, unknown>) => {
-    const result = await client.call(tool, args);
+    const result = await desktopTools.call(tool, args);
     log(
       `${tool} ${JSON.stringify(args)} -> ${result.isError ? "error: " : ""}${result.text.split("\n")[0]}`,
     );
@@ -273,7 +262,7 @@ export async function driveLoadUnpacked(options: DriveOptions): Promise<void> {
     const deadline = Date.now() + 90_000;
     let sawChrome = false;
     while (Date.now() < deadline) {
-      const pids = findBrowserPids(parseAppList((await client.call("list_apps")).text));
+      const pids = findBrowserPids(parseAppList((await desktopTools.call("list_apps")).text));
       sawChrome ||= pids.length > 0;
       for (const pid of pids) {
         const omnibox = await find(pid, "Address and search bar", isSetupOmnibox, 1);
@@ -293,7 +282,7 @@ export async function driveLoadUnpacked(options: DriveOptions): Promise<void> {
     attempts = 15,
   ): Promise<OutlineElement | undefined> => {
     for (let attempt = 0; attempt < attempts; attempt++) {
-      const state = await client.call("get_app_state", { app, query });
+      const state = await desktopTools.call("get_app_state", { app, query });
       const hit = state.isError ? undefined : parseOutline(state.text).find(match);
       if (hit) return hit;
       if (attempt + 1 < attempts) await sleep(700);
@@ -392,7 +381,7 @@ export async function driveLoadUnpacked(options: DriveOptions): Promise<void> {
     let dialogApp: string | undefined;
     for (let attempt = 0; attempt < 30 && !dialogApp; attempt++) {
       await sleep(500);
-      const apps = parseAppList((await client.call("list_apps")).text);
+      const apps = parseAppList((await desktopTools.call("list_apps")).text);
       dialogApp = findDialogPid(apps);
       // Linux GTK pickers live in Chrome's own process.
       if (!dialogApp && platform === "linux") {
@@ -525,4 +514,4 @@ export function chromeSetupPageUrl(markerTitle: string): string {
 }
 
 /** Marks the address bar of the window Quazar Agents opened (see {@link chromeSetupPageUrl}). */
-export const SETUP_PAGE_TOKEN = "mtcode-extension-setup";
+export const SETUP_PAGE_TOKEN = "qagents-extension-setup";

@@ -152,7 +152,7 @@ async function apply(
     throw problem("Состав каталога изменён. Проверьте локальные файлы.");
   await inspect(file, previous.digest);
   if (previous.digest === preview.digest) return "Актуальная версия";
-  const pending = NodePath.join(dir, ".mt-" + NodeCrypto.randomUUID());
+  const pending = NodePath.join(dir, ".qagents-" + NodeCrypto.randomUUID());
   const backup = pending + ".previous";
   await NodeFSP.writeFile(pending, preview.content, { flag: "wx", mode: 0o600 });
   try {

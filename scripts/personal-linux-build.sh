@@ -4,10 +4,10 @@
 #
 #   personal-linux-build.sh --version 0.0.97 [--ref <sha|branch>] [--out <dir>]
 #
-# Builds in a checkout on the Linux filesystem ($MTCODE_LINUX_WORKDIR, default
-# ~/dev/mtcode-linux): a WSL build under /mnt/c is several times slower. The
+# Builds in a checkout on the Linux filesystem ($QAGENTS_LINUX_WORKDIR, default
+# ~/dev/qagents-linux): a WSL build under /mnt/c is several times slower. The
 # result is the same munim distro the Mac and Windows publish builds produce:
-# MT-Code-<version>-x86_64.AppImage, MT-Code-<version>-amd64.deb, and
+# Quazar-Agents-<version>-x86_64.AppImage, Quazar-Agents-<version>-amd64.deb, and
 # latest-linux.yml listing both. The .deb alone carries electron-builder's
 # resources/package-type marker, so electron-updater updates each install in
 # its own format. With --out, those three files are copied there (the publish
@@ -18,10 +18,10 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 VERSION=""
 REF="main"
 OUT=""
-REPO_URL="${MTCODE_LINUX_REPO_URL:-https://github.com/Bony-Lord/Quazar-Agents.git}"
-WORKDIR="${MTCODE_LINUX_WORKDIR:-$HOME/dev/mtcode-linux}"
-UPDATE_REPOSITORY="${MTCODE_LINUX_UPDATE_REPOSITORY:-Bony-Lord/Quazar-Agents}"
-UPDATE_URL="${MTCODE_LINUX_UPDATE_URL:-}"
+REPO_URL="${QAGENTS_LINUX_REPO_URL:-https://github.com/Bony-Lord/Quazar-Agents.git}"
+WORKDIR="${QAGENTS_LINUX_WORKDIR:-$HOME/dev/qagents-linux}"
+UPDATE_REPOSITORY="${QAGENTS_LINUX_UPDATE_REPOSITORY:-Bony-Lord/Quazar-Agents}"
+UPDATE_URL="${QAGENTS_LINUX_UPDATE_URL:-}"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -78,7 +78,7 @@ rm -rf release apps/web/dist apps/server/dist apps/desktop/dist-electron node_mo
 bash "$SCRIPT_DIR/personal-linux-build-host-setup.sh"
 # shellcheck source=/dev/null
 [[ -f "$HOME/.cargo/env" ]] && . "$HOME/.cargo/env"
-export PATH="$HOME/.local/mtcode-node/current/bin:$HOME/.vite-plus/bin:$PATH"
+export PATH="$HOME/.local/qagents-node/current/bin:$HOME/.vite-plus/bin:$PATH"
 
 # Same public Connect identifiers as the Mac and Windows builds
 # (personal-publish-munim-win.ps1 seeds .env from .env.example too).
@@ -144,7 +144,7 @@ log "deb: $(dpkg-deb --field "$DEB" Package Version Architecture | paste -sd' ' 
 (cd "$scratch" && "$WORKDIR/$APPIMAGE" --appimage-extract >/dev/null)
 server_version="$(
   cd "$scratch/squashfs-root" &&
-    ELECTRON_RUN_AS_NODE=1 timeout 60 ./mtcode resources/app.asar/apps/server/dist/bin.mjs --version 2>&1 | tail -1
+    ELECTRON_RUN_AS_NODE=1 timeout 60 ./qagents resources/app.asar/apps/server/dist/bin.mjs --version 2>&1 | tail -1
 )"
 log "AppImage server --version: $server_version"
 [[ "$server_version" == *"$VERSION"* ]] || { echo "bundled server did not report $VERSION" >&2; exit 1; }

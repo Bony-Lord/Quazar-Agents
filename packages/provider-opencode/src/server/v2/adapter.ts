@@ -19,6 +19,7 @@ import {
 import * as Shell from "@opencode/schema/shell";
 import { Mcp } from "@opencode/schema/mcp";
 import {
+  DESKTOP_MCP_CONFIG_NAMES,
   DESKTOP_MCP_SERVER_NAME,
   PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
   isOrchestrationV2WorkActive,
@@ -802,7 +803,7 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
   let nativeGoalSupport: boolean | undefined;
   const mcpServerNameFor = (threadId: string) =>
     t3McpServerName(threadId).pipe(Effect.provideService(Digest.Digest, crypto));
-  // Quazar Agents: Computer Use (`mt-desktop`) comes from the host; narrow hosts
+  // Quazar Agents: Computer Use (`qagents-desktop`) comes from the host; narrow hosts
   // omit it. The instance's server is shared by its sessions, so the
   // directories this instance registered the server in are tracked here.
   const resolveDesktopMcp = host.desktopMcp?.resolve;
@@ -4256,7 +4257,7 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
       ).pipe(Effect.timeout("5 seconds"), Effect.ignore({ log: true }));
 
     /**
-     * Share mt-desktop across the instance's sessions. Preserve user-defined entries.
+     * Share qagents-desktop across the instance's sessions. Preserve user-defined entries.
      * Disabling Computer Use removes only the entry created by this instance.
      */
     const syncDesktopMcp = Effect.fn("syncDesktopMcp")(
@@ -4272,7 +4273,9 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
         const listed = yield* client.mcp.list({ location: { directory } }).pipe(
           Effect.timeout(INVENTORY_TIMEOUT),
           Effect.map((servers) =>
-            servers.data.some((server) => server.name === DESKTOP_MCP_SERVER_NAME),
+            servers.data.some((server) =>
+              DESKTOP_MCP_CONFIG_NAMES.some((name) => server.name === name),
+            ),
           ),
         );
         if (listed) return;

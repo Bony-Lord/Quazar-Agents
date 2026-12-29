@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Sync Quazar Agents preference files from this Mac to Blade + Dell.
-# Source of truth: ~/.mt/userdata on the Mac (the MT distro home — the fleet
+# Source of truth: ~/.qagents/userdata on the Mac (the MT distro home — the fleet
 # stopped using ~/.t3 at the 2026-08-18 rebrand; syncing the old home shipped
 # stale settings to a directory no app reads).
 #
@@ -24,7 +24,7 @@ set -euo pipefail
 
 export PATH="/opt/homebrew/opt/node@24/bin:$HOME/.vite-plus/bin:/opt/homebrew/bin:$PATH"
 
-SRC="${T3_PERSONAL_SETTINGS_SRC:-$HOME/.mt/userdata}"
+SRC="${T3_PERSONAL_SETTINGS_SRC:-$HOME/.qagents/userdata}"
 LOG_DIR="${T3_PERSONAL_LOG_DIR:-$HOME/Library/Logs/t3-personal}"
 mkdir -p "$LOG_DIR"
 LOG="$LOG_DIR/settings-sync-$(date +%Y%m%d).log"
@@ -88,7 +88,7 @@ done
 
 cat >"$STAGE/prepare-settings.ps1" <<'EOF'
 $ErrorActionPreference = "Stop"
-$userdata = Join-Path $env:USERPROFILE ".mt\userdata"
+$userdata = Join-Path $env:USERPROFILE ".qagents\userdata"
 $secrets = Join-Path $userdata "secrets"
 New-Item -ItemType Directory -Force -Path $secrets | Out-Null
 Get-Process | Where-Object { $_.ProcessName -like "Quazar Agents*" } |
@@ -130,14 +130,14 @@ push_host() {
 
   for name in client-settings.json keybindings.json settings.json; do
     if [[ -f "$STAGE/$name" ]]; then
-      scp -o BatchMode=yes "$STAGE/$name" "${host}:.mt/userdata/${name}"
+      scp -o BatchMode=yes "$STAGE/$name" "${host}:.qagents/userdata/${name}"
       echo "pushed $host $name"
     fi
   done
 
   for name in asset-access-signing-key.bin; do
     if [[ -f "$STAGE/secrets/$name" ]]; then
-      scp -o BatchMode=yes "$STAGE/secrets/$name" "${host}:.mt/userdata/secrets/${name}"
+      scp -o BatchMode=yes "$STAGE/secrets/$name" "${host}:.qagents/userdata/secrets/${name}"
       echo "pushed $host secrets/$name"
     fi
   done

@@ -18,7 +18,7 @@
 set -euo pipefail
 
 NODE_MAJOR=24
-NODE_ROOT="$HOME/.local/mtcode-node"
+NODE_ROOT="$HOME/.local/qagents-node"
 RUST_TARGET="x86_64-unknown-linux-gnu"
 
 log() { printf '[linux-build-host-setup] %s\n' "$*"; }
@@ -118,7 +118,7 @@ node_ok() {
   [[ -x "$NODE_ROOT/current/bin/node" ]] &&
     [[ "$("$NODE_ROOT/current/bin/node" -p 'process.versions.node.split(".")[0]')" == "$NODE_MAJOR" ]]
 }
-if ! node_ok || [[ "${MTCODE_LINUX_UPGRADE_NODE:-}" == "1" ]]; then
+if ! node_ok || [[ "${QAGENTS_LINUX_UPGRADE_NODE:-}" == "1" ]]; then
   base="https://nodejs.org/dist/latest-v${NODE_MAJOR}.x"
   sums="$(curl -fsSL "$base/SHASUMS256.txt")"
   file="$(awk '/ node-v[0-9.]+-linux-x64\.tar\.xz$/ { print $2; exit }' <<<"$sums")"

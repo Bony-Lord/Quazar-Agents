@@ -16,6 +16,7 @@ import {
   defaultInstanceIdForDriver,
   type ModelSelection,
   type OrchestrationV2AppThread,
+  DESKTOP_MCP_CONFIG_NAMES,
   DESKTOP_MCP_SERVER_NAME,
   type OrchestrationV2ConversationMessage,
   type OrchestrationV2ExecutionNode,
@@ -472,7 +473,7 @@ export interface OpenCodeAdapterV2Options {
   readonly environment: NodeJS.ProcessEnv;
   readonly nativeEventLogger?: ProviderEventLoggers.EventNdjsonLogger;
   /**
-   * Quazar Agents: resolves the munim-computer-use (`mt-desktop`) MCP server when
+   * Quazar Agents: resolves the munim-computer-use (`qagents-desktop`) MCP server when
    * Computer Use is enabled; re-read per session. Defaults to the host's.
    */
   readonly resolveDesktopMcp?: () => Effect.Effect<DesktopMcpLaunch | undefined>;
@@ -1089,7 +1090,7 @@ export const makeOpenCodeAdapterV2 = Effect.fn("makeOpenCodeAdapterV2")(function
             }),
           );
         }
-        // Quazar Agents: Computer Use (`mt-desktop`) on the session's own spawned
+        // Quazar Agents: Computer Use (`qagents-desktop`) on the session's own spawned
         // server, like t3-code. A server the user's OpenCode config already
         // defines wins. The tools are an addition: failures only log.
         const desktopMcp =
@@ -1101,7 +1102,10 @@ export const makeOpenCodeAdapterV2 = Effect.fn("makeOpenCodeAdapterV2")(function
             const status = yield* OpenCodeRuntime.runOpenCodeSdk("mcp.status", () =>
               client.mcp.status(),
             );
-            if (status.data !== undefined && DESKTOP_MCP_SERVER_NAME in status.data) {
+            if (
+              status.data !== undefined &&
+              DESKTOP_MCP_CONFIG_NAMES.some((name) => Object.hasOwn(status.data ?? {}, name))
+            ) {
               return;
             }
             yield* OpenCodeRuntime.runOpenCodeSdk("mcp.add", () =>

@@ -228,7 +228,7 @@ export function cursorMcpServers(
 }
 
 /**
- * Quazar Agents: the t3-code server plus Computer Use (`mt-desktop`) as a stdio MCP
+ * Quazar Agents: the t3-code server plus Computer Use (`qagents-desktop`) as a stdio MCP
  * server when the session resolved one.
  */
 export function cursorSessionMcpServers(
@@ -339,7 +339,7 @@ export function makeCursorAgentOptions(input: {
   readonly threadId: ThreadId;
   readonly mcpSession: McpProviderSession.McpProviderSessionConfig | undefined;
   readonly platform: NodeJS.Platform;
-  /** Quazar Agents: Computer Use (`mt-desktop`) resolved for this session. */
+  /** Quazar Agents: Computer Use (`qagents-desktop`) resolved for this session. */
   readonly desktopMcp?: DesktopMcpLaunch;
 }): AgentOptions {
   const policy = cursorRuntimeAgentPolicy(input.runtimePolicy, input.platform);
@@ -1040,12 +1040,12 @@ export interface CursorAdapterV2Options {
   readonly instanceId: ProviderInstanceId;
   readonly environment: NodeJS.ProcessEnv;
   /**
-   * Quazar Agents: resolves the munim-computer-use (`mt-desktop`) MCP server when
+   * Quazar Agents: resolves the munim-computer-use (`qagents-desktop`) MCP server when
    * Computer Use is enabled. Defaults to the host's; re-read per session so
    * Settings toggles apply to the next session without restarting the app.
    */
   readonly resolveDesktopMcp?: () => Effect.Effect<DesktopMcpLaunch | undefined>;
-  /** Quazar Agents: the user's own Cursor `mcp.json` defining `mt-desktop` wins over injection. */
+  /** Quazar Agents: the user's own Cursor `mcp.json` defining `qagents-desktop` wins over injection. */
   readonly userDefinesDesktopMcp?: (input: {
     readonly cwd?: string;
     readonly environment: NodeJS.ProcessEnv;
@@ -1115,7 +1115,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
         const warnedUnsupportedSandbox = yield* Ref.make(false);
         const activeTurn = yield* Ref.make<ActiveCursorTurn | null>(null);
         const planIds = yield* Ref.make(new Map<string, OrchestrationV2PlanArtifact["id"]>());
-        // Quazar Agents: Computer Use (`mt-desktop`) rides next to the t3-code server,
+        // Quazar Agents: Computer Use (`qagents-desktop`) rides next to the t3-code server,
         // unless the user's own Cursor config already defines that name.
         const desktopMcp = resolveDesktopMcp === undefined ? undefined : yield* resolveDesktopMcp();
         const sessionDesktopMcp =
@@ -2763,7 +2763,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
             });
             const mcpSession = yield* mcpSessions.read(turnInput.threadId);
             // `hasT3Mcp` in the prompt reflects only the t3-code server; Computer Use
-            // (`mt-desktop`) is attached when the agent opens (makeCursorAgentOptions).
+            // (`qagents-desktop`) is attached when the agent opens (makeCursorAgentOptions).
             const mcpServers = cursorMcpServers(mcpSession);
             const hasDeviceTools =
               mcpServers !== undefined && mcpSession?.capabilities?.has("device") === true;
