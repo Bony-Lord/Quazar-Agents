@@ -3,7 +3,6 @@ import { useState } from "react";
 import {
   gatewayServices,
   FREE_CHAT_SERVICES,
-  SAMP_MODEL_TIERS,
   type EnvironmentId,
   type FreeModelCheck,
   type GatewayConnectInput,
@@ -26,7 +25,12 @@ import {
   type ApiAccounts,
 } from "./GatewaySettings.logic";
 
-const choices: readonly ApiChoice[] = ["loopback", "gigachat", ...gatewayServices];
+const choices: readonly ApiChoice[] = [
+  "custom",
+  "loopback",
+  "gigachat",
+  ...gatewayServices.filter((service) => service !== "custom"),
+];
 const selectStyle = "h-8 w-full min-w-0 rounded-md border border-border bg-background px-2 text-sm";
 
 function ConnectionForm({
@@ -139,49 +143,22 @@ function ConnectionForm({
           onChange={(event) => setApiKey(event.target.value)}
         />
       )}
-      {choice === "samp" && (
-        <fieldset className="flex flex-wrap gap-1.5">
-          <legend className="mb-1.5 text-xs font-medium">{uiText("SAMP tier")}</legend>
-          {Object.entries(SAMP_MODEL_TIERS).map(([tier, ids]) => {
-            const preset = ids.join(", ");
-            const selectedTier = models === preset;
-            return (
-              <Button
-                key={tier}
-                type="button"
-                size="sm"
-                variant={selectedTier ? "default" : "outline"}
-                aria-pressed={selectedTier}
-                disabled={disabled}
-                onClick={() => setModels(preset)}
-              >
-                {tier} · {ids.length}
-              </Button>
-            );
-          })}
-        </fieldset>
-      )}
       <Input
         aria-label="Model IDs"
         value={models}
         maxLength={8192}
         disabled={disabled}
-        placeholder={choice === "custom" ? "model-a, model-b" : "Models from the API catalog"}
-        required={choice === "custom"}
+        placeholder={uiText("Models from the API catalog")}
         onChange={(event) => setModels(event.target.value)}
       />
       <div className="text-xs text-muted-foreground">
-        {choice === "samp"
-          ? uiText(
-              "Each SAMP tier includes the tiers below. Availability varies. For 403 subscription_required, confirm your subscription in the DotAi bot.",
-            )
-          : choice === "custom"
-            ? "Enter comma-separated model IDs. HTTPS and /chat/completions are supported."
-            : choice === "gigachat"
-              ? "Personal GigaChat API. Quazar Agents refreshes the access token automatically."
-              : choice === "openrouter-free"
-                ? "Only text models with a confirmed zero price. Requires your OpenRouter key."
-                : "Enter comma-separated model IDs or leave blank to load the catalog."}
+        {choice === "gigachat"
+          ? "Personal GigaChat API. Quazar Agents refreshes the access token automatically."
+          : choice === "openrouter-free"
+            ? "Only text models with a confirmed zero price. Requires your OpenRouter key."
+            : uiText(
+                "Leave blank to discover models and check access without sending messages, or enter model IDs separated by commas.",
+              )}
       </div>
       <p className="text-xs text-muted-foreground">
         {uiText(
@@ -295,7 +272,7 @@ export function GatewaySettings({
   local: boolean;
 }) {
   const update = useAtomCommand(serverEnvironment.updateSettings, { reportFailure: true });
-  const [choice, setChoice] = useState<ApiChoice>("samp");
+  const [choice, setChoice] = useState<ApiChoice>("custom");
   const [pending, setPending] = useState<"install" | "refresh" | "connect" | null>(null);
   const [notice, setNotice] = useState("");
   const [checks, setChecks] = useState<readonly FreeModelCheck[]>([]);

@@ -11,7 +11,6 @@ import {
   GIGACHAT_PERSONAL_MODELS,
   LOCAL_OPENAI_COMPATIBLE_BASE_URL,
   REMOTE_GATEWAYS,
-  SAMP_MODELS,
   type GatewayConnectInput,
   type GatewayServiceId,
   type ProviderInstanceConfig,
@@ -68,13 +67,13 @@ export function apiDefaults(choice: ApiChoice) {
   const gateway = REMOTE_GATEWAYS[choice];
   const label =
     choice === "custom"
-      ? uiText("Custom server")
+      ? uiText("OpenAI-compatible API")
       : choice === "openrouter"
         ? uiText("OpenRouter · Full catalog")
         : choice === "cloud-ru"
           ? uiText("Cloud.ru · GigaChat and others")
           : gateway.label;
-  return { label, url: gateway.url, models: choice === "samp" ? SAMP_MODELS.join(", ") : "" };
+  return { label, url: gateway.url, models: "" };
 }
 
 function target(choice: ApiChoice): GatewayConnectInput {
@@ -96,7 +95,10 @@ export function accountTemplate(
 ): ApiAccountTemplate | undefined {
   if (instance?.driver !== "acpRegistry") return undefined;
   const config = instance.config as
-    | { directChat?: { service?: unknown; baseUrl?: unknown }; customModels?: unknown }
+    | {
+        directChat?: { service?: unknown; baseUrl?: unknown; catalog?: unknown };
+        customModels?: unknown;
+      }
     | undefined;
   const service = config?.directChat?.service;
   const choice =
@@ -116,11 +118,14 @@ export function accountTemplate(
   return {
     choice,
     url,
-    models: Array.isArray(config?.customModels)
-      ? gatewayModelIds(config.customModels.filter((v): v is string => typeof v === "string")).join(
-          ", ",
-        )
-      : defaults.models,
+    models:
+      config?.directChat?.catalog === "automatic"
+        ? ""
+        : Array.isArray(config?.customModels)
+          ? gatewayModelIds(
+              config.customModels.filter((v): v is string => typeof v === "string"),
+            ).join(", ")
+          : defaults.models,
   };
 }
 
@@ -130,7 +135,7 @@ export function existingApiAccounts(choice: ApiChoice, accounts: ApiAccounts) {
     if ((id !== prefix && !id.startsWith(prefix + "-")) || instance.driver !== "acpRegistry")
       return [];
     const config = instance.config as {
-      directChat?: { service?: string; baseUrl?: string };
+      directChat?: { service?: string; baseUrl?: string; catalog?: string };
       customModels?: unknown;
     };
     if (config?.directChat?.service !== choice) return [];
@@ -139,11 +144,14 @@ export function existingApiAccounts(choice: ApiChoice, accounts: ApiAccounts) {
         id,
         name: instance.displayName || id,
         url: config.directChat.baseUrl ?? apiDefaults(choice).url,
-        models: Array.isArray(config.customModels)
-          ? gatewayModelIds(
-              config.customModels.filter((v): v is string => typeof v === "string"),
-            ).join(", ")
-          : "",
+        models:
+          config.directChat.catalog === "automatic"
+            ? ""
+            : Array.isArray(config.customModels)
+              ? gatewayModelIds(
+                  config.customModels.filter((v): v is string => typeof v === "string"),
+                ).join(", ")
+              : "",
       },
     ];
   });
@@ -180,7 +188,7 @@ export function apiConnection(input: {
   const url =
     choice === "custom" || choice === "loopback" ? input.url.trim() : apiDefaults(choice).url;
   const models = input.models.trim();
-  if (!url || (choice === "custom" && !models)) return undefined;
+  if (!url) return undefined;
   const displayName =
     input.name.trim() ||
     (isNew && accountId ? apiDefaults(choice).label + " · " + accountId.slice(0, 6) : "");

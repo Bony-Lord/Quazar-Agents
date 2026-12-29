@@ -8,12 +8,12 @@ import {
   type ThreadId,
   type WorkGoals,
 } from "@t3tools/contracts";
-import { livePanelsInMessage } from "@t3tools/shared/livePanel";
+import { livePanelsInMessage, mergeGoalReports, type LivePanel } from "@t3tools/shared/livePanel";
 import {
   latestExecutedRun,
   latestRootProviderFailure,
 } from "@t3tools/shared/orchestrationV2ThreadError";
-import { finishWorkGoals, pauseWorkGoals } from "@t3tools/shared/workGoals";
+import { finishWorkGoals, hasUnfinishedGoals, pauseWorkGoals } from "@t3tools/shared/workGoals";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import { isActiveRun } from "./CommandPolicy.ts";
@@ -99,11 +99,12 @@ export function makeWorkGoalContinuation<E, F>(dependencies: {
             (message.nodeId === null || message.nodeId === latest.rootNodeId),
         )
         .flatMap((message) => livePanelsInMessage(message.text))
-        .findLast((panel) => panel.id === "goals");
+        .filter((panel) => panel.id === "goals" && panel.revision === current.revision)
+        .reduce<LivePanel | undefined>(mergeGoalReports, undefined);
       board = finishWorkGoals(board, report);
       yield* write(thread, board);
     }
-    if (board.state !== "ready" || !board.items.some((item) => item.state !== "done")) return;
+    if (board.state !== "ready" || !hasUnfinishedGoals(board)) return;
     if (
       runs.some((run) => run.status === "queued") ||
       subagents.some(

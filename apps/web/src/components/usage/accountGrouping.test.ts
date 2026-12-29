@@ -294,3 +294,18 @@ it("keeps live free routes separate from signed out, estimated cooldowns and ind
   });
   expect(forecastTotal([modelHold], now + 5_001).free.usable).toBe(2);
 });
+
+it("groups expired Plus with Free and ignores the last plan after logout", () => {
+  const snapshot = {
+    ...provider("codex"),
+    codexStatus: { account: { type: "chatgpt", planType: "plus" } },
+    auth: { status: "authenticated", label: "ChatGPT Free Subscription", type: "chatgpt" },
+  } satisfies ServerProvider;
+  expect(accountLabels(snapshot).subscription).toBe("ChatGPT Free");
+  expect(
+    accountLabels({
+      ...snapshot,
+      auth: { ...snapshot.auth, status: "unauthenticated" },
+    }).subscription,
+  ).toBe("Unknown plan");
+});

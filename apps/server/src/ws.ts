@@ -185,6 +185,7 @@ import * as OrchestrationEventStore from "./persistence/OrchestrationEventStore.
 import { userFacingDispatchErrorMessage } from "./orchestration-v2/UserFacingErrors.ts";
 import { ProviderAccountLoginRunner } from "./provider/ProviderAccountLoginRunner.ts";
 import * as ProviderRegistry from "./provider/ProviderRegistry.ts";
+import { refreshModelCatalogs } from "./provider/refreshModelCatalogs.ts";
 import {
   connectGatewayPreset,
   installFreeModels as installFreeChatModels,
@@ -2474,6 +2475,22 @@ export const layerWsRpc = (
       [WS_METHODS.serverRefreshProviders]:
         /* Request instrumentation already owns the span; keep this helper in that context. */
         Effect.fnUntraced(function* (input) {
+          if (input.checkModelIds !== undefined) {
+            // A model reply consumes quota. Do not fan it out to other accounts
+            // or couple it to regular discovery, reloads or workspace scans.
+            const { instanceId, checkModelIds } = input;
+            if (!instanceId) return { providers: [], modelChecks: [] };
+            const instance = yield* providerInstances.getInstance(instanceId);
+            const setupFailure = (detail: string) =>
+              new ProviderSetupError({ instanceId, operation: "check-model-replies", detail });
+            if (!instance?.enabled || !instance.checkModelReplies) {
+              return yield* setupFailure("Model checks are unavailable for this account.");
+            }
+            const modelChecks = yield* instance
+              .checkModelReplies(checkModelIds)
+              .pipe(Effect.mapError((error) => setupFailure(error.detail)));
+            return { providers: [], modelChecks };
+          }
           if (input.modelCatalogOnly === true) {
             yield* providerRegistry.refreshModelCatalog;
             return { providers: [] };
@@ -2510,31 +2527,13 @@ export const layerWsRpc = (
                 ? providerRegistry.refreshInstance(input.instanceId)
                 : providerRegistry.refresh();
           if (input.refreshModels) {
-            const instances = yield* providerInstances.listInstances;
-            for (const instance of instances) {
-              if (
-                !instance.refreshModels ||
-                (input.instanceId !== undefined && input.instanceId !== instance.instanceId) ||
-                !providers.some(
-                  (provider) =>
-                    provider.instanceId === instance.instanceId &&
-                    provider.enabled &&
-                    provider.installed,
-                )
-              )
-                continue;
-              yield* instance.refreshModels().pipe(
-                Effect.mapError(
-                  (error) =>
-                    new ProviderSetupError({
-                      instanceId: instance.instanceId,
-                      operation: "refresh-models",
-                      detail: error.detail,
-                    }),
-                ),
-              );
-              providers = yield* providerRegistry.refreshInstance(instance.instanceId);
-            }
+            yield* refreshModelCatalogs({
+              providers,
+              instances: yield* providerInstances.listInstances,
+              instanceId: input.instanceId,
+              refreshInstance: providerRegistry.refreshInstance,
+            });
+            providers = yield* providerRegistry.getProviders;
           }
           const { instanceId, cwd } = input;
           if (input.omitProviders === true && (instanceId === undefined || cwd === undefined)) {

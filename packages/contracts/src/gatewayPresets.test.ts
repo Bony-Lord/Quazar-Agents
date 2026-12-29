@@ -2,7 +2,6 @@ import { expect, it } from "vite-plus/test";
 import {
   buildGatewayConnectionPlan,
   gatewayModelIds,
-  SAMP_MODEL_TIERS,
   resolveGatewayPresetEndpoint,
 } from "./gatewayPresets.ts";
 
@@ -87,10 +86,11 @@ it("uses the ACP transport and scoped credentials for GigaChat and the installed
   expect(chat.ok && chat.plan.configFile).toBe(null);
 });
 
-it("keeps SAMP account keys separate, uses MT's own client and never opts unknown billing into Auto", () => {
+it("keeps SAMP account keys separate, uses the direct client and never opts unknown billing into Auto", () => {
   const input = {
     presetId: "remote-openai-compatible",
     serviceId: "samp",
+    models: ["dynamic-a", "dynamic-b"],
     direct: true,
     apiKey: remote.apiKey,
   } as const;
@@ -106,32 +106,14 @@ it("keeps SAMP account keys separate, uses MT's own client and never opts unknow
         accountTier: "unknown",
         config: {
           source: "local",
-          customModels: [
-            "deepseek-v4.1-flash-1017",
-            "glm-5.3",
-            "glm-5.3-flash",
-            "deepseek-v4-flash",
-            "grok-chat-fast",
-            "grok-4.7",
-          ],
+          customModels: ["dynamic-a", "dynamic-b"],
           directChat: { service: "samp", baseUrl: "https://api.samp.team/v1" },
         },
         environment: [{ name: "MT_GATEWAY_API_KEY", sensitive: true, value: remote.apiKey }],
       },
     });
   }
-  let prior: readonly string[] = [];
-  for (const [tier, count] of [
-    ["C", 6],
-    ["B", 15],
-    ["A", 19],
-    ["S", 22],
-  ] as const) {
-    const ids = SAMP_MODEL_TIERS[tier];
-    expect(ids.slice(0, prior.length)).toEqual(prior);
-    expect(gatewayModelIds(ids)).toHaveLength(count);
-    prior = ids;
-  }
+  expect(buildGatewayConnectionPlan({ ...input, models: [] }).ok).toBe(false);
   const explicit = buildGatewayConnectionPlan({ ...input, models: "qwen4-35b-a3b, qwen3-max" });
   expect(explicit.ok && explicit.plan.models).toEqual(["qwen4-35b-a3b", "qwen3-max"]);
   expect(buildGatewayConnectionPlan({ ...input, baseUrl: "https://another.invalid/v1" }).ok).toBe(

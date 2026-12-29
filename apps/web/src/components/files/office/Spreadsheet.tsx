@@ -14,6 +14,7 @@ import {
   type CellAddr,
 } from "@betteroffice/xlsx/headless";
 import { FileSurfaceLoading, FileSurfaceNotice } from "../fileSurfaceChrome";
+import { ZoomIndicator } from "../../preview/ZoomIndicator";
 import { useScrollableZoom } from "../../useViewerZoom";
 import type { WorkbookView } from "../officePreviewProtocol";
 import { createWorkerClient, SupersededError } from "./worker-rpc";
@@ -164,7 +165,7 @@ function SpreadsheetGrid(props: {
 }) {
   const { onNavigate, layout, engine, initialCell } = props;
   const scroller = useRef<HTMLDivElement>(null);
-  const zoom = useScrollableZoom(scroller);
+  const { zoom, reset } = useScrollableZoom(scroller);
   const canvas = useRef<HTMLCanvasElement>(null);
   const spacer = useRef<HTMLDivElement>(null);
   const columnHeaderBand = useRef<HTMLDivElement>(null);
@@ -768,6 +769,7 @@ function SpreadsheetGrid(props: {
           {notice}
         </div>
       ) : null}
+      <ZoomIndicator zoomFactor={zoom} onReset={reset} />
     </div>
   );
 }

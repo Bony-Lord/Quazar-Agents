@@ -948,6 +948,7 @@ it.effect.each(["resume", "restart", "portable"] as const)(
       yield* service.startRootRun({
         commandId: CommandId.make("resume"),
         appThread: { ...rootAppThread(threadId), workGoals: board },
+        requestContext: "Собери релиз\nПроверь Linux",
         providerSessionId: ProviderSessionId.make("session"),
         session,
         resume: kind !== "restart",

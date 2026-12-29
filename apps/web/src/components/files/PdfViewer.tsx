@@ -10,6 +10,7 @@ import { TextLayer, type PDFDocumentProxy } from "pdfjs-dist";
 import { ChevronDownIcon, ChevronUpIcon, MinusIcon, PlusIcon, ScanIcon } from "lucide-react";
 import { Input } from "~/components/ui/input";
 import { observeResize } from "~/lib/observeResize";
+import { ZoomIndicator } from "../preview/ZoomIndicator";
 import { nextViewerScale, useViewerZoom, type ZoomPoint } from "../useViewerZoom";
 import { FileSurfaceAction, FileSurfaceFailure, FileSurfaceLoading } from "./fileSurfaceChrome";
 import { readBoundedDocument } from "./readBoundedDocument";
@@ -452,70 +453,80 @@ export default function PdfViewer(props: {
           </>
         ) : null}
       </div>
-      <div
-        ref={scroll}
-        role="region"
-        aria-label={props.title}
-        tabIndex={0}
-        className="relative min-h-0 min-w-0 w-full flex-1 overflow-auto scrollbar-gutter-stable bg-muted/40"
-        onScroll={(event) => {
-          const top = event.currentTarget.scrollTop;
-          setScrollTop(top);
-          saveView(event.currentTarget);
-        }}
-        onKeyDown={(event) => {
-          if ((event.ctrlKey || event.metaKey) && event.key === "f") {
-            event.preventDefault();
-            event.stopPropagation();
-            find.current?.focus();
-          }
-        }}
-      >
-        {error ? (
-          <FileSurfaceFailure
-            message={error}
-            onRetry={() => {
-              setError(null);
-              setPdf(null);
-              setRevision((value) => value + 1);
-            }}
-          />
-        ) : !pdf ? (
-          <FileSurfaceLoading />
-        ) : (
-          <div
-            className="relative"
-            style={{
-              height: `max(${offsets.at(-1) ?? 0}px, calc(100% + ${(offsets.at(-2) ?? 16) - 16}px))`,
-              minWidth: width + 32,
-            }}
-          >
-            {visible.map(({ index, ratio }) => (
-              <div
-                key={index}
-                className="absolute bg-white shadow-sm"
-                style={
-                  {
-                    top: offsets[index],
-                    left: Math.max(16, (viewport.width - width) / 2),
-                    width,
-                    height: width * ratio,
-                    "--total-scale-factor": 1,
-                  } as CSSProperties
-                }
-              >
-                <PdfPage
-                  document={pdf}
-                  index={index}
-                  width={width}
-                  query={query}
-                  onSize={onSize}
-                  onError={setError}
-                />
-              </div>
-            ))}
-          </div>
-        )}
+      <div className="relative flex min-h-0 min-w-0 flex-1">
+        <div
+          ref={scroll}
+          role="region"
+          aria-label={props.title}
+          tabIndex={0}
+          className="min-h-0 min-w-0 w-full flex-1 overflow-auto scrollbar-gutter-stable bg-muted/40"
+          onScroll={(event) => {
+            const top = event.currentTarget.scrollTop;
+            setScrollTop(top);
+            saveView(event.currentTarget);
+          }}
+          onKeyDown={(event) => {
+            if ((event.ctrlKey || event.metaKey) && event.key === "f") {
+              event.preventDefault();
+              event.stopPropagation();
+              find.current?.focus();
+            }
+          }}
+        >
+          {error ? (
+            <FileSurfaceFailure
+              message={error}
+              onRetry={() => {
+                setError(null);
+                setPdf(null);
+                setRevision((value) => value + 1);
+              }}
+            />
+          ) : !pdf ? (
+            <FileSurfaceLoading />
+          ) : (
+            <div
+              className="relative"
+              style={{
+                height: `max(${offsets.at(-1) ?? 0}px, calc(100% + ${(offsets.at(-2) ?? 16) - 16}px))`,
+                minWidth: width + 32,
+              }}
+            >
+              {visible.map(({ index, ratio }) => (
+                <div
+                  key={index}
+                  className="absolute bg-white shadow-sm"
+                  style={
+                    {
+                      top: offsets[index],
+                      left: Math.max(16, (viewport.width - width) / 2),
+                      width,
+                      height: width * ratio,
+                      "--total-scale-factor": 1,
+                    } as CSSProperties
+                  }
+                >
+                  <PdfPage
+                    document={pdf}
+                    index={index}
+                    width={width}
+                    query={query}
+                    onSize={onSize}
+                    onError={setError}
+                  />
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+        <ZoomIndicator
+          zoomFactor={scale}
+          normalFactor={pdfPageWidth(viewport.width, pageWidth, null).scale}
+          onReset={() => {
+            changeZoom(null);
+            scroll.current?.scrollTo({ left: 0 });
+          }}
+        />
       </div>
     </div>
   );

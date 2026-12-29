@@ -40,6 +40,7 @@ import { useThreadProjection } from "../../state/entities";
 import { useEnvironmentScope } from "../../state/session";
 import { threadEnvironment } from "../../state/threads";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
+import { finishWorkGoals } from "@t3tools/shared/workGoals";
 import { interactiveHtmlDocument } from "./InteractiveHtmlBlock";
 import { WorkPanelFrame } from "./WorkPanelFrame";
 import {
@@ -81,9 +82,14 @@ export function WorkPanel({ threadRef }: { threadRef: ScopedThreadRef }) {
     reportFailure: false,
   });
   const messages = projection?.messages ?? emptyMessages;
-  const panels = panelsForThread(messages);
+
   if (!projection || projection.thread.lineage.relationshipToParent === "subagent") return null;
   const board = projection.thread.workGoals;
+  const panels = panelsForThread(
+    messages,
+    board,
+    projection.runs.find((run) => run.id === board?.runId)?.rootNodeId ?? undefined,
+  );
   const runState = workPanelRunState(projection);
   return (
     <WorkPanelView
@@ -192,7 +198,7 @@ export function WorkPanelView({
   const inputRef = useRef<HTMLInputElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const extra = Array.from(panels.values()).filter((panel) => panel.id !== registryTab);
-  const hasRegistry = !!board?.items.length;
+  const hasRegistry = !!(board?.items.length || board?.pendingRunIds?.length);
   const defaultTab = hasRegistry ? registryTab : (extra[0]?.id ?? registryTab);
   const teamLabel = ru ? "Команда" : "Team";
   const controlLabel = ru ? "Ассистент" : "Assistant";
@@ -238,14 +244,20 @@ export function WorkPanelView({
     window.addEventListener(PANEL_OPEN, reveal);
     return () => window.removeEventListener(PANEL_OPEN, reveal);
   }, [threadRef.threadId, threadRef.environmentId, storageKey, setSelected]);
-  const all = registry ? (board?.items ?? emptyTasks) : (panel?.tasks ?? emptyTasks);
-  const items = registry ? visibleGoals(board, filter) : all;
+  // A partial plan is visible immediately. Only the server can commit its revision.
+  const report = registry && board?.state === "tracking" ? panels.get(registryTab) : undefined;
+  const preview =
+    board && report && report.revision === board.revision ? finishWorkGoals(board, report) : board;
+  const stored = new Set(board?.items.map((item) => item.id));
+  const all = registry ? (preview?.items ?? emptyTasks) : (panel?.tasks ?? emptyTasks);
+  const items = registry ? visibleGoals(preview, filter) : all;
   const done = all.filter((item) => item.state === "done").length;
   const progress = (!registry ? panel?.progress : undefined) ?? workProgress(all);
   const summary = progress === null ? "" : percent(progress);
   const active = board?.state === "tracking" || board?.state === "ready";
+  const planning = registry && !!preview?.pendingRunIds?.length;
   const status = board?.state ? stateLabels[board.state][index] : ru ? "Новая цель" : "New goal";
-  const next = registry ? board?.next : panel?.next;
+  const next = registry ? preview?.next : panel?.next;
   const label =
     tab === teamTab
       ? teamLabel
@@ -289,7 +301,8 @@ export function WorkPanelView({
       : "Start work on pending goals in this chat";
   const editable = canEdit && registry;
   const blocked = all.filter((item) => item.state === "blocked").length;
-  const count = board?.items.filter((item) => item.state === "done").length ?? 0;
+  const registryItems = preview?.items ?? emptyTasks;
+  const count = registryItems.filter((item) => item.state === "done").length;
   return (
     <>
       <button
@@ -300,7 +313,12 @@ export function WorkPanelView({
         aria-label={title}
         aria-expanded={open}
         aria-description={
-          title + (hasRegistry ? " / " + status + " / " + count + "/" + board?.items.length : "")
+          title +
+          (hasRegistry
+            ? " / " +
+              status +
+              (registryItems.length ? " / " + count + "/" + registryItems.length : "")
+            : "")
         }
         data-state={board?.state}
         onContextMenu={(event) => {
@@ -311,9 +329,9 @@ export function WorkPanelView({
         }}
       >
         <ListChecksIcon size={16} />
-        {hasRegistry ? (
+        {registryItems.length ? (
           <span>
-            {count}/{board?.items.length}
+            {count}/{registryItems.length}
           </span>
         ) : extra.length ? (
           <span>{extra.length}</span>
@@ -374,7 +392,7 @@ export function WorkPanelView({
                       <strong data-work-part="none">{ru ? "Нет оценки" : "No estimate"}</strong>
                     )}
                   </div>
-                  {editable && all.length > done ? (
+                  {editable && (all.length > done || planning) ? (
                     <button
                       data-work-part="run"
                       type="button"
@@ -405,6 +423,17 @@ export function WorkPanelView({
                 {registry && board?.reason ? (
                   <p role="status" data-work-part="reason">
                     {boardReasons[board.reason][index]}
+                  </p>
+                ) : null}
+                {planning ? (
+                  <p role="status" data-work-part="reason">
+                    {active
+                      ? ru
+                        ? "Модель составляет план задач…"
+                        : "The model is planning the work…"
+                      : ru
+                        ? "План ещё не составлен."
+                        : "The plan is still pending."}
                   </p>
                 ) : null}
                 {!registry && panel?.goal ? <p data-work-part="reason">{panel.goal}</p> : null}
@@ -487,7 +516,7 @@ export function WorkPanelView({
                     <div key={item.id} data-work-part="item" data-state={item.state}>
                       <button
                         type="button"
-                        disabled={!editable || pending}
+                        disabled={!editable || pending || !stored.has(item.id)}
                         data-work-part="check"
                         aria-pressed={item.state === "done"}
                         aria-label={
@@ -512,7 +541,7 @@ export function WorkPanelView({
                       <div className="min-w-0 flex-1">
                         <div data-work-part="item-title">{item.title}</div>
                         <div data-work-part="meta">
-                          {editable ? (
+                          {editable && stored.has(item.id) ? (
                             <label data-work-part="state">
                               {goalStatus[item.state][index]}
                               <ChevronDownIcon size={11} />
@@ -544,7 +573,7 @@ export function WorkPanelView({
                         </div>
                         {item.evidence ? <p data-work-part="note">{item.evidence}</p> : null}
                       </div>
-                      {editable ? (
+                      {editable && stored.has(item.id) ? (
                         <div data-work-part="tools">
                           <button
                             type="button"
@@ -571,7 +600,7 @@ export function WorkPanelView({
                       ) : null}
                     </div>
                   ))}
-                  {!items.length ? (
+                  {!items.length && !planning ? (
                     <div data-work-part="empty">
                       <ListChecksIcon size={24} />
                       <b>

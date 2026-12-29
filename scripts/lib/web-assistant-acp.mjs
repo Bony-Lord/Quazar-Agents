@@ -7,11 +7,13 @@ import * as NodeURL from "node:url";
 import { resolveWebSite, runConfiguredWebAssistant, sites } from "./web-assistant-runner.mjs";
 import { readWebSites } from "./web-assistant-sites.mjs";
 import { webModels, webRoot } from "./web-assistant-layout.mjs";
+import { desktopWebRequest } from "./web-assistant-desktop.mjs";
 import { openWebStudio } from "./web-assistant-studio.mjs";
 import { repairWebAssistant } from "./web-assistant-repair.mjs";
 import { delegate } from "./economical-router.mjs";
 import { readWebIssue, recordWebIssue, resolveWebIssue } from "./web-assistant-issues.mjs";
 
+const embedded = Boolean(process.env.MT_WEB_AI_PIPE && process.env.MT_WEB_AI_TOKEN);
 const plainGateway = process.env.MT_CHAT_PROVIDER === "omniroute";
 const gatewayConfigPath = NodePath.join(
   NodeOS.homedir(),
@@ -102,6 +104,7 @@ async function saveSession(sessionId, session) {
       site: session.site,
       modelId: session.modelId,
       model: session.model,
+      reasoning: session.reasoning,
       previous: session.previous,
       cwd: session.cwd,
       conversationUrl: session.conversationUrl,
@@ -132,6 +135,7 @@ async function dispatch({ method, params = {} }) {
       site: selected.site,
       modelId: selected.modelId,
       model: selected.model,
+      reasoning: selected.reasoning,
       previous: "",
       cwd: params.cwd,
       active: null,
@@ -164,6 +168,7 @@ async function dispatch({ method, params = {} }) {
     session.site = selected.site;
     session.modelId = selected.modelId;
     session.model = selected.model;
+    session.reasoning = selected.reasoning;
     await saveSession(sessionId, session);
     return {};
   }
@@ -197,14 +202,26 @@ async function dispatch({ method, params = {} }) {
       if (command !== "@models") {
         notify(
           sessionId,
-          "Открываю окно сайта. После входа или разметки закройте его, чтобы продолжить в Quazar Agents.\n\n",
+          "Открываю вкладку сайта. После входа или разметки закройте её, чтобы продолжить.\n\n",
         );
-        await openWebStudio(session.site, {
-          expanded: command === "@layout",
-          conversationUrl: session.conversationUrl,
-          signal: controller.signal,
-        });
+        if (embedded)
+          await desktopWebRequest(
+            {
+              site: session.site,
+              mode: command === "@layout" ? "layout" : "open",
+              conversationUrl: session.conversationUrl,
+            },
+            controller.signal,
+          );
+        else
+          await openWebStudio(session.site, {
+            expanded: command === "@layout",
+            conversationUrl: session.conversationUrl,
+            signal: controller.signal,
+          });
       }
+      if (embedded && command === "@models")
+        await desktopWebRequest({ site: session.site, mode: "discover" }, controller.signal);
       const models = (await catalog()).filter(
         (entry) => entry.site === session.site && entry.model,
       );
@@ -253,13 +270,31 @@ async function dispatch({ method, params = {} }) {
           (error) => ({ status: "needs_help", stage: "provider", reason: error.message }),
         )
       : await withPromptAttachments(files, controller.signal, (attachments) =>
-          runConfiguredWebAssistant(session.site, input, {
-            signal: controller.signal,
-            model: session.model,
-            conversationUrl: session.conversationUrl,
-            attachments,
-          }),
-        ).catch((error) => ({ status: "needs_help", stage: "setup", reason: error.message }));
+          embedded
+            ? desktopWebRequest(
+                {
+                  mode: "turn",
+                  site: session.site,
+                  input,
+                  model: session.model,
+                  reasoning: session.reasoning,
+                  conversationUrl: session.conversationUrl,
+                  attachments,
+                },
+                controller.signal,
+              )
+            : runConfiguredWebAssistant(session.site, input, {
+                signal: controller.signal,
+                model: session.model,
+                conversationUrl: session.conversationUrl,
+                attachments,
+              }),
+        ).catch((error) => ({
+          status: "needs_help",
+          mapped: embedded,
+          stage: "setup",
+          reason: error.message,
+        }));
     const diagnosticRoot = NodePath.join(
       webRoot,
       plainGateway

@@ -277,6 +277,11 @@ it("reports the final slide at maximum scroll after page visibility changes", as
   ).toBe(false);
   await vi.waitFor(() => expect(slide.getBoundingClientRect().width).toBeGreaterThan(initial));
   expect(scroller.scrollWidth).toBeGreaterThan(scroller.clientWidth);
+  await vi.waitFor(() => {
+    const text = screen.container.querySelector("[data-zoom-indicator]")?.textContent;
+    expect(text).toMatch(/\d+%/);
+    expect(text).not.toContain("100%");
+  });
   scroller.focus();
   await userEvent.hover(scroller);
   scroller.dispatchEvent(

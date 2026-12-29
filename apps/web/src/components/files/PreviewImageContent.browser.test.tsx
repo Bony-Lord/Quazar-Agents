@@ -87,6 +87,9 @@ it("keeps the image point under the cursor and lets native scrolling and outside
     ).toBe(false),
   );
   expect(image.width).toBe(460);
+  expect(screen.container.querySelector("[data-zoom-indicator]")?.textContent).toContain("38%");
+  await userEvent.click(screen.getByRole("button", { name: "Reset zoom" }));
+  expect(image.width).toBe(368);
 });
 
 it("routes shortcuts and menu zoom by pointer across two viewers and the surrounding app", async () => {

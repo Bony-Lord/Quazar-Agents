@@ -73,6 +73,8 @@ const create = Effect.fn("test.create")(function* (threadId: ThreadId) {
   const projection = yield* orchestrator.getThreadProjection(threadId);
   assert.equal(projection.thread.workGoals?.runId, projection.runs[0]?.id);
   assert.equal(projection.thread.workGoals?.state, "tracking");
+  assert.deepEqual(projection.thread.workGoals?.items, []);
+  assert.deepEqual(projection.thread.workGoals?.pendingRunIds, [projection.runs[0]!.id]);
   return orchestrator;
 });
 
@@ -208,23 +210,27 @@ it.effect(
       assert.lengthOf(after.runs, 2);
       assert.deepEqual(
         after.thread.workGoals?.items.map((item) => item.title),
-        ["Собери и проверь", "Сверь хеши"],
+        ["Release"],
       );
+      assert.deepEqual(after.thread.workGoals?.pendingRunIds, [after.runs[1]!.id]);
       assert.equal(after.thread.workGoals?.runId, after.runs[1]?.id);
       assert.equal(after.thread.workGoals?.continuations, 0);
       assert.equal(after.thread.workGoals?.items[0]?.progress, 40);
     }).pipe(Effect.provide(layer)),
 );
 
-it.effect("keeps open goals visible after three empty reports without creating a fourth run", () =>
-  Effect.gen(function* () {
-    const threadId = ThreadId.make("goals:stall");
-    yield* create(threadId);
-    yield* complete(threadId, "none");
-    yield* complete(threadId, "none");
-    const held = yield* complete(threadId, "none");
-    assert.lengthOf(held.runs, 3);
-    assert.equal(held.thread.workGoals?.reason, "stalled");
-    assert.equal(held.thread.workGoals?.items[0]?.state, "working");
-  }).pipe(Effect.provide(layer)),
+it.effect(
+  "keeps unplanned runs recoverable after three empty reports without inventing goals",
+  () =>
+    Effect.gen(function* () {
+      const threadId = ThreadId.make("goals:stall");
+      yield* create(threadId);
+      yield* complete(threadId, "none");
+      yield* complete(threadId, "none");
+      const held = yield* complete(threadId, "none");
+      assert.lengthOf(held.runs, 3);
+      assert.equal(held.thread.workGoals?.reason, "stalled");
+      assert.deepEqual(held.thread.workGoals?.items, []);
+      assert.deepEqual(held.thread.workGoals?.pendingRunIds, [held.runs[0]!.id]);
+    }).pipe(Effect.provide(layer)),
 );

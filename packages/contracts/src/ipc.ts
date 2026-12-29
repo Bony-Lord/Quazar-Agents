@@ -1345,6 +1345,11 @@ export const DesktopWebChatRequest = Schema.Union([
   }),
   Schema.Struct({ mode: Schema.Literal("sites"), profileId: webProfileId }),
   Schema.Struct({
+    mode: Schema.Literal("privacy"),
+    profileId: webProfileId,
+    remember: Schema.Boolean,
+  }),
+  Schema.Struct({
     mode: Schema.Literal("addSite"),
     profileId: webProfileId,
     name: webSiteName,
@@ -1365,6 +1370,7 @@ export const DesktopWebChatSite = Schema.Struct({
 });
 export type DesktopWebChatSite = typeof DesktopWebChatSite.Type;
 export const DesktopWebChatResult = Schema.Struct({
+  remember: Schema.optionalKey(Schema.Boolean),
   changed: Schema.Boolean,
   selected: Schema.optionalKey(customWebSiteId),
   sites: Schema.optionalKey(Schema.Array(DesktopWebChatSite)),

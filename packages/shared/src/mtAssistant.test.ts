@@ -12,6 +12,7 @@ import {
 } from "./agentWorkProfiles.ts";
 import {
   assistantToggles,
+  assistantProductMap,
   assistantPages,
   assistantSnapshot,
   matchesAssistantPatch,
@@ -22,6 +23,20 @@ import {
 const decodePatch = Schema.decodeSync(ServerSettingsPatch);
 
 describe("Quazar Assistant", () => {
+  it("adds a bounded route and source map for the requested controls without copying input", () => {
+    const guide = mtAssistantInstructions(
+      DEFAULT_SERVER_SETTINGS,
+      "win32",
+      false,
+      "где лимиты API и режим без сна? private-request",
+    );
+    expect(guide).toContain("ProviderSettingsPanel.tsx");
+    expect(guide).toContain("KeepAwake.ts");
+    expect(guide).not.toContain("private-request");
+    expect(assistantProductMap("добавить сайт и разметку")).toContain("WebChatControls.tsx");
+    expect(assistantProductMap("hello")).toBe("");
+    expect(assistantProductMap("api web sleep agent zoom goal").length).toBeLessThan(1600);
+  });
   it("is opt-in and may be combined with every project work mode", () => {
     const all = AGENT_WORK_PROFILES.map(({ id }) => id);
     const patch = decodePatch({ agentWorkModes: all });

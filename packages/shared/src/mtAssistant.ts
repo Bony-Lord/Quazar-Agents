@@ -83,10 +83,49 @@ export function matchesAssistantPatch(
   return (Object.keys(expected) as AssistantKey[]).every((key) => settings[key] === expected[key]);
 }
 
+// Ship the product map with the assistant. Match locally, never echo a prompt,
+// machine path, account name, provider configuration or credential into it.
+const productHelp = [
+  [
+    /модел|провайдер|аккаунт|подписк|лимит|тариф|provider|model|account|api|quota|limit|sharing/iu,
+    "Settings > Providers and models (providers). Add provider for a connection, Add account for another login. Group by Subscription or Connection, include hidden accounts to restore one. /model opens the picker and refreshes catalogs. A catalog entry does not prove access. Check project enablement, account and usage before routing. Source: settings/ProviderSettingsPanel.tsx, settings/GatewaySettings.tsx, chat/ModelPickerContent.tsx, usage/accountGrouping.ts.",
+  ],
+  [
+    /web|сайт|браузер|веб|разметк|инкогнито|browser|layout|cookie/iu,
+    "Web AI: select the account and site, Open to sign in, Layout to map controls and read models. Verify the intended profile. Browser settings and Computer use permissions are separate. Source: chat/WebChatControls.tsx, scripts/lib/web-assistant-layout.mjs.",
+  ],
+  [
+    /сон|сна|усну|энерг|фон|power|awake|sleep|background/iu,
+    "General > Background activity. keepAwakeWhileAgentsWork is host-scoped, active during work with a grace period. Display blanking, closing the lid and manual sleep are separate. Source: settings/SettingsPanels.tsx, apps/server/src/background/KeepAwake.ts.",
+  ],
+  [
+    /целе|цел[ьи]|задач|реестр|панел|профил|режим|persistent|work mode|panel|goal|project/iu,
+    "Composer > Work modes > Project or Persistent. The work panel has goals, pause/resume and assistant controls. Completion requires evidence. Source: chat/AgentWorkProfilePicker.tsx, chat/WorkPanel.tsx, packages/shared/src/workGoals.ts.",
+  ],
+  [
+    /навык|скилл|skill|агент|agent|команд/iu,
+    "Settings > Skills (skills) manages built-in skill priority and availability. Work profiles are separate from sign-in and model options. Source: settings/AgentPreferences.tsx, packages/shared/src/builtInSkills.ts.",
+  ],
+  [
+    /масштаб|шрифт|цвет|оформлен|zoom|theme|font|shortcut|клавиш/iu,
+    "Appearance (appearance) controls visual preferences. Check the focused zoom surface and Keybindings (keybindings) before changing settings. Source: settings/SettingsPanels.tsx.",
+  ],
+] as const;
+
+export function assistantProductMap(request: string) {
+  const relevant = productHelp.filter(([match]) => match.test(request.slice(-5000))).slice(0, 3);
+  if (!relevant.length) return "";
+  return [
+    "Quazar Agents navigation for this build. Component paths are relative to apps/web/src/components unless rooted at apps, packages or scripts. Use sources only in a verified Quazar Agents checkout. Check the live client for version differences.",
+    ...relevant.map(([, text]) => text),
+  ].join("\n");
+}
+
 export function mtAssistantInstructions(
   settings: ServerSettings,
   platform: string,
   project: boolean,
+  request = "",
 ) {
   const overview = {
     host: platform,
@@ -98,6 +137,7 @@ export function mtAssistantInstructions(
     backgroundActivity: settings.backgroundActivity.profile,
   };
   return [
+    assistantProductMap(request),
     "Quazar Agents settings at turn start " +
       JSON.stringify(overview) +
       ". Server and client may be different devices. Check available tools before acting.",
@@ -110,5 +150,7 @@ export function mtAssistantInstructions(
     "open selects a Settings page: " +
       Object.keys(assistantPages).join(", ") +
       ". For other changes use the relevant page with short steps or authorized first-party tools. Verify writes, preserve unrelated preferences. Use Work modes in the composer for Persistent, Project and Quazar Assistant. The work panel holds goals and assistant controls. Enabling this mode does not turn on the microphone or desktop access.",
-  ].join("\n");
+  ]
+    .filter(Boolean)
+    .join("\n");
 }

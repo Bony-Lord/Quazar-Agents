@@ -62,6 +62,7 @@ export function readInstanceCustomModels(
 }
 
 export interface AppModelOption {
+  access?: ServerProvider["models"][number]["access"];
   slug: string;
   name: string;
   shortName?: string;
@@ -114,6 +115,8 @@ function toAppModelOption(
   if (model.subProvider) option.subProvider = model.subProvider;
   if (model.aliases) option.aliases = model.aliases;
   if (model.badge) option.badge = model.badge;
+  if (model.access) option.access = model.access;
+  if (model.access === "denied") option.isUnavailable = true;
   if (model.isDefault) option.isDefault = true;
   if (model.isLegacy) option.isLegacy = true;
   return option;
@@ -187,7 +190,9 @@ function getAppModelOptions(
   );
 
   const defaultInstanceId = defaultInstanceIdForDriver(provider);
-  const customModels = readInstanceCustomModels(settings, defaultInstanceId, provider);
+  const customModels = rawModels.some((model) => model.access !== undefined)
+    ? []
+    : readInstanceCustomModels(settings, defaultInstanceId, provider);
   for (const entry of normalizeCustomModelEntries(customModels, builtInModelSlugs)) {
     if (seen.has(entry.slug)) {
       continue;
@@ -228,7 +233,10 @@ export function getAppModelOptionsForInstance(
     ),
   );
 
-  const customModels = readInstanceCustomModels(settings, entry.instanceId, entry.driverKind);
+  // A direct API snapshot owns its catalog. Saved rows are a bootstrap cache, not extra models.
+  const customModels = entry.models.some((model) => model.access !== undefined)
+    ? []
+    : readInstanceCustomModels(settings, entry.instanceId, entry.driverKind);
   for (const custom of normalizeCustomModelEntries(customModels, builtInModelSlugs)) {
     if (seen.has(custom.slug)) {
       continue;

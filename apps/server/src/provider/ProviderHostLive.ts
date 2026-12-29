@@ -1,3 +1,6 @@
+// @effect-diagnostics nodeBuiltinImport:off -- Only the bundled Web AI child receives a profile-scoped local capability.
+import * as NodeCrypto from "node:crypto";
+import { isWebChatInstance } from "@t3tools/contracts";
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
 import { ProviderCredentialError } from "@t3tools/provider-core/server/errors";
 import * as Digest from "effect/crypto/Digest";
@@ -55,7 +58,23 @@ export const layer = Layer.effect(
     const lifecycleEvents = yield* Effect.serviceOption(
       ServerLifecycleEvents.ServerLifecycleEvents,
     );
+    const chat = config.desktopWebChat;
     return ProviderHost.ProviderHost.of({
+      ...(chat
+        ? {
+            webChat: (profileId: string) =>
+              isWebChatInstance(profileId)
+                ? {
+                    pipe: chat.pipe,
+                    script: chat.script,
+                    runtime: chat.runtime,
+                    token: NodeCrypto.createHmac("sha256", chat.secret)
+                      .update(profileId)
+                      .digest("hex"),
+                  }
+                : undefined,
+          }
+        : {}),
       ...(desktopMcp === undefined ? {} : { desktopMcp }),
       paths: {
         cwd: config.cwd,

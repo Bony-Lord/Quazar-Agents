@@ -1,3 +1,4 @@
+import { setWebChatWindow } from "../webChat/endpoint.ts";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -1249,6 +1250,7 @@ export const make = Effect.gen(function* () {
 
     // Desktop IPC only answers the main window, so register it before its renderer can call in.
     yield* electronWindow.setMain(window);
+    setWebChatWindow(window);
     const pendingUrl = takePendingDesktopProtocolUrl();
     if (pendingUrl !== null) {
       currentLoadUrl = pendingUrl;

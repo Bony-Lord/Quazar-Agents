@@ -251,6 +251,15 @@ it("zooms the terminal font under the pointer without resizing Quazar Agents or 
   });
   expect(reset.defaultPrevented).toBe(true);
   expect(fixture.setFont.mock.lastCall?.[0].size).toBe(base);
+  await act(async () => {
+    viewport.dispatchEvent(
+      new WheelEvent("wheel", { bubbles: true, cancelable: true, ctrlKey: true, deltaY: -100 }),
+    );
+  });
+  expect(fixture.setFont.mock.lastCall?.[0].size).toBeGreaterThan(base);
+  expect(document.querySelector("[data-zoom-indicator]")?.textContent).toMatch(/\d+%/);
+  await userEvent.click(_screen.getByRole("button", { name: "Reset zoom" }));
+  expect(fixture.setFont.mock.lastCall?.[0].size).toBe(base);
   const number = new KeyboardEvent("keydown", { key: "0", bubbles: true, cancelable: true });
   viewport.dispatchEvent(number);
   expect(number.defaultPrevented).toBe(false);

@@ -1,5 +1,6 @@
 import { createElement } from "react";
 import { expect, it, vi } from "vite-plus/test";
+import { userEvent } from "vite-plus/test/browser";
 import JSZip from "jszip";
 import "~/index.css";
 import { act, render } from "../../../../test/render";
@@ -253,6 +254,7 @@ it("requests current dimensions after resizing and scrolling away and back befor
     expect(getComputedStyle(root).zoom).toBe("1.25");
     expect(Math.abs(canvas.getBoundingClientRect().width - rect.width)).toBeLessThan(2);
   });
+  expect(screen.container.querySelector("[data-zoom-indicator]")?.textContent).toContain("125%");
   const point = { ...pointer, clientX: rect.left + 131 * 1.25, clientY: rect.top + 51 * 1.25 };
   await act(() => {
     root.dispatchEvent(new PointerEvent("pointerdown", point));
@@ -262,4 +264,6 @@ it("requests current dimensions after resizing and scrolling away and back befor
     expect(root.getAttribute("aria-activedescendant")).toBe("office-cell-1-0"),
   );
   expect(onError).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole("button", { name: "Reset zoom" }));
+  expect(getComputedStyle(root).zoom).toBe("1");
 });

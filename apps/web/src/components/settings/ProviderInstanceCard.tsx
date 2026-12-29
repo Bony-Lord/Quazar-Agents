@@ -71,6 +71,7 @@ import {
   seedRowsDraft,
 } from "./ProviderSettingsForm";
 import { ProviderModelsSection } from "./ProviderModelsSection";
+import { ModelReplyChecks } from "./ModelReplyChecks";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { ProviderAccentColorPicker } from "./ProviderAccentColorPicker";
 import { RedactedSensitiveText } from "./RedactedSensitiveText";
@@ -1572,6 +1573,19 @@ export function ProviderInstanceCard({
               Model preferences and custom models are saved on the selected environment and shared
               across connected devices.
             </p>
+            {enabled &&
+            !readOnly &&
+            environmentId &&
+            liveProvider?.models.some((model) => model.access !== undefined) &&
+            instance.config &&
+            typeof instance.config === "object" &&
+            "directChat" in instance.config &&
+            instance.config.directChat &&
+            typeof instance.config.directChat === "object" &&
+            "service" in instance.config.directChat &&
+            instance.config.directChat.service !== "gigachat" ? (
+              <ModelReplyChecks environmentId={environmentId} provider={liveProvider} />
+            ) : null}
             <ProviderModelsSection
               canManageCustomModels={!readOnly}
               canWritePreferences={canWriteSettings}

@@ -32,7 +32,9 @@ it("reports SAMP account dollars and per-model requests on success without expos
       reports.push(report);
     },
   });
-  expect(await complete({ model: "grok-chat-fast", messages: [] })).toBe("ok");
+  expect(
+    await complete({ model: "grok-chat-fast", messages: [{ role: "user", content: "ping" }] }),
+  ).toBe("ok");
   expect(reports).toEqual([
     expect.objectContaining({
       windows: expect.arrayContaining([
@@ -74,7 +76,10 @@ it("propagates a model token reset on HTTP 429 without resending the request", a
       reports.push(report);
     },
   });
-  const failure = await complete({ model: "test-model", messages: [] }).catch(directChatError);
+  const failure = await complete({
+    model: "test-model",
+    messages: [{ role: "user", content: "ping" }],
+  }).catch(directChatError);
   expect(failure).toMatchObject({
     data: { resetAt: expect.stringMatching(/Z$/), modelLimit: true },
   });

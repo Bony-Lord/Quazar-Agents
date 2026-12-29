@@ -12,7 +12,7 @@ export const OMNIROUTE_GATEWAY_BASE_URL = `${OMNIROUTE_GATEWAY_ORIGIN}/v1`;
 export const LOCAL_OPENAI_COMPATIBLE_BASE_URL = "http://127.0.0.1:1234/v1";
 
 export const REMOTE_GATEWAYS = {
-  samp: { label: "SAMP · DotAi", url: "https://api.samp.team/v1" },
+  samp: { label: "SAMP", url: "https://api.samp.team/v1" },
   "openrouter-free": { label: "OpenRouter · Free", url: "https://openrouter.ai/api/v1" },
   "cloud-ru": {
     label: "Cloud.ru · GigaChat и другие",
@@ -30,34 +30,6 @@ export const REMOTE_GATEWAYS = {
   openai: { label: "OpenAI", url: "https://api.openai.com/v1" },
   openrouter: { label: "OpenRouter · полный каталог", url: "https://openrouter.ai/api/v1" },
   custom: { label: "Свой сервер", url: "" },
-} as const;
-// Starter catalog, not a live availability, pricing or subscription claim.
-// Explicit model IDs always take priority over a preset.
-export const SAMP_MODELS = [
-  "deepseek-v4.1-flash-1017",
-  "glm-5.3",
-  "glm-5.3-flash",
-  "deepseek-v4-flash",
-  "grok-chat-fast",
-  "grok-4.7",
-] as const;
-const sampB = (SAMP_MODELS as readonly string[]).concat(
-  "deepseek-v4.1-flash-1214",
-  "gpt-6.1-sol",
-  "gpt-6.2-sol",
-  "gpt-6-luna",
-  "gemini-4-argon",
-  "gemini-4-carbon",
-  "gemini-4-hydrogen",
-  "kimi-k3.1-pro",
-  "subq-savant-1.4",
-);
-const sampA = sampB.concat("gpt-6-astra", "claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5");
-export const SAMP_MODEL_TIERS = {
-  C: SAMP_MODELS,
-  B: sampB,
-  A: sampA,
-  S: sampA.concat("claude-fable-5-2", "gpt-6.3-astra", "gpt-6.2-astra"),
 } as const;
 export type GatewayServiceId = keyof typeof REMOTE_GATEWAYS;
 export const gatewayServices = Object.keys(REMOTE_GATEWAYS) as GatewayServiceId[];
@@ -108,6 +80,7 @@ export function freeCatalogService(instance: ProviderInstanceConfig | undefined)
 }
 
 export const DirectChatApi = Schema.Struct({
+  catalog: Schema.optionalKey(Schema.Literals(["automatic", "manual"])),
   service: Schema.Literals(["kilo", "zen", "gigachat", "loopback", ...gatewayServices]),
   baseUrl: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(2048))),
 });
@@ -335,14 +308,15 @@ export function resolveGatewayPresetEndpoint(
       endpoint: { ...normalized.endpoint, baseUrl: OMNIROUTE_GATEWAY_BASE_URL },
     };
   }
-  const path = normalized.endpoint.baseUrl.slice(normalized.endpoint.origin.length);
+  const baseUrl = normalized.endpoint.baseUrl.replace(/\/(?:models?|chat\/completions)$/iu, "");
+  const path = baseUrl.slice(normalized.endpoint.origin.length);
   if (path === "") {
     return {
       ok: true,
       endpoint: { ...normalized.endpoint, baseUrl: `${normalized.endpoint.origin}/v1` },
     };
   }
-  return normalized;
+  return { ok: true, endpoint: { ...normalized.endpoint, baseUrl } };
 }
 
 /** Splits comma- or newline-separated model ids, dropping blanks and duplicates. */
@@ -422,6 +396,7 @@ function isAbsolutePath(value: string): boolean {
 }
 
 export interface GatewayConnectionInput {
+  readonly catalog?: "automatic" | "manual";
   readonly presetId: GatewayPresetId;
   readonly direct?: boolean;
   readonly accountId?: string;
@@ -507,12 +482,7 @@ export function buildGatewayConnectionPlan(input: GatewayConnectionInput): Gatew
   if ((remote || preset.id === "gigachat") && (!key || /[\s\x00-\x1f{}"]/u.test(key)))
     return { ok: false, error: "Enter the API key for this account." };
   const models = gatewayModelIds(
-    input.models ??
-      (preset.id === "gigachat"
-        ? GIGACHAT_PERSONAL_MODELS
-        : serviceId === "samp"
-          ? SAMP_MODELS
-          : []),
+    input.models ?? (preset.id === "gigachat" ? GIGACHAT_PERSONAL_MODELS : []),
   );
   if (
     (remote || preset.id === "local-openai-compatible" || preset.id === "gigachat") &&
@@ -528,6 +498,7 @@ export function buildGatewayConnectionPlan(input: GatewayConnectionInput): Gatew
   if (preset.id === "gigachat" || (input.direct && preset.transport === "opencode")) {
     const personal = preset.id === "gigachat";
     const directChat: DirectChatApi = {
+      ...(input.catalog ? { catalog: input.catalog } : {}),
       service: personal ? "gigachat" : remote ? serviceId : "loopback",
       baseUrl: endpoint.endpoint.baseUrl,
     };

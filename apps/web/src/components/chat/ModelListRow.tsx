@@ -1,5 +1,9 @@
-import { uiFormat } from "~/i18n/uiText";
-import { type ProviderDriverKind, type ProviderInstanceId } from "@t3tools/contracts";
+import { uiFormat, uiText } from "~/i18n/uiText";
+import {
+  type GatewayModelAccess,
+  type ProviderDriverKind,
+  type ProviderInstanceId,
+} from "@t3tools/contracts";
 import { memo } from "react";
 import { CheckIcon, ExternalLinkIcon, StarIcon, RouteIcon } from "lucide-react";
 import { getDisplayModelName } from "./providerIconUtils";
@@ -35,6 +39,7 @@ export const ModelListRow = memo(function ModelListRow(props: {
   showNewBadge?: boolean;
   isHandoff?: boolean;
   unavailable?: boolean;
+  access?: GatewayModelAccess | undefined;
   jumpLabel?: string | null;
   disabledReason?: string | null;
   onToggleFavorite: (instanceId: ProviderInstanceId, slug: string) => void;
@@ -148,9 +153,22 @@ export const ModelListRow = memo(function ModelListRow(props: {
               Handoff
             </span>
           ) : null}
+          {props.access && props.access !== "denied" ? (
+            <Badge variant="outline" size="sm">
+              {uiText(
+                props.access === "available"
+                  ? "Available"
+                  : props.access === "reachable"
+                    ? "Metadata only"
+                    : props.access === "limited"
+                      ? "Rate limited"
+                      : "Not checked",
+              )}
+            </Badge>
+          ) : null}
           {props.unavailable ? (
             <Badge variant="outline" size="sm">
-              Unavailable
+              {uiText("Unavailable")}
             </Badge>
           ) : null}
         </div>

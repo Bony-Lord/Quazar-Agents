@@ -219,6 +219,25 @@ describe("scoped default model selections", () => {
 });
 
 describe("instance-scoped model selection", () => {
+  it("uses the current API snapshot, including denied models, without resurrecting a saved list", () => {
+    const source = provider({
+      provider: ProviderDriverKind.make("acpRegistry"),
+      instanceId: "claude_openrouter",
+      models: ["new", "revoked"],
+    });
+    const entry = deriveProviderInstanceEntries([
+      {
+        ...source,
+        models: source.models.map((m) => ({
+          ...m,
+          access: m.slug === "new" ? ("reachable" as const) : ("denied" as const),
+        })),
+      },
+    ])[0]!;
+    const items = getAppModelOptionsForInstance(settingsWithProviderInstances(), entry);
+    expect(items.map((m) => m.slug)).toEqual(["new", "revoked"]);
+    expect(items[1]).toMatchObject({ access: "denied", isUnavailable: true });
+  });
   it("keeps custom models on the provider instance that declared them", () => {
     const providers = [
       provider({

@@ -8,7 +8,12 @@ import * as Stdio from "effect/Stdio";
 import * as Stream from "effect/Stream";
 import * as Schema from "effect/Schema";
 import * as Option from "effect/Option";
-import { createAgent, createChatCompletion, directChatError } from "./directChat.ts";
+import {
+  type ModelAccessHandler,
+  createAgent,
+  createChatCompletion,
+  directChatError,
+} from "./directChat.ts";
 import type { DirectChatUsageHandler } from "./directChatUsage.ts";
 
 /** Reuse the normal ACP turn lifecycle without a subprocess, port, or credential-bearing config file. */
@@ -17,6 +22,7 @@ export function directChatClient(input: {
   readonly api: DirectChatApi;
   readonly key?: string;
   readonly onUsage?: DirectChatUsageHandler;
+  readonly onAccess?: ModelAccessHandler;
   readonly fetch?: (url: string, init: RequestInit) => Promise<Response>;
 }) {
   return (options: AcpClient.AcpClientOptions) =>
@@ -34,6 +40,7 @@ export function directChatClient(input: {
         };
         const agent = createAgent({
           models: input.models,
+          ...(input.onAccess ? { onAccess: input.onAccess } : {}),
           complete: createChatCompletion({
             ...input.api,
             ...(input.key ? { key: input.key } : {}),

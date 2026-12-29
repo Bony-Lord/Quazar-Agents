@@ -1,9 +1,9 @@
 import type {
-  ProviderUsageLimitsUpdate,
   ServerProviderResetCredits,
   ServerProviderUsageLimits,
   ServerProviderUsageWindow,
 } from "@t3tools/contracts";
+import type { ProviderUsageLimitsReport } from "@t3tools/provider-core/server/snapshot";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import type * as CodexErrors from "effect-codex-app-server/errors";
@@ -153,10 +153,50 @@ export function codexRateLimitsToLimits(input: {
   };
 }
 
+export function codexPlanLabel(planType: string | null | undefined): string | undefined {
+  switch (planType) {
+    case "free":
+      return "ChatGPT Free Subscription";
+    case "go":
+      return "ChatGPT Go Subscription";
+    case "plus":
+      return "ChatGPT Plus Subscription";
+    case "pro":
+      return "ChatGPT Pro 200 Subscription";
+    case "prolite":
+      return "ChatGPT Pro 100 Subscription";
+    case "promax":
+      return "ChatGPT Pro 500 Subscription";
+    case "self_serve_business_prolite":
+      return "ChatGPT Business Premium Subscription";
+    case "team":
+    case "self_serve_business_usage_based":
+    case "business":
+      return "ChatGPT Business Subscription";
+    case "ent26":
+    case "enterprise_cbp_automation":
+    case "enterprise_cbp_usage_based":
+    case "enterprise":
+      return "ChatGPT Enterprise Subscription";
+    case "edu":
+    case "edu_plus":
+    case "edu_pro":
+      return "ChatGPT Edu Subscription";
+    case "unknown":
+      return "ChatGPT Subscription";
+    default:
+      return undefined;
+  }
+}
+
+export function reportedCodexPlan(plan: string | null | undefined): string | undefined {
+  return plan && plan !== "unknown" && codexPlanLabel(plan) ? plan : undefined;
+}
+
 export function codexRateLimitsToUpdate(
   snapshot: CodexRateLimitSnapshot,
   previous?: CodexRateLimitSnapshot,
-): ProviderUsageLimitsUpdate | undefined {
+): Pick<ProviderUsageLimitsReport, "windows" | "authLabel"> | undefined {
   const previousWindows = previous ? codexRateLimitsToWindows(previous) : [];
   // Token ticks repeat session-cached limits that may predate an account probe or reset.
   const windows = codexRateLimitsToWindows(snapshot).filter((window) => {
@@ -169,7 +209,15 @@ export function codexRateLimitsToUpdate(
       existing.windowDurationMins !== window.windowDurationMins
     );
   });
-  return windows.length > 0 ? { windows } : undefined;
+  if (windows.length === 0) return undefined;
+  // A first or repeated session snapshot can be older than a full usage probe.
+  const plan = reportedCodexPlan(snapshot.planType);
+  const oldPlan = reportedCodexPlan(previous?.planType);
+  const label =
+    (!snapshot.limitId || snapshot.limitId === "codex") && oldPlan && oldPlan !== plan
+      ? codexPlanLabel(plan)
+      : undefined;
+  return { windows, ...(label ? { authLabel: label } : {}) };
 }
 
 export function codexRateLimitsFailureMessage(error: CodexErrors.CodexAppServerError): string {

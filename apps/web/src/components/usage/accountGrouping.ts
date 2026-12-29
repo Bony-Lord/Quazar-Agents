@@ -55,8 +55,8 @@ const plans: Readonly<Record<string, string>> = {
   edu_pro: "Edu Pro",
 };
 function planOf(provider: ServerProvider | undefined) {
-  const raw = provider?.codexStatus?.account?.planType?.trim().toLowerCase();
-  if (raw && Object.hasOwn(plans, raw)) return "ChatGPT " + plans[raw];
+  if (!provider || provider.auth.status === "unauthenticated") return undefined;
+  // Usage updates can replace the label between full account refreshes.
   const label = provider?.auth.label?.trim().replace(/\s+subscription$/iu, "");
   if (
     label &&
@@ -65,7 +65,8 @@ function planOf(provider: ServerProvider | undefined) {
     )
   )
     return label;
-  return undefined;
+  const raw = provider.codexStatus?.account?.planType?.trim().toLowerCase();
+  return raw && Object.hasOwn(plans, raw) ? "ChatGPT " + plans[raw] : undefined;
 }
 
 export function accountLabels(
@@ -74,7 +75,7 @@ export function accountLabels(
   source?: ServerProvider,
 ) {
   const subscription =
-    planOf(provider) ?? planOf(source) ?? uiText(tiers[instance?.accountTier ?? "unknown"]);
+    planOf(source) ?? planOf(provider) ?? uiText(tiers[instance?.accountTier ?? "unknown"]);
   const driver = provider?.driver ?? instance?.driver;
   const config = instance?.config && typeof instance.config === "object" ? instance.config : {};
   const setup = "setupMode" in config ? config.setupMode : undefined;

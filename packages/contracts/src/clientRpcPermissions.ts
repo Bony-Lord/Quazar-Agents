@@ -88,6 +88,15 @@ export function clientRpcRequiredScopes(
   method: string,
   input: unknown,
 ): readonly AuthEnvironmentScope[] {
+  if (
+    method === WS_METHODS.serverRefreshProviders &&
+    input !== null &&
+    typeof input === "object" &&
+    "checkModelIds" in input &&
+    input.checkModelIds !== undefined
+  ) {
+    return [AuthOrchestrationReadScope, AuthProvidersManageScope, AuthOrchestrationOperateScope];
+  }
   if (method === WS_METHODS.gitPreparePullRequestThread && input !== undefined) {
     const payload = decodePrepareThread(input);
     if (payload.mode === "worktree" && payload.threadId !== undefined)

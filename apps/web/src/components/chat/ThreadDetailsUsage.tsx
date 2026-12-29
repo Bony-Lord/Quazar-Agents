@@ -21,6 +21,7 @@ import { formatContextWindowTokens } from "../../lib/contextWindow";
 import { cn } from "../../lib/utils";
 import { formatUpcomingTimestamp } from "../../timestampFormat";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { UsageRingMark } from "../usage/UsageRingMark";
 import { formatContextWindowCompactionMessage } from "./compaction.logic";
 import { ThreadDetailsSection } from "./ThreadDetailsSection";
 
@@ -65,18 +66,26 @@ export function ThreadDetailsUsage({
       title="Usage limits"
       showHeading={false}
     >
-      <div className="grid grid-cols-[auto_minmax(3rem,1fr)_auto] gap-x-3 text-xs">
-        {notice ? (
-          <UsageRow
-            label="Limits"
-            fill={null}
-            tone={null}
-            value="Unavailable"
-            tooltip={<span className="text-foreground">{notice}</span>}
-          />
-        ) : (
-          limits.windows.map((window) => <LimitRow key={window.id} window={window} now={now} />)
-        )}
+      {/* One ring for the group; the rows keep the numbers, never a bar per row. */}
+      <div className="flex items-start gap-3">
+        <UsageRingMark
+          windows={limits.windows}
+          now={now}
+          exhausted={limits.windows.some((window) => window.observedUntil !== undefined)}
+        />
+        <div className="min-w-0 flex-1 grid grid-cols-[auto_minmax(3rem,1fr)_auto] gap-x-3 text-xs">
+          {notice ? (
+            <UsageRow
+              label="Limits"
+              fill={null}
+              tone={null}
+              value="Unavailable"
+              tooltip={<span className="text-foreground">{notice}</span>}
+            />
+          ) : (
+            limits.windows.map((window) => <LimitRow key={window.id} window={window} now={now} />)
+          )}
+        </div>
       </div>
     </ThreadDetailsSection>
   );
@@ -152,7 +161,7 @@ function LimitRow({
   return (
     <UsageRow
       label={window.label}
-      fill={left}
+      fill={null}
       tone={left <= 10 ? "error" : left <= 20 ? "warning" : null}
       value={`${left}%`}
       ariaValue={`${left}% left`}

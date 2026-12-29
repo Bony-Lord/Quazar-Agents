@@ -265,3 +265,50 @@ it("reports native quota only for an OpenAI login on a native route", () => {
   assert.strictEqual(codexCustomEndpoint({ openai_base_url: "https://chatgpt.com/x" }), undefined);
   assert.strictEqual(codexCustomEndpoint({}), undefined);
 });
+
+it("prefers the current subscription over a cached login and tolerates missing plans", () => {
+  for (const [cached, reported, expected] of [
+    ["plus", "free", "free"],
+    ["free", "plus", "plus"],
+    ["pro", "unknown", "pro"],
+    ["team", "unrecognized", "team"],
+    ["plus", null, "plus"],
+  ] as const) {
+    const status = mapCodexStatus({
+      account: {
+        account: { type: "chatgpt", email: "a@example.test", planType: cached },
+        requiresOpenaiAuth: true,
+      },
+      rateLimits: { snapshot: { planType: reported }, resetCredits: null },
+      version: "1.0.0",
+      models: [],
+      skills: [],
+    });
+    assert.strictEqual(status.account?.planType, expected);
+  }
+});
+
+it("uses the account quota instead of taking the subscription from a model-specific window", () => {
+  const snapshot = {
+    account: {
+      account: { type: "chatgpt", email: "a@example.test", planType: "plus" },
+      requiresOpenaiAuth: true,
+    },
+    rateLimits: {
+      snapshot: { limitId: "codex_bengalfox", planType: "pro" },
+      rateLimitsByLimitId: { codex: { planType: "free" } },
+      resetCredits: null,
+    },
+    version: "1.0.0",
+    models: [],
+    skills: [],
+  } satisfies CodexAppServerProviderSnapshot;
+  assert.strictEqual(mapCodexStatus(snapshot).account?.planType, "free");
+  assert.strictEqual(
+    mapCodexStatus({
+      ...snapshot,
+      rateLimits: { ...snapshot.rateLimits, rateLimitsByLimitId: {} },
+    }).account?.planType,
+    "plus",
+  );
+});

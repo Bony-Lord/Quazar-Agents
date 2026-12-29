@@ -7,6 +7,7 @@ import {
 } from "../../lib/windowControlsOverlay";
 
 import { AttachmentImage } from "../media/AttachmentImage";
+import { ZoomIndicator } from "../preview/ZoomIndicator";
 import { nextViewerScale, useViewerZoom } from "../useViewerZoom";
 
 const MAX_ZOOM = 8;
@@ -145,7 +146,7 @@ export function ZoomableImage({
   );
 
   return (
-    <div className="min-w-0">
+    <div className="relative min-w-0">
       <div
         ref={viewportRef}
         role="region"
@@ -234,6 +235,7 @@ export function ZoomableImage({
           onError={onError}
         />
       </div>
+      <ZoomIndicator zoomFactor={zoom} onReset={() => changeZoom(1)} />
       <span className="sr-only" aria-live="polite">
         {Math.round(zoom * 100)}% zoom
       </span>

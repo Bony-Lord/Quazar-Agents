@@ -18,6 +18,7 @@ export * from "./provider.ts";
 export * from "./providerAccountLogin.ts";
 export * from "./providerInstance.ts";
 export * from "./gatewayPresets.ts";
+export * from "./gatewayCatalog.ts";
 export * from "./providerSetup.ts";
 export * from "./providerRuntime.ts";
 export * from "./providerUsageLimits.ts";

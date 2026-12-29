@@ -1,4 +1,4 @@
-import { DIRECT_CHAT_FAILURE } from "./directChat.ts";
+import { DIRECT_CHAT_FAILURE, type ModelAccessHandler } from "./directChat.ts";
 
 import { isWebChatInstance } from "@t3tools/contracts";
 import { directChatClient } from "./directChatClient.ts";
@@ -78,9 +78,14 @@ const DEFAULT_ACP_REGISTRY_SETTINGS = Schema.decodeSync(AcpRegistrySettings)({})
 const isAcpRequestError = Schema.is(EffectAcpErrors.AcpRequestError);
 
 export interface AcpRegistryAdapterV2Options {
+  readonly webChat?: NonNullable<
+    ReturnType<NonNullable<ProviderHost.ProviderHost["Service"]["webChat"]>>
+  >;
   readonly instanceId: Parameters<typeof makeAcpAdapterV2>[0]["instanceId"];
   readonly settings: AcpRegistrySettings;
   readonly onDirectChatUsage?: DirectChatUsageHandler;
+  readonly directModels?: string[];
+  readonly onAccess?: ModelAccessHandler;
   readonly environment: NodeJS.ProcessEnv;
   readonly selfInvocation: SelfInvocation;
   readonly nativeLogging?: Parameters<typeof makeAcpAdapterV2>[0]["nativeLogging"];
@@ -167,7 +172,7 @@ function makeAcpRegistryRuntime(
           options.environment[
             api.service === "gigachat" ? "MT_GIGACHAT_KEY" : "MT_GATEWAY_API_KEY"
           ];
-        const models = options.settings.customModels;
+        const models = options.directModels ?? options.settings.customModels;
         const context = yield* Layer.build(
           AcpSessionRuntime.layer({
             ...runtimeInput,
@@ -177,6 +182,7 @@ function makeAcpRegistryRuntime(
               models,
               api,
               ...(key ? { key } : {}),
+              ...(options.onAccess ? { onAccess: options.onAccess } : {}),
               ...(options.onDirectChatUsage ? { onUsage: options.onDirectChatUsage } : {}),
             }),
           }),
@@ -199,8 +205,20 @@ function makeAcpRegistryRuntime(
       const context = yield* Layer.build(
         AcpSessionRuntime.layer({
           ...runtimeInput,
-          spawn:
-            processEnvironment === undefined
+          spawn: options.webChat
+            ? {
+                command: options.webChat.runtime,
+                args: [options.webChat.script],
+                env: {
+                  ...resolved.spawn.env,
+                  ...processEnvironment,
+                  ELECTRON_RUN_AS_NODE: "1",
+                  MT_WEB_AI_PROFILE: options.instanceId,
+                  MT_WEB_AI_PIPE: options.webChat.pipe,
+                  MT_WEB_AI_TOKEN: options.webChat.token,
+                },
+              }
+            : processEnvironment === undefined
               ? resolved.spawn
               : {
                   ...resolved.spawn,
@@ -279,7 +297,9 @@ export const makeAcpRegistryAdapterV2 = Effect.fn("makeAcpRegistryAdapterV2")(fu
           turns: { ...AcpProviderCapabilitiesV2.turns, supportsSteeringByInterruptRestart: false },
         }
       : AcpProviderCapabilitiesV2,
-    customModels: readCustomModelEntries(options.settings.customModels).map((entry) => entry.slug),
+    customModels:
+      options.directModels ??
+      readCustomModelEntries(options.settings.customModels).map((entry) => entry.slug),
     compactViaAdvertisedCommand: true,
     ...(isMtWebAssistant
       ? ({
@@ -497,6 +517,8 @@ export const AcpRegistryAdapterV2Driver = {
     function* (
       input: ProviderAdapterDriverCreateInput<AcpRegistrySettings> & {
         readonly onDirectChatUsage?: DirectChatUsageHandler;
+        readonly directModels?: string[];
+        readonly onAccess?: ModelAccessHandler;
       },
     ) {
       const hostEnvironment = yield* HostProcess.Environment;
@@ -504,11 +526,20 @@ export const AcpRegistryAdapterV2Driver = {
       const providerEventLoggers = yield* ProviderEventLoggers.ProviderEventLoggers;
       const makeNativeLogger = yield* makeAcpNativeLoggerFactory();
       // Quazar Agents: Computer Use comes from the host; narrow hosts omit it.
-      const resolveDesktopMcp = (yield* ProviderHost.ProviderHost).desktopMcp?.resolve;
+      const host = yield* ProviderHost.ProviderHost;
+      const resolveDesktopMcp = host.desktopMcp?.resolve;
+      const webChat =
+        input.config.source === "local" &&
+        /(?:^|[/\\])web-assistant-acp\.mjs$/u.test(input.config.commandArgs[0] ?? "")
+          ? host.webChat?.(input.instanceId)
+          : undefined;
       return yield* makeAcpRegistryAdapterV2({
         instanceId: input.instanceId,
         settings: { ...input.config, enabled: input.enabled },
+        ...(webChat ? { webChat } : {}),
         ...(input.onDirectChatUsage ? { onDirectChatUsage: input.onDirectChatUsage } : {}),
+        ...(input.onAccess ? { onAccess: input.onAccess } : {}),
+        ...(input.directModels ? { directModels: input.directModels } : {}),
         environment: yield* mergeProviderInstanceEnvironment(
           input.environment,
           input.config.directChat ? {} : hostEnvironment,

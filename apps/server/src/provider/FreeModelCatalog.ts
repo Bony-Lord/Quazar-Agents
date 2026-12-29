@@ -7,9 +7,14 @@ import {
   type FreeModelCheck,
   type ProviderInstanceConfig,
   ProviderDriverKind,
-  isAnonymousFreeModel,
-  SAMP_MODELS,
+  GatewayCatalogModel,
+  decodeGatewayModel,
+  anonymousTextCatalog,
+  freeTextCatalog,
+  freeZenText,
+  textCatalog,
   gatewayModelIds,
+  gatewayCatalogRows,
   gatewayPreset,
   gatewayAccountId,
   isFreeOpenRouterModel,
@@ -37,31 +42,7 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 import { ServerSettingsService } from "../serverSettings.ts";
 import { ServerConfig } from "../config.ts";
 
-const modelMetadata = Schema.Record(Schema.String, Schema.Unknown);
-const remoteModel = Schema.Struct({
-  id: Schema.String,
-  name: Schema.optionalKey(Schema.String),
-  pricing: Schema.optionalKey(modelMetadata),
-  isFree: Schema.optionalKey(Schema.Boolean),
-  cost: Schema.optionalKey(modelMetadata),
-  api: Schema.optionalKey(modelMetadata),
-  modalities: Schema.optionalKey(
-    Schema.Struct({
-      input: Schema.optionalKey(Schema.Array(Schema.String)),
-      output: Schema.optionalKey(Schema.Array(Schema.String)),
-    }),
-  ),
-  architecture: Schema.optionalKey(
-    Schema.Struct({
-      input_modalities: Schema.optionalKey(Schema.Array(Schema.String)),
-      output_modalities: Schema.optionalKey(Schema.Array(Schema.String)),
-    }),
-  ),
-  output_modalities: Schema.optionalKey(Schema.Array(Schema.String)),
-  context_length: Schema.optionalKey(Schema.Number),
-  max_output_tokens: Schema.optionalKey(Schema.Number),
-});
-type RemoteModel = typeof remoteModel.Type;
+type RemoteModel = typeof GatewayCatalogModel.Type;
 type NativeProvider = {
   models?: Record<string, { name?: string; [key: string]: unknown }>;
   [key: string]: unknown;
@@ -70,16 +51,17 @@ type NativeConfig = { provider: Record<string, NativeProvider>; [key: string]: u
 const decodeJson = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Unknown));
 const encodeJson = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
 // A single vendor-specific row must not invalidate an otherwise usable catalog.
-const decodeModel = Schema.decodeUnknownOption(remoteModel);
 const decodeCatalog = Schema.decodeUnknownEffect(
   Schema.Struct({ data: Schema.Array(Schema.Unknown) }),
 );
 const decodeModels = (input: unknown) =>
   decodeCatalog(input).pipe(
-    Effect.map(({ data }) => ({ data: data.flatMap((row) => Option.toArray(decodeModel(row))) })),
+    Effect.map(({ data }) => ({
+      data: data.flatMap((row) => Option.toArray(decodeGatewayModel(row))),
+    })),
   );
 const decodeProviderModels = Schema.decodeUnknownEffect(
-  Schema.Struct({ models: Schema.Array(remoteModel) }),
+  Schema.Struct({ models: Schema.Array(GatewayCatalogModel) }),
 );
 const decodeKey = Schema.decodeUnknownEffect(Schema.Struct({ key: Schema.String }));
 const decodeConnections = Schema.decodeUnknownEffect(
@@ -95,77 +77,11 @@ const decodeConnections = Schema.decodeUnknownEffect(
 );
 const gatewayWrites = Semaphore.makeUnsafe(1);
 
-function textCatalog(models: readonly RemoteModel[]) {
-  const seen = new Set<string>();
-  return models.filter((model) => {
-    const modalities = model.architecture?.output_modalities ??
-      model.output_modalities ??
-      model.modalities?.output ?? ["text"];
-    const inputs = model.architecture?.input_modalities ?? model.modalities?.input;
-    if (inputs && !inputs.includes("text")) return false;
-    if (
-      gatewayModelIds([model.id])[0] !== model.id ||
-      seen.has(model.id) ||
-      /(?:^|[-./_])(?:embed(?:ding|dings)?|rerank(?:er)?|whisper|tts|moderation|imagen|dall-e)(?:$|[-./_])/iu.test(
-        model.id,
-      ) ||
-      !modalities.length ||
-      !modalities.every((kind) => kind === "text")
-    )
-      return false;
-    seen.add(model.id);
-    return true;
-  });
-}
-
-const isZero = (price: unknown) =>
-  price === 0 || (typeof price === "string" && /^0(?:\.0+)?$/u.test(price.trim()));
-
-export function freeTextCatalog(models: readonly RemoteModel[]) {
-  return textCatalog(models).filter(
-    ({ pricing, isFree }) =>
-      isFree !== false &&
-      pricing &&
-      isZero(pricing.prompt) &&
-      isZero(pricing.completion) &&
-      Object.values(pricing).every((value) => value === null || isZero(value)),
-  );
-}
-
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
-function allZero(value: unknown, depth = 0): boolean {
-  if (isZero(value)) return true;
-  if (depth > 4 || !isObject(value)) return false;
-  const entries = Object.values(value);
-  return entries.length > 0 && entries.every((child) => allZero(child, depth + 1));
-}
-
-function freeZenText(model: RemoteModel) {
-  const text = model.cost?.text;
-  return (
-    isAnonymousFreeModel("zen", model.id) &&
-    isObject(text) &&
-    isObject(text.input) &&
-    isObject(text.output) &&
-    isZero(text.input.price) &&
-    isZero(text.output.price) &&
-    allZero(model.cost) &&
-    model.isFree !== false &&
-    (!model.pricing || freeTextCatalog([model]).length === 1)
-  );
-}
-
-export function anonymousTextCatalog(service: FreeChatService, models: readonly RemoteModel[]) {
-  if (service === "kilo")
-    return freeTextCatalog(models).filter(
-      (model) => model.isFree === true && isAnonymousFreeModel(service, model.id),
-    );
-  return textCatalog(models).filter((model) => {
-    const route = model.api?.["chat-completions"];
-    return freeZenText(model) && isObject(route) && route.base_url === DIRECT_CHAT_ENDPOINTS.zen;
-  });
+function isManualCatalog(instance: ProviderInstanceConfig) {
+  const config = instance.config;
+  if (!config || typeof config !== "object" || !("directChat" in config)) return false;
+  const api = config.directChat;
+  return !!api && typeof api === "object" && "catalog" in api && api.catalog === "manual";
 }
 
 const readCatalog = Effect.fn("FreeModelCatalog.readCatalog")(function* (
@@ -173,16 +89,20 @@ const readCatalog = Effect.fn("FreeModelCatalog.readCatalog")(function* (
   key?: string,
 ) {
   const http = yield* HttpClient.HttpClient;
-  return yield* http
-    .get(baseUrl + "/models", key ? { headers: { Authorization: "Bearer " + key } } : {})
-    .pipe(
-      Effect.provideService(FetchHttpClient.RequestInit, { redirect: "error" }),
-      Effect.flatMap(HttpClientResponse.filterStatusOk),
-      Effect.flatMap((response) => response.json),
-      Effect.flatMap(decodeModels),
-      Effect.map(({ data }) => data),
-      Effect.timeout("15 seconds"),
-    );
+  const get = (path: string) =>
+    http.get(baseUrl + path, key ? { headers: { Authorization: "Bearer " + key } } : {});
+  return yield* get("/models").pipe(
+    Effect.filterOrElse(
+      (response) => response.status !== 404 && response.status !== 405,
+      () => get("/model"),
+    ),
+    Effect.provideService(FetchHttpClient.RequestInit, { redirect: "error" }),
+    Effect.flatMap(HttpClientResponse.filterStatusOk),
+    Effect.flatMap((response) => response.json),
+    Effect.flatMap((body) => decodeModels({ data: gatewayCatalogRows(body) })),
+    Effect.map(({ data }) => data),
+    Effect.timeout("15 seconds"),
+  );
 });
 const freeOpenRouter = () =>
   readCatalog(REMOTE_GATEWAYS["openrouter-free"].url).pipe(
@@ -248,6 +168,7 @@ export const installFreeModels = Effect.fn("FreeModelCatalog.install")(function*
   const canUpdate = (previous: ProviderInstanceConfig | undefined, service: FreeChatService) =>
     !previous ||
     (freeCatalogService(previous) === service &&
+      !isManualCatalog(previous) &&
       previous.enabled &&
       previous.accountTier === "free" &&
       !previous.hidden &&
@@ -351,8 +272,7 @@ export const connectGatewayPreset = Effect.fn("FreeModelCatalog.connectGatewayPr
 
   const gatewayDir = path.join(config.stateDir, "gateways");
   let configPath = path.join(gatewayDir, instanceId + ".json");
-  let models: string | readonly string[] | undefined =
-    input.models?.trim() || (input.serviceId === "samp" ? SAMP_MODELS : undefined);
+  let models: string | readonly string[] | undefined = input.models?.trim() || undefined;
   let agent: { commandPath: string; commandArgs: string[] } | undefined;
   if (input.presetId === "omniroute") {
     const workspace = path.join(yield* HostProcess.HomeDirectory, ".mt", "tools", "workspace");
@@ -391,8 +311,6 @@ export const connectGatewayPreset = Effect.fn("FreeModelCatalog.connectGatewayPr
     if (remote && (!key || /[\s\x00-\x1f{}"]/u.test(key)))
       return yield* failure("Введите ключ выбранного сервиса.");
     if (!models || serviceId === "openrouter-free") {
-      if (remote && serviceId === "custom")
-        return yield* failure("Укажите ID моделей своего сервера.");
       const catalog = yield* (
         serviceId === "openrouter-free"
           ? freeOpenRouter()
@@ -409,7 +327,6 @@ export const connectGatewayPreset = Effect.fn("FreeModelCatalog.connectGatewayPr
       const requested = new Set(gatewayModelIds(input.models ?? ""));
       models = catalog
         .filter(({ id }) => !input.models?.trim() || requested.has(id))
-        .slice(0, 512)
         .map(({ id }) => id);
       if (!models.length || (requested.size && models.length !== requested.size))
         return yield* failure("В доступном каталоге нет подходящих текстовых моделей.");
@@ -418,6 +335,7 @@ export const connectGatewayPreset = Effect.fn("FreeModelCatalog.connectGatewayPr
 
   const result = buildGatewayConnectionPlan({
     ...input,
+    catalog: input.models?.trim() ? "manual" : "automatic",
     ...(models ? { models } : {}),
     configPath,
     ...(agent ? { agent } : {}),
@@ -490,6 +408,7 @@ export const syncFreeModelCatalogs = Effect.fn("FreeModelCatalog.sync")(function
     const source = freeCatalogService(instance);
     if (
       !source ||
+      isManualCatalog(instance) ||
       !instance.enabled ||
       instance.accountTier !== "free" ||
       instance.hidden ||

@@ -5,6 +5,11 @@ import {
   DIRECT_CHAT_ENDPOINTS,
   REMOTE_GATEWAYS,
   gatewayModelIds,
+  gatewayAccess,
+  gatewayCatalogRows,
+  verifiedFreeCatalogIds,
+  type GatewayModelAccess,
+  type ModelReplyCheck,
   isAnonymousFreeModel,
   isFreeOpenRouterModel,
   resolveGatewayPresetEndpoint,
@@ -20,9 +25,14 @@ import {
 type ChatMessage = { readonly role: "user" | "assistant"; readonly content: string };
 type Turn = { readonly model: string; readonly messages: readonly ChatMessage[] };
 type Fetch = (url: string, init: RequestInit) => Promise<Response>;
-type Completion = (turn: Turn, signal?: AbortSignal) => Promise<string>;
+type Completion = (
+  turn: Turn,
+  signal?: AbortSignal,
+  onReducedContext?: (accepted: readonly ChatMessage[]) => void,
+) => Promise<string>;
 
 export const DIRECT_CHAT_FAILURE = {
+  emptyReply: -32422,
   accountQuota: -32428,
   rateLimit: -32429,
   contentFilter: -32451,
@@ -33,6 +43,7 @@ class ChatFailure extends Schema.TaggedError<ChatFailure>()("DirectChatFailure",
   message: Schema.String,
   resetAt: Schema.optionalKey(Schema.String),
   modelLimit: Schema.optionalKey(Schema.Boolean),
+  modelDenied: Schema.optionalKey(Schema.Boolean),
 }) {}
 
 const isChatFailure = Schema.is(ChatFailure);
@@ -50,6 +61,10 @@ const record = (value: unknown): Record<string, unknown> =>
     : {};
 
 async function readJson(response: Response) {
+  return record(await readPayload(response));
+}
+
+async function readPayload(response: Response): Promise<unknown> {
   // A bad proxy can return an HTML login page, an arbitrary error or a huge body.
   const reader = response.body?.getReader();
   if (!reader) return {};
@@ -64,7 +79,7 @@ async function readJson(response: Response) {
       if (total > 4 * 1024 * 1024) return fail(-32603, "Слишком большой ответ API.");
       text += decoder.decode(value, { stream: true });
     }
-    return record(JSON.parse(text + decoder.decode()));
+    return JSON.parse(text + decoder.decode());
   } catch (error) {
     if (isChatFailure(error)) throw error;
     return {};
@@ -134,12 +149,177 @@ export async function probeDirectChatUsage(
   );
 }
 
+/** Read metadata only. A successful GET is not proof that a completion would succeed. */
+export async function probeChatModels(
+  api: DirectChatApi,
+  key: string | undefined,
+  signal: AbortSignal,
+  fetcher: Fetch = fetch,
+  pinned?: readonly string[],
+) {
+  const { service } = api;
+  if (service === "gigachat") throw Error("OAuth required.");
+  const local = service === "loopback";
+  const anonymous = service === "kilo" || service === "zen";
+  const fixed = anonymous
+    ? DIRECT_CHAT_ENDPOINTS[service]
+    : local
+      ? ""
+      : REMOTE_GATEWAYS[service].url;
+  const endpoint = resolveGatewayPresetEndpoint(
+    local ? "local-openai-compatible" : "remote-openai-compatible",
+    api.baseUrl || fixed,
+  );
+  if (
+    !endpoint.ok ||
+    (fixed && endpoint.endpoint.baseUrl !== fixed) ||
+    (!local && !anonymous && !key)
+  )
+    throw Error("Invalid API endpoint or missing credential.");
+  const base = endpoint.endpoint.baseUrl;
+  const headers: Record<string, string> = { Accept: "application/json" };
+  if (!local && !anonymous && key) headers.Authorization = "Bearer " + key;
+  const get = (path: string, abort: AbortSignal) =>
+    fetcher(base + path, {
+      method: "GET",
+      headers,
+      redirect: "error",
+      credentials: "omit",
+      signal: abort,
+    });
+  const result = new Map<string, GatewayModelAccess>();
+  let path = "/models";
+  if (pinned?.length && !anonymous && service !== "openrouter-free") {
+    for (const id of gatewayModelIds(pinned)) result.set(id, "unknown");
+  } else {
+    const timeout = AbortSignal.any([signal, AbortSignal.timeout(8000)]);
+    let response = await get(path, timeout);
+    if (response.status === 404 || response.status === 405) {
+      await response.body?.cancel().catch(() => {});
+      path = "/model";
+      response = await get(path, timeout);
+    }
+    if (!response.ok) {
+      await response.body?.cancel().catch(() => {});
+      throw Error("Model catalog HTTP " + response.status);
+    }
+    const rows = gatewayCatalogRows(await readPayload(response));
+    const verified =
+      anonymous || service === "openrouter-free"
+        ? verifiedFreeCatalogIds(service, rows)
+        : undefined;
+    const included = pinned?.length ? new Set(pinned) : undefined;
+    for (const row of rows) {
+      if ((included && !included.has(row.id)) || (verified && !verified.has(row.id))) continue;
+      result.set(row.id, gatewayAccess(row));
+    }
+    // A real catalog with no verified offers must retire old free entries.
+    // Transport errors and malformed catalogs still leave the previous list intact.
+    if (verified && rows.length && !result.size) return result;
+  }
+  if (!result.size) throw Error("No valid models in API catalog.");
+  const pending = Array.from(result)
+    .filter(([, state]) => state === "unknown")
+    .map(([id]) => id);
+  const deadline = AbortSignal.any([signal, AbortSignal.timeout(12_000)]);
+  let next = 0;
+  let throttled = false;
+  async function check() {
+    while (!deadline.aborted && !throttled && next < pending.length) {
+      const id = pending[next++]!;
+      try {
+        const response = await get(
+          path + "/" + encodeURIComponent(id),
+          AbortSignal.any([deadline, AbortSignal.timeout(3500)]),
+        );
+        const payload = await readJson(response);
+        const info = record(payload.data ?? payload);
+        const code = record(payload.error).code;
+        if (response.status === 429) {
+          throttled = true;
+          if (code === "model_rate_limit_exceeded") result.set(id, "limited");
+        } else if (
+          response.status === 403 ||
+          code === "model_not_found" ||
+          code === "model_not_allowed"
+        ) {
+          result.set(id, "denied");
+        } else if (response.ok && (info.id ?? info.model) === id) {
+          const access = gatewayAccess(info);
+          result.set(id, access === "unknown" ? "reachable" : access);
+        }
+        // Unimplemented detail endpoints often return 404, HTML or the entire list.
+      } catch {
+        signal.throwIfAborted();
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(4, pending.length) }, check));
+  signal.throwIfAborted();
+  return result;
+}
+
+// Accept text-bearing response shapes. In particular, reasoning-only output
+// is not a user-visible reply and must not enter the history of the next turn.
+function textParts(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (!Array.isArray(value)) return "";
+  return value
+    .map((part) => {
+      const { type, text } = record(part);
+      return (type === "text" || type === "output_text") && typeof text === "string" ? text : "";
+    })
+    .join("");
+}
+
+function completionText(payload: Record<string, unknown>, choice: Record<string, unknown>): string {
+  const chat = textParts(record(choice.message).content) || textParts(choice.text);
+  if (chat.trim()) return chat;
+  if (typeof payload.output_text === "string") return payload.output_text;
+  if (!Array.isArray(payload.output)) return "";
+  return payload.output
+    .map((part) => {
+      const row = record(part);
+      return row.type === "message" && (row.role == null || row.role === "assistant")
+        ? textParts(row.content)
+        : "";
+    })
+    .join("");
+}
+
+// Only modify a request when the provider explicitly rejected it before
+// generation. A proxy error, partial result or policy decision is final.
+function correctionForRejection(payload: Record<string, unknown>) {
+  if (
+    payload.usage != null ||
+    payload.choices != null ||
+    payload.output != null ||
+    payload.output_text != null ||
+    payload.id != null
+  )
+    return;
+  const error = record(payload.error);
+  const code = error.code ?? error.type;
+  if (
+    code === "context_length_exceeded" ||
+    code === "context_window_exceeded" ||
+    code === "prompt_too_long"
+  )
+    return "context";
+  if (code === "unsupported_parameter" || code === "unknown_parameter") {
+    if (error.param === "stream") return "stream";
+    if (error.param === "max_tokens") return "probe-cap";
+  }
+  return;
+}
+
 async function answer(
   response: Response,
   service: DirectChatApi["service"],
   model: string,
   onUsage?: DirectChatUsageHandler,
   now = DateTime.toEpochMillis(DateTime.nowUnsafe()),
+  decoded?: Record<string, unknown>,
 ) {
   const blocked = response.status === 429 || response.status === 402;
   const retryAt = blocked ? retryAfterTime(response.headers.get("retry-after"), now) : undefined;
@@ -150,15 +330,30 @@ async function answer(
       .then(() => onUsage(report))
       .catch(() => {});
   }
-  const payload = await readJson(response);
+  const payload = decoded ?? (await readJson(response));
   const code = record(payload.error).code;
   const choice = record(Array.isArray(payload.choices) ? payload.choices[0] : undefined);
   if (response.status === 401) return fail(-32401, "HTTP 401. Требуется действующий ключ API.");
-  if (response.status === 403 && service === "samp" && code === "subscription_required")
-    return fail(
-      -32403,
-      "SAMP требует подписку на канал и чат DotAi. Подтвердите её в боте кнопкой «Я подписался».",
-    );
+  if (
+    [400, 403, 404].includes(response.status) &&
+    [
+      "model_not_allowed",
+      "model_not_found",
+      "unsupported_model",
+      "unknown_model",
+      "model_not_available",
+      "subscription_required",
+    ].includes(String(code))
+  ) {
+    throw new ChatFailure({
+      code: -32403,
+      modelDenied: true,
+      message:
+        code === "subscription_required"
+          ? "HTTP 403. Для этой модели требуется действующая подписка у провайдера."
+          : "Модель недоступна на этом аккаунте. Обновите список моделей.",
+    });
+  }
   if (
     ["blacklist", "content_filter", "safety"].includes(String(choice.finish_reason)) ||
     code === "content_filter"
@@ -178,6 +373,7 @@ async function answer(
     const modelLimit =
       !accountQuota &&
       (code === "PROMOTION_MODEL_LIMIT_REACHED" ||
+        code === "model_rate_limit_exceeded" ||
         exhausted.some((window) => window.modelIds?.includes(model)));
     const resetAt =
       retryAt ??
@@ -194,14 +390,23 @@ async function answer(
       modelLimit,
     );
   }
+  if (response.status === 400 && correctionForRejection(payload) === "context")
+    return fail(
+      -32602,
+      "HTTP 400. Запрос превышает окно контекста. Сократите вложенный текст или выберите модель с большим контекстом.",
+    );
   if (!response.ok)
     return fail(
       -32603,
       "API вернул HTTP " + response.status + ". Проверьте адрес, параметры и размер запроса.",
     );
-  const text = record(choice.message).content;
-  if (typeof text !== "string" || !text.trim())
-    return fail(-32603, "API не вернул текстовый ответ.");
+  const text = completionText(payload, choice);
+  if (!text.trim() && choice.finish_reason === "length")
+    return fail(
+      DIRECT_CHAT_FAILURE.emptyReply,
+      "Модель исчерпала лимит ответа до выдачи текста. Увеличьте лимит ответа или выберите другую модель.",
+    );
+  if (!text.trim()) return fail(DIRECT_CHAT_FAILURE.emptyReply, "API не вернул текстовый ответ.");
   return text;
 }
 
@@ -275,11 +480,17 @@ export function createGigaChat(input: {
 }
 
 export function createChatCompletion(
-  input: DirectChatApi & { key?: string; fetch?: Fetch; onUsage?: DirectChatUsageHandler },
+  input: DirectChatApi & {
+    key?: string;
+    fetch?: Fetch;
+    onUsage?: DirectChatUsageHandler;
+    checkOnly?: boolean;
+  },
 ): Completion {
   const { service, key } = input;
   if (service === "gigachat") return createGigaChat({ ...input, key: key ?? "" });
-  return async (turn, signal) => {
+  const withoutStream = new Set<string>();
+  return async (turn, signal, onReducedContext) => {
     const anonymous = service === "zen" || service === "kilo";
     const local = service === "loopback";
     const fixed = anonymous
@@ -302,21 +513,135 @@ export function createChatCompletion(
     if (!anonymous && !local && !key) return fail(-32401, "Введите ключ API.");
     const headers: Record<string, string> = { "Content-Type": "application/json" };
     if (!anonymous && !local && key) headers.Authorization = "Bearer " + key;
-    const response = await post(
-      input.fetch ?? globalThis.fetch,
-      endpoint.endpoint.baseUrl + "/chat/completions",
-      headers,
-      JSON.stringify({ ...turn, stream: false }),
-      signal,
-      180000,
-    );
+    const messages = turn.messages;
+    if (
+      !Array.isArray(messages) ||
+      messages.at(-1)?.role !== "user" ||
+      messages.some(
+        (message) =>
+          (message?.role !== "user" && message?.role !== "assistant") ||
+          typeof message.content !== "string" ||
+          !message.content.trim(),
+      )
+    ) {
+      return fail(
+        -32602,
+        "Для отправки нужны непустые текстовые сообщения и последний запрос пользователя.",
+      );
+    }
+    const send = (chat: readonly ChatMessage[], omitStream: boolean, cap = "max_tokens") => {
+      signal?.throwIfAborted();
+      return post(
+        input.fetch ?? globalThis.fetch,
+        endpoint.endpoint.baseUrl + "/chat/completions",
+        headers,
+        JSON.stringify({
+          model: turn.model,
+          messages: chat,
+          ...(input.checkOnly ? { [cap]: 128 } : {}),
+          ...(omitStream ? {} : { stream: false }),
+        }),
+        signal,
+        180000,
+      );
+    };
+    const omitStream = withoutStream.has(turn.model);
+    let response = await send(messages, omitStream);
+    if (response.status === 400) {
+      const payload = await readJson(response);
+      const correction = correctionForRejection(payload);
+      if (correction === "stream" && !omitStream) {
+        response = await send(messages, true);
+        if (response.ok) withoutStream.add(turn.model);
+      } else if (correction === "probe-cap" && input.checkOnly) {
+        response = await send(messages, omitStream, "max_completion_tokens");
+      } else if (
+        correction === "context" &&
+        messages.length >= 3 &&
+        messages.every(
+          (message, index) => message.role === (index % 2 === 0 ? "user" : "assistant"),
+        )
+      ) {
+        // Remove the oldest half of the completed pairs. Never shorten the
+        // new instruction or an attached context handoff to fit a window.
+        const reduced = messages.slice(2 * Math.ceil((messages.length - 1) / 4));
+        const retry = await send(reduced, omitStream);
+        const text = await answer(retry, service, turn.model, input.onUsage);
+        onReducedContext?.(reduced);
+        return text;
+      } else {
+        return answer(response, service, turn.model, input.onUsage, undefined, payload);
+      }
+    }
     return answer(response, service, turn.model, input.onUsage);
   };
+}
+
+/** Only a user-confirmed, bounded probe may generate text. No thread,
+ * transcript, tools or user prompt are passed. Stop at an account error. */
+export async function checkModelReplies(
+  input: {
+    api: DirectChatApi;
+    key: string | undefined;
+    models: readonly string[];
+    fetch?: Fetch;
+    onUsage?: DirectChatUsageHandler;
+  },
+  signal: AbortSignal,
+): Promise<readonly ModelReplyCheck[]> {
+  const ids = gatewayModelIds(input.models);
+  if (
+    !ids.length ||
+    input.models.length > 8 ||
+    input.models.some((id) => !ids.includes(id)) ||
+    input.api.service === "gigachat"
+  )
+    return fail(-32602, "Invalid model check.");
+  const complete = createChatCompletion({
+    ...input.api,
+    ...(input.key ? { key: input.key } : {}),
+    ...(input.fetch ? { fetch: input.fetch } : {}),
+    ...(input.onUsage ? { onUsage: input.onUsage } : {}),
+    checkOnly: true,
+  });
+  const result: ModelReplyCheck[] = [];
+  const budget = AbortSignal.timeout(60_000);
+  for (const id of ids) {
+    signal.throwIfAborted();
+    if (budget.aborted) break;
+    try {
+      await complete(
+        { model: id, messages: [{ role: "user", content: "Respond only with OK." }] },
+        AbortSignal.any([signal, budget, AbortSignal.timeout(20_000)]),
+      );
+      result.push({ id, status: "available" });
+    } catch (error) {
+      signal.throwIfAborted();
+      const status = isChatFailure(error)
+        ? error.code === -32401
+          ? "auth"
+          : error.modelDenied
+            ? "denied"
+            : error.modelLimit
+              ? "limited"
+              : error.code === DIRECT_CHAT_FAILURE.accountQuota ||
+                  error.code === DIRECT_CHAT_FAILURE.rateLimit
+                ? "quota"
+                : error.code === DIRECT_CHAT_FAILURE.emptyReply
+                  ? "empty"
+                  : "unknown"
+        : "unknown";
+      result.push({ id, status });
+      if (status === "auth" || status === "quota" || status === "unknown") break;
+    }
+  }
+  return result;
 }
 
 interface History {
   model: string;
   messages: ChatMessage[];
+  contextChars?: number;
   active?: AbortController;
 }
 
@@ -339,12 +664,18 @@ export function compactMessages(
   return [...history.slice(start), current];
 }
 
+export type ModelAccessHandler = (
+  model: string,
+  access: GatewayModelAccess | "unauthenticated",
+) => Promise<void>;
+
 export function createAgent(options: {
+  onAccess?: ModelAccessHandler;
   models: readonly string[];
   complete: Completion;
   notify: (id: string, text: string) => void | Promise<void>;
 }) {
-  const models = gatewayModelIds(options.models);
+  const models = () => gatewayModelIds(options.models);
   const sessions = new Map<string, History>();
   const dispatch = async (frame: unknown) => {
     const { method, params } = record(frame);
@@ -358,14 +689,15 @@ export function createAgent(options: {
       };
     if (method === "session/new") {
       const id = SecureRandom.uuidV4Unsafe();
-      const model = models[0];
+      const available = models();
+      const model = available[0];
       if (!model) return fail(-32602, "Нет доступных моделей.");
       sessions.set(id, { model, messages: [] });
       return {
         sessionId: id,
         models: {
           currentModelId: model,
-          availableModels: models.map((modelId) => ({ modelId, name: modelId })),
+          availableModels: available.map((modelId) => ({ modelId, name: modelId })),
         },
       };
     }
@@ -378,8 +710,9 @@ export function createAgent(options: {
     }
     if (session.active) return fail(-32602, "Дождитесь окончания текущего ответа.");
     if (method === "session/set_model") {
-      if (typeof modelId !== "string" || !models.includes(modelId))
+      if (typeof modelId !== "string" || !models().includes(modelId))
         return fail(-32602, "Модель недоступна.");
+      if (session.model !== modelId) delete session.contextChars;
       session.model = modelId;
       return {};
     }
@@ -394,17 +727,41 @@ export function createAgent(options: {
       .join("\n")
       .trim();
     if (!text) return fail(-32602, "Введите текст запроса.");
-    const messages = compactMessages(session.messages, text);
+    if (!models().includes(session.model))
+      return fail(-32602, "Модель больше недоступна. Обновите список.");
+    const messages = compactMessages(session.messages, text, session.contextChars);
     const controller = new AbortController();
     session.active = controller;
     try {
-      const answer = await options.complete({ model: session.model, messages }, controller.signal);
+      let accepted: readonly ChatMessage[] = messages;
+      const answer = await options.complete(
+        { model: session.model, messages },
+        controller.signal,
+        (reduced) => {
+          accepted = reduced;
+        },
+      );
       controller.signal.throwIfAborted();
+      await options.onAccess?.(session.model, "available").catch(() => {});
       await options.notify(sessionId, answer);
-      session.messages = [...messages, { role: "assistant" as const, content: answer }].slice(-24);
+      if (accepted !== messages) {
+        // Estimate a local budget without tokenizing or sending another request.
+        // Leave room for short prompts after one very large rejected message.
+        const size = (list: readonly ChatMessage[]) =>
+          list.reduce((n, m) => n + m.content.length, 0);
+        session.contextChars = Math.max(size(accepted), Math.floor(size(messages) / 2));
+      }
+      session.messages = [...accepted, { role: "assistant" as const, content: answer }].slice(-24);
       return { stopReason: "end_turn" };
     } catch (error) {
       if (controller.signal.aborted) return { stopReason: "cancelled" };
+      if (isChatFailure(error) && error.code === -32401) {
+        await options.onAccess?.(session.model, "unauthenticated").catch(() => {});
+      } else if (isChatFailure(error) && (error.modelDenied || error.modelLimit)) {
+        await options
+          .onAccess?.(session.model, error.modelLimit ? "limited" : "denied")
+          .catch(() => {});
+      }
       throw error;
     } finally {
       delete session.active;

@@ -98,6 +98,7 @@ import { FileExplorerPane } from "./FileExplorerPane";
 import { FileBreadcrumbs } from "./FileBreadcrumbs";
 import { breadcrumbPathOf, retainedBreadcrumbTrail, trailChildOf } from "./filePath";
 import { FileMarkdownPreview } from "./FileMarkdownPreview";
+import { ZoomIndicator } from "../preview/ZoomIndicator";
 import { useScrollableZoom } from "../useViewerZoom";
 import {
   type FileCommentAnnotationEntry,
@@ -1070,36 +1071,43 @@ function RenderedMarkdownSurface({
   useFileSaveSession(saveTarget, onPendingChange);
 
   const scroll = useRef<HTMLDivElement>(null);
-  const zoom = useScrollableZoom(scroll, '[data-slot="scroll-area-viewport"]');
+  const { zoom, reset } = useScrollableZoom(scroll, '[data-slot="scroll-area-viewport"]');
   return (
-    <ScrollArea
-      ref={scroll}
-      style={{ zoom }}
-      viewportTabIndex={0}
-      className="min-h-0 flex-1"
-      onKeyDown={selectRenderedContentOnSelectAll}
-    >
-      <FileMarkdownPreview
-        text={contents}
-        cwd={cwd}
-        relativePath={relativePath}
-        threadRef={threadRef}
-        workspaceMutationId={workspaceMutationId}
-        onTaskListChange={
-          readOnly
-            ? undefined
-            : ({ markerOffset, checked }) => {
-                const currentContents =
-                  getOptimisticProjectFileQueryData(environmentId, cwd, relativePath)?.contents ??
-                  contents;
-                const nextContents = setMarkdownTaskChecked(currentContents, markerOffset, checked);
-                if (nextContents === currentContents) return;
-                setProjectFileQueryData(environmentId, cwd, relativePath, nextContents);
-                changeFileSaveSession(saveTarget, nextContents);
-              }
-        }
-      />
-    </ScrollArea>
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      <ScrollArea
+        ref={scroll}
+        style={{ zoom }}
+        viewportTabIndex={0}
+        className="min-h-0 flex-1"
+        onKeyDown={selectRenderedContentOnSelectAll}
+      >
+        <FileMarkdownPreview
+          text={contents}
+          cwd={cwd}
+          relativePath={relativePath}
+          threadRef={threadRef}
+          workspaceMutationId={workspaceMutationId}
+          onTaskListChange={
+            readOnly
+              ? undefined
+              : ({ markerOffset, checked }) => {
+                  const currentContents =
+                    getOptimisticProjectFileQueryData(environmentId, cwd, relativePath)?.contents ??
+                    contents;
+                  const nextContents = setMarkdownTaskChecked(
+                    currentContents,
+                    markerOffset,
+                    checked,
+                  );
+                  if (nextContents === currentContents) return;
+                  setProjectFileQueryData(environmentId, cwd, relativePath, nextContents);
+                  changeFileSaveSession(saveTarget, nextContents);
+                }
+          }
+        />
+      </ScrollArea>
+      <ZoomIndicator zoomFactor={zoom} onReset={reset} />
+    </div>
   );
 }
 

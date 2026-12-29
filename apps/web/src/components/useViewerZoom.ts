@@ -41,7 +41,7 @@ export function zoomAroundItem(
 // viewport while keeping DOM scroll offsets in unscaled document coordinates.
 export function useScrollableZoom(ref: RefObject<HTMLElement | null>, viewportSelector?: string) {
   const [zoom, setZoom] = useState(1);
-  useViewerZoom(ref, (request) => {
+  const apply = (request: ViewerZoom) => {
     const root = ref.current;
     const viewport = viewportSelector ? root?.querySelector<HTMLElement>(viewportSelector) : root;
     if (!viewport) return;
@@ -54,8 +54,9 @@ export function useScrollableZoom(ref: RefObject<HTMLElement | null>, viewportSe
     const top = viewport.scrollTop + y / zoom;
     flushSync(() => setZoom(next));
     viewport.scrollTo({ left: left - x / next, top: top - y / next });
-  });
-  return zoom;
+  };
+  useViewerZoom(ref, apply);
+  return { zoom, reset: () => apply("reset") };
 }
 
 // An opaque document stays isolated. Scale the frame without changing srcDoc,

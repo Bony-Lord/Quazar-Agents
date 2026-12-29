@@ -9,6 +9,7 @@ import {
   usageRingLayout,
   usageWindowPercentLabel,
   usageWindowSummary,
+  usageWindowWeight,
 } from "./QuickUsageLimits.ring";
 
 const now = Date.parse("2026-12-23T12:00:00Z");
@@ -198,7 +199,6 @@ describe("quick usage ring geometry", () => {
       sizePixels: 32,
       radius: 14,
       gapDegrees: 0,
-      spanDegrees: 0,
       strokeWidth: 2.7,
     });
     expect(usageRingLayout(1)).toMatchObject({
@@ -207,7 +207,6 @@ describe("quick usage ring geometry", () => {
       sizePixels: 32,
       radius: 14,
       gapDegrees: 0,
-      spanDegrees: 360,
       strokeWidth: 2.7,
     });
     expect(usageRingLayout(2)).toMatchObject({
@@ -215,7 +214,6 @@ describe("quick usage ring geometry", () => {
       sizePixels: 32,
       radius: 14,
       gapDegrees: 24,
-      spanDegrees: 156,
       strokeWidth: 2.7,
     });
     expect(usageRingLayout(3)).toMatchObject({
@@ -225,7 +223,6 @@ describe("quick usage ring geometry", () => {
       gapDegrees: 22,
       strokeWidth: 2.5,
     });
-    expect(usageRingLayout(3).spanDegrees).toBeCloseTo(98);
     expect(usageRingLayout(4)).toMatchObject({
       size: "size-9",
       sizePixels: 36,
@@ -233,7 +230,6 @@ describe("quick usage ring geometry", () => {
       gapDegrees: 22,
       strokeWidth: 2.5,
     });
-    expect(usageRingLayout(4).spanDegrees).toBeCloseTo(68);
     expect(usageRingLayout(5)).toMatchObject({
       size: "size-10",
       sizePixels: 40,
@@ -253,7 +249,30 @@ describe("quick usage ring geometry", () => {
     }
   });
 
-  it("draws equal divisions on one radius and fills each from its start clockwise", () => {
+  it("weights arcs by limit kind and time window with a fixed default for unknown kinds", () => {
+    expect(usageWindowWeight(usageWindow({ kind: "session", windowDurationMins: 300 }))).toBe(1);
+    expect(usageWindowWeight(usageWindow({ kind: "session", windowDurationMins: 360 }))).toBe(1.2);
+    expect(usageWindowWeight(usageWindow({ kind: "session", windowDurationMins: undefined }))).toBe(
+      1,
+    );
+    expect(usageWindowWeight(usageWindow({ kind: "weekly" }))).toBe(3);
+    expect(usageWindowWeight(usageWindow({ kind: "monthly" }))).toBe(6);
+    expect(usageWindowWeight(usageWindow({ kind: "other", windowDurationMins: 60 }))).toBe(0.5);
+    expect(usageWindowWeight(usageWindow({ kind: "other", windowDurationMins: undefined }))).toBe(
+      2,
+    );
+    // An unknown kind falls back to the same deterministic share every time.
+    const unknownKind = usageWindow({
+      kind: "daily" as unknown as ServerProviderUsageWindow["kind"],
+    });
+    expect(usageWindowWeight(unknownKind)).toBe(2);
+    expect(usageWindowWeight(unknownKind)).toBe(usageWindowWeight(unknownKind));
+    // Arcs stay readable even when real windows differ by orders of magnitude.
+    expect(usageWindowWeight(usageWindow({ kind: "session", windowDurationMins: 1 }))).toBe(0.5);
+    expect(usageWindowWeight(usageWindow({ kind: "monthly", windowDurationMins: 43_200 }))).toBe(6);
+  });
+
+  it("allocates each division its weighted share of the ring, clockwise from 12 o'clock", () => {
     const ring = buildUsageRing(
       [
         usageWindow({ id: "primary", usedPercent: 40 }),
@@ -262,35 +281,40 @@ describe("quick usage ring geometry", () => {
       ],
       now,
     );
-    const spanPercent = (ring.layout.spanDegrees / 360) * 100;
     const [session, weekly, monthly] = ring.divisions;
     const first = session!;
     const second = weekly!;
     const third = monthly!;
 
     expect(ring.layout).toMatchObject({ divisions: 3, radius: 14, gapDegrees: 22 });
-    expect(new Set(ring.divisions.map((division) => division.trackDasharray)).size).toBe(1);
+    // Weights 1 : 3 : 6 split the 294° left between the three 22° gaps.
+    const spans = [first, second, third].map((division) => division.endAngle - division.startAngle);
+    expect(spans[0]).toBeCloseTo(29.4);
+    expect(spans[1]).toBeCloseTo(88.2);
+    expect(spans[2]).toBeCloseTo(176.4);
+    expect(spans[0]! + spans[1]! + spans[2]!).toBeCloseTo(294);
+    expect(new Set(ring.divisions.map((division) => division.trackDasharray)).size).toBe(3);
+
     expect(first.startAngle).toBeCloseTo(-90 + ring.layout.gapDegrees / 2);
     expect(first.rotation).toBeCloseTo(first.startAngle);
-    expect(second.startAngle).toBeCloseTo(
-      first.startAngle + ring.layout.spanDegrees + ring.layout.gapDegrees,
-    );
-    expect(third.startAngle).toBeCloseTo(
-      second.startAngle + ring.layout.spanDegrees + ring.layout.gapDegrees,
-    );
+    expect(second.startAngle).toBeCloseTo(first.endAngle + ring.layout.gapDegrees);
+    expect(third.startAngle).toBeCloseTo(second.endAngle + ring.layout.gapDegrees);
     expect(third.endAngle).toBeCloseTo(270 - ring.layout.gapDegrees / 2);
     for (const division of ring.divisions) {
-      expect(division.endAngle - division.startAngle).toBeCloseTo(ring.layout.spanDegrees);
+      const spanPercent = ((division.endAngle - division.startAngle) / 360) * 100;
       expect(division.spanPercent).toBeCloseTo(spanPercent);
       expect(division.trackDasharray).toBe(dash(spanPercent));
     }
 
+    // Each fill is the window's real remaining percent of its own weighted span.
+    const sessionSpan = ((first.endAngle - first.startAngle) / 360) * 100;
+    const monthlySpan = ((third.endAngle - third.startAngle) / 360) * 100;
     expect(first).toMatchObject({
       known: true,
       remainingPercent: 60,
       percentLabel: "60.0%",
       summary: "5-hour limit · 60.0% remaining",
-      fillDasharray: dash(spanPercent * 0.6),
+      fillDasharray: dash(sessionSpan * 0.6),
     });
     expect(second).toMatchObject({
       known: true,
@@ -298,7 +322,7 @@ describe("quick usage ring geometry", () => {
       percentLabel: "0.0%",
       fillDasharray: null,
     });
-    expect(third.fillDasharray).toBe(dash(spanPercent * 0.75));
+    expect(third.fillDasharray).toBe(dash(monthlySpan * 0.75));
     expect(ring.hasKnownValues).toBe(true);
     expect(ring.summary).toBe(
       "5-hour limit · 60.0% remaining · Weekly limit · 0.0% remaining · Monthly · 75.0% remaining",
@@ -308,12 +332,32 @@ describe("quick usage ring geometry", () => {
     );
   });
 
+  it("gives an unknown-kind window the same deterministic share on every render", () => {
+    const windows = [
+      usageWindow({ id: "weekly", kind: "weekly", label: "Weekly", usedPercent: 50 }),
+      usageWindow({
+        id: "mystery",
+        kind: "daily" as unknown as ServerProviderUsageWindow["kind"],
+        usedPercent: 50,
+      }),
+    ];
+    const first = buildUsageRing(windows, now);
+    const second = buildUsageRing(windows, now);
+    expect(first.divisions.map((division) => [division.startAngle, division.endAngle])).toEqual(
+      second.divisions.map((division) => [division.startAngle, division.endAngle]),
+    );
+    // Two 24° gaps leave 312°, split weekly (3) : unknown default (2) = 187.2° : 124.8°.
+    const [weekly, mystery] = first.divisions;
+    expect(weekly!.endAngle - weekly!.startAngle).toBeCloseTo(187.2);
+    expect(mystery!.endAngle - mystery!.startAngle).toBeCloseTo(124.8);
+    expect(mystery!.fillDasharray).toBe(dash((124.8 / 360) * 100 * 0.5));
+  });
+
   it("uses a full circumference for one window, with empty and full edge cases", () => {
     const partial = buildUsageRing([usageWindow({ usedPercent: 40 })], now);
     expect(partial.layout).toMatchObject({
       divisions: 1,
       gapDegrees: 0,
-      spanDegrees: 360,
       radius: 14,
     });
     expect(partial.divisions[0]).toMatchObject({

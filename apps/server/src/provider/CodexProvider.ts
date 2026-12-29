@@ -52,6 +52,8 @@ import { providerAuthProbeTimeoutMs, resolveProviderProbeCwd } from "./providerP
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import { makeUnavailableUsageLimits } from "@t3tools/provider-core/server/usageLimits";
 import {
+  codexPlanLabel,
+  reportedCodexPlan,
   codexRateLimitsFailureMessage,
   codexRateLimitsToLimits,
   type CodexRateLimitSnapshot,
@@ -207,44 +209,17 @@ function codexAccountAuthLabel(
   if (account.type === "amazonBedrock") return "Amazon Bedrock";
   if (account.type !== "chatgpt") return undefined;
   // account/read takes the plan from the cached login token; the usage read asks the backend.
-  const usageLabel = usagePlanType === "unknown" ? undefined : codexPlanLabel(usagePlanType);
+  const usageLabel = codexPlanLabel(reportedCodexPlan(usagePlanType));
   return usageLabel ?? codexPlanLabel(account.planType);
 }
 
-export function codexPlanLabel(planType: string | null | undefined): string | undefined {
-  switch (planType) {
-    case "free":
-      return "ChatGPT Free Subscription";
-    case "go":
-      return "ChatGPT Go Subscription";
-    case "plus":
-      return "ChatGPT Plus Subscription";
-    case "pro":
-      return "ChatGPT Pro 200 Subscription";
-    case "prolite":
-      return "ChatGPT Pro 100 Subscription";
-    case "promax":
-      return "ChatGPT Pro 500 Subscription";
-    case "self_serve_business_prolite":
-      return "ChatGPT Business Premium Subscription";
-    case "team":
-    case "self_serve_business_usage_based":
-    case "business":
-      return "ChatGPT Business Subscription";
-    case "ent26":
-    case "enterprise_cbp_automation":
-    case "enterprise_cbp_usage_based":
-    case "enterprise":
-      return "ChatGPT Enterprise Subscription";
-    case "edu":
-    case "edu_plus":
-    case "edu_pro":
-      return "ChatGPT Edu Subscription";
-    case "unknown":
-      return "ChatGPT Subscription";
-    default:
-      return undefined;
-  }
+function accountLimits(probe: CodexRateLimitsProbe | undefined) {
+  if (!probe || "failure" in probe) return undefined;
+  const snapshot = probe.snapshot;
+  return (
+    probe.rateLimitsByLimitId?.codex ??
+    (!snapshot.limitId || snapshot.limitId === "codex" ? snapshot : undefined)
+  );
 }
 
 function codexAccountEmail(account: CodexSchema.V2GetAccountResponse["account"]) {
@@ -278,8 +253,7 @@ export function mapCodexStatus(
   const account = snapshot.account.account;
   // The usage probe degrades to a `failure` message, and its success shape is
   // the app-server snapshot rather than the old `rateLimits.rateLimits` blob.
-  const probe = snapshot.rateLimits;
-  const rateLimits = probe !== undefined && !("failure" in probe) ? probe.snapshot : undefined;
+  const rateLimits = accountLimits(snapshot.rateLimits);
   const primary = rateLimits ? mapCodexRateLimitWindow(rateLimits.primary) : undefined;
   const secondary = rateLimits ? mapCodexRateLimitWindow(rateLimits.secondary) : undefined;
 
@@ -290,7 +264,10 @@ export function mapCodexStatus(
         : {
             type: account.type,
             ...(account.type === "chatgpt"
-              ? { email: account.email, planType: account.planType }
+              ? {
+                  email: account.email,
+                  planType: reportedCodexPlan(rateLimits?.planType) ?? account.planType,
+                }
               : {}),
           },
     ...(rateLimits
@@ -961,10 +938,7 @@ function accountProbeStatus(
   readonly auth: ServerProvider["auth"];
   readonly message?: string;
 } {
-  const authLabel = codexAccountAuthLabel(
-    account.account,
-    rateLimits && "snapshot" in rateLimits ? rateLimits.snapshot.planType : undefined,
-  );
+  const authLabel = codexAccountAuthLabel(account.account, accountLimits(rateLimits)?.planType);
   const authEmail = codexAccountEmail(account.account);
   const workspaceId =
     rateLimits && "accountId" in rateLimits ? rateLimits.accountId?.trim() : undefined;

@@ -7,18 +7,20 @@ import {
   saveLayout,
   validateLayout,
 } from "./web-assistant-layout.mjs";
+import { discoverWebLayout } from "./web-assistant-discovery.mjs";
 import { resolveWebSite, webConversationUrl } from "./web-assistant-runner.mjs";
 
 const { pathToFileURL } = NodeURL;
 const { setTimeout: delay } = NodeTimersPromises;
 
 // Executed in a separate Chromium world. No Node or Playwright binding is exposed to the page.
-export function mountStudio({ origin, name, roles, saved, expanded }) {
+export function mountStudio({ origin, name, roles, saved, expanded, english = false }) {
   if (location.origin !== origin || window !== window.top) return false;
   if (globalThis.mtLayoutStudio?.alive()) return true;
   const host = document.createElement("div");
   host.style.cssText =
     "all:initial!important;position:fixed!important;top:14px!important;right:14px!important;z-index:2147483647!important";
+  host.lang = english ? "en" : "ru";
   const root = host.attachShadow({ mode: "closed" });
   const create = (tag, parent, content, cls) => {
     const node = document.createElement(tag);
@@ -50,14 +52,23 @@ export function mountStudio({ origin, name, roles, saved, expanded }) {
   const selectors = { ...saved?.selectors };
   let models = [...(saved?.models ?? [])];
   let defaultModel = saved?.defaultModel || "";
+  let reasoning = [...(saved?.reasoning ?? [])];
   let picking = "";
   let candidate = null;
   let action = null;
   const marker = create("div", root, "", "marker");
   marker.hidden = true;
-  const pill = button(root, "QAgents · Разметка", () => toggle(true), "pill");
+  const pill = button(
+    root,
+    english ? "QAgents · Layout" : "QAgents · Разметка",
+    () => toggle(true),
+    "pill",
+  );
   const panel = create("section", root, "", "panel");
-  panel.setAttribute("aria-label", "Разметка веб-чата Quazar Agents");
+  panel.setAttribute(
+    "aria-label",
+    english ? "Quazar Agents web chat layout" : "Разметка веб-чата Quazar Agents",
+  );
   const bar = create("div", panel, "", "bar");
   create("h2", bar, "QAgents · " + name.replace(" · Веб", ""));
   const move = button(bar, "⇄", () => {
@@ -65,13 +76,15 @@ export function mountStudio({ origin, name, roles, saved, expanded }) {
     host.style.setProperty("left", right ? "14px" : "auto", "important");
     host.style.setProperty("right", right ? "auto" : "14px", "important");
   });
-  move.title = "Переместить панель";
+  move.title = english ? "Move panel" : "Переместить панель";
   const minimize = button(bar, "−", () => toggle(false));
-  minimize.title = "Свернуть разметку";
+  minimize.title = english ? "Collapse layout editor" : "Свернуть разметку";
   create(
     "p",
     panel,
-    "Выберите роль, затем нажмите на элемент сайта. Клик по нему ничего не отправит. Звёздочкой отмечены обязательные поля. Для конца ответа нужен один из двух признаков.",
+    english
+      ? "Choose a role, then click the corresponding page element. The click will not send anything. Required roles have a star. Assign at least one of the two indicators for the end of a reply."
+      : "Выберите роль, затем нажмите на элемент сайта. Клик по нему ничего не отправит. Звёздочкой отмечены обязательные поля. Для конца ответа нужен один из двух признаков.",
     "note",
   );
   const status = create("div", panel, "", "note status");
@@ -81,59 +94,83 @@ export function mountStudio({ origin, name, roles, saved, expanded }) {
     status.textContent = text;
   };
   const top = create("div", panel, "", "actions");
-  button(top, "Найти элементы", () => autoPick());
-  button(top, "Проверить", () => verify());
+  button(top, english ? "Find elements" : "Найти элементы", () => autoPick());
+  button(top, english ? "Check" : "Проверить", () => verify());
   const rows = new Map();
   for (const [role, label] of Object.entries(roles)) {
     const row = create("div", panel, "", "role");
     const choose = button(row, label, () => startPick(role), "choose");
     const clear = button(row, "×", () => {
       delete selectors[role];
+      if (role === "reasoningItem" || role === "reasoningMenu") reasoning = [];
       if (role === "modelItem" || role === "modelMenu") {
         models = [];
         defaultModel = "";
       }
       stopPick();
-      info("Снято назначение «" + label + "».");
+      info((english ? "Cleared “" : "Снято назначение «") + label + (english ? "”." : "»."));
     });
-    clear.title = "Убрать «" + label + "»";
+    clear.title = (english ? "Remove “" : "Убрать «") + label + (english ? "”" : "»");
     rows.set(role, { choose, clear });
   }
   const modelControls = create("div", panel, "", "actions");
-  button(modelControls, "Прочитать список моделей", () => collectModels());
+  button(modelControls, english ? "Read model list" : "Прочитать список моделей", () => {
+    if (selectors.modelItem && query(selectors.modelItem).some(visible)) collectModels();
+    else {
+      action = {
+        kind: "discover",
+        layout: { version: 1, origin, selectors, models, defaultModel, reasoning },
+      };
+      info(
+        english
+          ? "Looking for models and reasoning options…"
+          : "Ищу модели и варианты рассуждения…",
+      );
+    }
+  });
+  const efforts = create("div", panel, "", "note");
   const select = create("select", panel);
-  select.setAttribute("aria-label", "Модель по умолчанию");
+  select.setAttribute("aria-label", english ? "Default model" : "Модель по умолчанию");
   select.onchange = () => {
     defaultModel = select.value;
   };
   create(
     "div",
     panel,
-    "Сохраните разметку и закройте окно. Для фоновых ответов Quazar Agents использует этот отдельный вход. Доступ получают только прикреплённые к сообщению файлы.",
+    english
+      ? "Save the layout and close this tab. Quazar Agents uses this separate sign-in for background replies. Only files attached to the message are shared."
+      : "Сохраните разметку и закройте вкладку. Для фоновых ответов Quazar Agents использует этот отдельный вход. Доступ получают только прикреплённые к сообщению файлы.",
     "note",
   );
   const footer = create("div", panel, "", "actions");
   const save = button(
     footer,
-    "Сохранить",
+    english ? "Save" : "Сохранить",
     () => {
       if (!verify()) return;
-      action = { kind: "save", layout: { version: 1, origin, selectors, models, defaultModel } };
+      action = {
+        kind: "save",
+        layout: { version: 1, origin, selectors, models, defaultModel, reasoning },
+      };
       save.disabled = true;
-      info("Сохраняю…");
+      info(english ? "Saving…" : "Сохраняю…");
     },
     "save",
   );
-  const reset = button(footer, "Сбросить", () => {
-    if (reset.textContent !== "Подтвердить сброс") {
-      reset.textContent = "Подтвердить сброс";
-      info("Сброс вернёт прежний способ отправки через расширение. Вход на сайт сохранится.");
+  const reset = button(footer, english ? "Reset" : "Сбросить", () => {
+    if (reset.textContent !== (english ? "Confirm reset" : "Подтвердить сброс")) {
+      reset.textContent = english ? "Confirm reset" : "Подтвердить сброс";
+      info(
+        english
+          ? "Reset clears the layout and the model list. You will stay signed in."
+          : "Сброс очищает разметку и список моделей. Вход на сайт сохранится.",
+      );
       setTimeout(() => {
-        reset.textContent = "Сбросить";
+        reset.textContent = english ? "Reset" : "Сбросить";
       }, 5000);
       return;
     }
-    reset.textContent = "Сбросить";
+    reset.textContent = english ? "Reset" : "Сбросить";
     action = { kind: "reset" };
   });
   function refresh() {
@@ -142,14 +179,17 @@ export function mountStudio({ origin, name, roles, saved, expanded }) {
       choose.textContent = (selectors[role] ? "✓  " : "○  ") + roles[role] + (required ? " *" : "");
       choose.className =
         "choose" + (selectors[role] ? " mapped" : "") + (role === picking ? " active" : "");
-      choose.title = selectors[role] ?? "Указать на странице";
+      choose.title = selectors[role] ?? (english ? "Pick on page" : "Указать на странице");
       clear.hidden = !selectors[role];
     }
     select.replaceChildren();
-    create("option", select, "Текущая модель сайта").value = "";
+    create("option", select, english ? "Current site model" : "Текущая модель сайта").value = "";
     for (const label of models) create("option", select, label).value = label;
     select.value = defaultModel;
     select.hidden = !models.length;
+    efforts.textContent = reasoning.length
+      ? (english ? "Reasoning · " : "Рассуждение · ") + reasoning.join(", ")
+      : "";
   }
   function toggle(open) {
     stopPick();
@@ -165,17 +205,25 @@ export function mountStudio({ origin, name, roles, saved, expanded }) {
   function startPick(role) {
     if (picking === role) {
       stopPick();
-      info("Выбор отменён.");
+      info(english ? "Selection cancelled." : "Выбор отменён.");
       return;
     }
     picking = role;
     refresh();
     info(
-      "Укажите «" +
+      (english ? "Select “" : "Укажите «") +
         roles[role] +
-        "». Esc отменяет выбор." +
-        (role === "modelItem" ? " Откройте меню сайта перед выбором пункта." : "") +
-        (role === "file" ? " Выберите кнопку, которая открывает выбор файла." : ""),
+        (english ? "”. Press Esc to cancel." : "». Esc отменяет выбор.") +
+        (role === "modelItem"
+          ? english
+            ? " Open the site menu first."
+            : " Откройте меню сайта перед выбором пункта."
+          : "") +
+        (role === "file"
+          ? english
+            ? " Select the button that opens the file picker."
+            : " Выберите кнопку, которая открывает выбор файла."
+          : ""),
     );
   }
   const query = (css) => [...document.querySelectorAll(css)];
@@ -188,7 +236,7 @@ export function mountStudio({ origin, name, roles, saved, expanded }) {
     const tag = element.localName;
     const repeated = ["reply", "done", "error", "modelItem", "attached"].includes(role);
     const candidates = [];
-    if (role === "modelItem") {
+    if (role === "modelItem" || role === "reasoningItem") {
       const container = element.closest('[role="listbox"],[role="menu"],[role="radiogroup"]');
       const kind = element.getAttribute("role");
       if (container && container !== element)
@@ -221,7 +269,7 @@ export function mountStudio({ origin, name, roles, saved, expanded }) {
       (value) => stable(value) && /^[a-zA-Z_][\w-]*$/u.test(value),
     );
     for (const value of classes.slice(0, 5)) candidates.push(tag + "." + CSS.escape(value));
-    if (role === "modelItem") {
+    if (role === "modelItem" || role === "reasoningItem") {
       const parent = element.parentElement;
       if (parent && stable(parent.id))
         candidates.unshift("#" + CSS.escape(parent.id) + " > " + tag);
@@ -231,6 +279,14 @@ export function mountStudio({ origin, name, roles, saved, expanded }) {
     const roleName = element.getAttribute("role");
     if (roleName) candidates.push(tag + attr("role", roleName));
     if (tag === "textarea" || tag.includes("-")) candidates.push(tag);
+    // Model options can each have their own wrapper; prefer a selector matching siblings.
+    if (role === "modelItem" || role === "reasoningItem") {
+      const shared = candidates.find((css) => {
+        const matches = query(css).filter(visible);
+        return matches.includes(element) && matches.length > 1 && matches.length <= 80;
+      });
+      if (shared) return shared;
+    }
     for (const css of candidates) {
       const matches = query(css);
       if (matches.includes(element) && (repeated || matches.length === 1)) return css;
@@ -268,7 +324,7 @@ export function mountStudio({ origin, name, roles, saved, expanded }) {
       return target.closest(
         'textarea,[contenteditable="true"], input[type="text"],input:not([type])',
       );
-    if (role === "modelItem")
+    if (role === "modelItem" || role === "reasoningItem")
       return (
         target.closest('[role="option"],[role^="menuitem"],[role="radio"]') ||
         target.closest("button,li,[role=button]") ||
@@ -288,7 +344,13 @@ export function mountStudio({ origin, name, roles, saved, expanded }) {
     return target;
   }
   function collectModels() {
-    if (!selectors.modelItem) return info("Сначала укажите один пункт открытого меню.", true);
+    if (!selectors.modelItem)
+      return info(
+        english
+          ? "Select an option in the open menu first."
+          : "Сначала укажите один пункт открытого меню.",
+        true,
+      );
     const labels = query(selectors.modelItem)
       .filter((element) => visible(element) && !element.matches(':disabled,[aria-disabled="true"]'))
       .map((element) =>
@@ -306,13 +368,19 @@ export function mountStudio({ origin, name, roles, saved, expanded }) {
       .filter(Boolean);
     if (!labels.length || labels.length > 80 || labels.length !== new Set(labels).size)
       return info(
-        "Откройте меню моделей и выберите пример пункта без повторяющихся названий.",
+        english
+          ? "Open the model menu and select an option with a unique name."
+          : "Откройте меню моделей и выберите пример пункта без повторяющихся названий.",
         true,
       );
     models = labels;
     if (!models.includes(defaultModel)) defaultModel = "";
     refresh();
-    info("Моделей найдено — " + models.length + ". Проверьте список ниже.");
+    info(
+      (english ? "Models found — " : "Моделей найдено — ") +
+        models.length +
+        (english ? ". Check the list below." : ". Проверьте список ниже."),
+    );
   }
   function autoPick() {
     const hints = {
@@ -364,37 +432,64 @@ export function mountStudio({ origin, name, roles, saved, expanded }) {
     }
     stopPick();
     info(
-      "Найдено новых элементов — " + count + ". Проверьте назначения, остальные укажите вручную.",
+      (english ? "New elements found — " : "Найдено новых элементов — ") +
+        count +
+        (english
+          ? ". Check the assignments and select the remaining elements manually."
+          : ". Проверьте назначения, остальные укажите вручную."),
     );
   }
   function verify() {
     stopPick();
     const missing = ["composer", "submit", "reply"].filter((role) => !selectors[role]);
     if (missing.length) {
-      info("Укажите — " + missing.map((key) => roles[key]).join(", "), true);
+      info(
+        (english ? "Choose these elements — " : "Укажите — ") +
+          missing.map((key) => roles[key]).join(", "),
+        true,
+      );
       return false;
     }
     if (!selectors.busy && !selectors.done) {
-      info("Нужен индикатор генерации или готовый ответ.", true);
+      info(
+        english
+          ? "Select a generation indicator or a finished reply."
+          : "Нужен индикатор генерации или готовый ответ.",
+        true,
+      );
       return false;
     }
     if (
       Boolean(selectors.modelMenu) !== Boolean(selectors.modelItem) ||
       (selectors.modelItem && !models.length)
     ) {
-      info("Укажите меню и пункт модели, затем прочитайте список.", true);
+      info(
+        english
+          ? "Select the menu and a model option, then read the list."
+          : "Укажите меню и пункт модели, затем прочитайте список.",
+        true,
+      );
       return false;
     }
     const result = [];
     for (const [key, css] of Object.entries(selectors)) {
       const matches = query(css);
       if (["composer", "submit", "modelMenu"].includes(key) && matches.filter(visible).length > 1) {
-        info("Найдено несколько элементов «" + roles[key] + "». Выберите точнее.", true);
+        info(
+          (english ? "Multiple matches for “" : "Найдено несколько элементов «") +
+            roles[key] +
+            (english ? "”. Select a more specific element." : "». Выберите точнее."),
+          true,
+        );
         return false;
       }
       result.push(roles[key] + " — " + matches.length);
     }
-    info("Совпадения сейчас (скрытые элементы могут отсутствовать)\n" + result.join(" · "));
+    info(
+      (english
+        ? "Current matches (hidden elements may be missing)\n"
+        : "Совпадения сейчас (скрытые элементы могут отсутствовать)\n") + result.join(" · "),
+    );
     return true;
   }
   function inside(event) {
@@ -434,14 +529,31 @@ export function mountStudio({ origin, name, roles, saved, expanded }) {
         event.preventDefault();
         if (kind !== "click") return;
         const element = targetFor(event.target, picking);
-        if (!element) return info("Это поле не подходит для выбранной роли.", true);
+        if (!element)
+          return info(
+            english
+              ? "This field is not suitable for this role."
+              : "Это поле не подходит для выбранной роли.",
+            true,
+          );
         const role = picking;
         const css = selectorFor(element, role);
         if (!css || css.length > 500 || !query(css).includes(element))
-          return info("Не удалось определить элемент. Выберите его контейнер.", true);
+          return info(
+            english
+              ? "Unable to identify this element. Select its container."
+              : "Не удалось определить элемент. Выберите его контейнер.",
+            true,
+          );
         selectors[role] = css;
         stopPick();
-        info("Выбрано «" + roles[role] + "». Совпадений — " + query(css).length + ".");
+        info(
+          (english ? "Selected “" : "Выбрано «") +
+            roles[role] +
+            (english ? "”. Matches — " : "». Совпадений — ") +
+            query(css).length +
+            ".",
+        );
         if (role === "modelItem") collectModels();
       },
       true,
@@ -454,7 +566,7 @@ export function mountStudio({ origin, name, roles, saved, expanded }) {
         event.preventDefault();
         event.stopImmediatePropagation();
         stopPick();
-        info("Выбор отменён.");
+        info(english ? "Selection cancelled." : "Выбор отменён.");
       }
     },
     true,
@@ -466,11 +578,33 @@ export function mountStudio({ origin, name, roles, saved, expanded }) {
       action = null;
       return result;
     },
+    detected: (data) => {
+      if (!data)
+        return info(
+          english
+            ? "Could not read the list. Open the menu and select an option."
+            : "Не удалось прочитать список. Откройте меню и укажите один из пунктов.",
+          true,
+        );
+      Object.assign(selectors, data.selectors);
+      models = data.models;
+      defaultModel = data.defaultModel;
+      reasoning = data.reasoning ?? [];
+      refresh();
+      info(
+        (english ? "Models found — " : "Найдено моделей — ") +
+          models.length +
+          (english ? ". Reasoning options — " : ". Вариантов рассуждения — ") +
+          reasoning.length +
+          ".",
+      );
+    },
     report: (text, bad, cleared) => {
       save.disabled = false;
       if (cleared) {
         for (const key of Object.keys(selectors)) delete selectors[key];
         models = [];
+        reasoning = [];
         defaultModel = "";
         refresh();
       }
@@ -481,13 +615,38 @@ export function mountStudio({ origin, name, roles, saved, expanded }) {
   toggle(expanded);
   info(
     saved
-      ? "Загружена разметка сайта. Можно исправить любой элемент."
-      : "Войдите на сайт. Откройте чат с готовым ответом или создайте пробный диалог вручную.",
+      ? english
+        ? "Saved layout loaded. You can edit any element."
+        : "Загружена разметка сайта. Можно исправить любой элемент."
+      : english
+        ? "Sign in. Open an existing chat with a reply or start a test conversation manually."
+        : "Войдите на сайт. Откройте чат с готовым ответом или создайте пробный диалог вручную.",
   );
   return true;
 }
 
-export async function connectStudio(page, site, { expanded = true, root, onSaved } = {}) {
+const englishLayoutRoles = {
+  composer: "Message field",
+  submit: "Send",
+  reply: "Reply text",
+  busy: "Generating / Stop",
+  done: "Reply complete",
+  error: "Site error",
+  modelMenu: "Model menu",
+  modelItem: "Model option",
+  reasoningMenu: "Reasoning menu",
+  reasoningItem: "Reasoning option",
+  file: "Attach file",
+  uploading: "Uploading",
+  attached: "Attachment ready",
+};
+
+export async function connectStudio(
+  page,
+  site,
+  { expanded = true, root, onSaved, locale = "ru" } = {},
+) {
+  const english = locale === "en";
   const config = await resolveWebSite(site, root);
   const origin = new URL(config.url).origin;
   const cdp = await page.context().newCDPSession(page);
@@ -499,7 +658,10 @@ export async function connectStudio(page, site, { expanded = true, root, onSaved
       contextId,
       returnByValue: true,
     });
-    if (response.exceptionDetails) throw Error("Страница изменилась во время настройки.");
+    if (response.exceptionDetails)
+      throw Error(
+        english ? "Page changed during setup." : "Страница изменилась во время настройки.",
+      );
     return response.result.value;
   }
   async function tick() {
@@ -515,16 +677,40 @@ export async function connectStudio(page, site, { expanded = true, root, onSaved
       });
       contextId = world.executionContextId;
       const saved = await readLayout(site, config.url, root).catch(() => null);
-      const data = { origin, name: config.name, roles: layoutRoles, saved, expanded };
+      const data = {
+        origin,
+        name: config.name,
+        roles: english ? englishLayoutRoles : layoutRoles,
+        saved,
+        expanded,
+        english,
+      };
       await evaluate("(" + mountStudio.toString() + ")(" + JSON.stringify(data) + ")");
       return;
     }
     const request = await evaluate("globalThis.mtLayoutStudio.take()");
     if (!request) return;
+    if (request.kind === "discover") {
+      const current = request.layout;
+      const mapped =
+        current.selectors.composer &&
+        current.selectors.submit &&
+        current.selectors.reply &&
+        (current.selectors.done || current.selectors.busy);
+      const data = await discoverWebLayout(page, site, origin, mapped ? current : undefined).catch(
+        () => null,
+      );
+      await evaluate("globalThis.mtLayoutStudio.detected(" + JSON.stringify(data) + ")");
+      return;
+    }
     const reset = request.kind === "reset";
     let message = reset
-      ? "Разметка отключена."
-      : "Разметка сохранена. Закройте окно, чтобы продолжить в Quazar Agents.";
+      ? english
+        ? "Layout disabled."
+        : "Разметка отключена."
+      : english
+        ? "Layout saved. Close the tab to refresh the model list."
+        : "Разметка сохранена. Закройте вкладку, чтобы обновить список моделей.";
     let failed = false;
     try {
       const layout = reset ? null : validateLayout(request.layout, origin);
@@ -532,7 +718,11 @@ export async function connectStudio(page, site, { expanded = true, root, onSaved
       changed = true;
       onSaved?.(layout);
     } catch (error) {
-      message = error.code ? "Не удалось записать разметку на диск." : error.message;
+      message = error.code
+        ? english
+          ? "Could not save the layout to disk."
+          : "Не удалось записать разметку на диск."
+        : error.message;
       failed = true;
     }
     await evaluate(
@@ -546,25 +736,40 @@ export async function connectStudio(page, site, { expanded = true, root, onSaved
 
 export async function openWebStudio(
   site,
-  { expanded = true, conversationUrl, signal, root, open = openSiteBrowser, onReady } = {},
+  {
+    expanded = true,
+    conversationUrl,
+    signal,
+    root,
+    open = openSiteBrowser,
+    onReady,
+    beforeMount,
+    locale = "ru",
+  } = {},
 ) {
   const config = await resolveWebSite(site, root);
   signal?.throwIfAborted();
+  const english = locale === "en";
   const context = await open(site, { headless: false, root });
   const close = () => context.close().catch(() => {});
   signal?.addEventListener("abort", close, { once: true });
   try {
     signal?.throwIfAborted();
     const page = context.pages()[0] ?? (await context.newPage());
-    const studio = await connectStudio(page, site, { expanded, root });
+    const studio = await connectStudio(page, site, { expanded, root, locale });
     await page
       .goto(webConversationUrl(site, conversationUrl, config) ?? config.url, {
         waitUntil: "domcontentloaded",
         timeout: 40_000,
       })
       .catch(() => {
-        throw Error("Сайт не открылся. Проверьте подключение к интернету.");
+        throw Error(
+          english
+            ? "Could not open the site. Check your internet connection."
+            : "Сайт не открылся. Проверьте подключение к интернету.",
+        );
       });
+    await beforeMount?.(page);
     onReady?.();
     while (!page.isClosed()) {
       signal?.throwIfAborted();
@@ -572,7 +777,8 @@ export async function openWebStudio(
         await studio.tick();
       } catch (error) {
         if (page.isClosed()) break;
-        if (!/context|frame|target closed|страница изменилась/iu.test(error.message)) throw error;
+        if (!/context|frame|target closed|страница изменилась|page changed/iu.test(error.message))
+          throw error;
       }
       await delay(450, undefined, { signal });
     }

@@ -606,6 +606,8 @@ export function rankSmartModels(input: SmartRoutingInput) {
       if (provider.usageLimits?.zeroSpendCap || source?.usageLimits?.zeroSpendCap) return [];
       return provider.models.flatMap((model) => {
         if (
+          model.access === "denied" ||
+          model.access === "limited" ||
           input.excludedModels?.includes(model.slug) ||
           input.excludedSelections?.some(
             (selection) =>

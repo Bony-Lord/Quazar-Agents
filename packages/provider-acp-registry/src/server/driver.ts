@@ -1,5 +1,6 @@
 import {
   gatewayModelIds,
+  type GatewayModelAccess,
   officialAcpRegistryIconUrlForAgentId,
   ProviderDriverKind,
   resolveOfficialAcpRegistryIconUrl,
@@ -27,7 +28,12 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
 import { AcpRegistryAdapterV2Driver, type AcpRegistryAdapterV2DriverEnv } from "./adapter.ts";
-import { probeDirectChatUsage } from "./directChat.ts";
+import {
+  probeDirectChatUsage,
+  probeChatModels,
+  checkModelReplies,
+  type ModelAccessHandler,
+} from "./directChat.ts";
 import { mergeDirectChatUsage, type DirectChatUsageHandler } from "./directChatUsage.ts";
 import type { ProviderTextGeneration } from "@t3tools/provider-core/server/textGeneration";
 import { ProviderDriverError } from "@t3tools/provider-core/server/errors";
@@ -561,7 +567,11 @@ export const AcpRegistryDriver: ProviderDriver<AcpRegistrySettings, AcpRegistryD
       environment,
       hostEnvironment,
     );
-    const makeAdapter = (onDirectChatUsage?: DirectChatUsageHandler) =>
+    const makeAdapter = (
+      onDirectChatUsage?: DirectChatUsageHandler,
+      directModels?: string[],
+      onAccess?: ModelAccessHandler,
+    ) =>
       AcpRegistryAdapterV2Driver.create({
         instanceId,
         displayName,
@@ -570,6 +580,8 @@ export const AcpRegistryDriver: ProviderDriver<AcpRegistrySettings, AcpRegistryD
         enabled,
         config,
         ...(onDirectChatUsage ? { onDirectChatUsage } : {}),
+        ...(onAccess ? { onAccess } : {}),
+        ...(directModels ? { directModels } : {}),
       }).pipe(
         Effect.mapError(
           (cause) =>
@@ -595,14 +607,19 @@ export const AcpRegistryDriver: ProviderDriver<AcpRegistrySettings, AcpRegistryD
       const keyless = service === "loopback" || service === "kilo" || service === "zen";
       const key = environment.findLast((variable) => variable.name === keyName)?.value?.trim();
       const hasKey = Boolean(key);
-      const models = gatewayModelIds(effectiveConfig.customModels);
-      const available = models.length > 0 && (keyless || hasKey);
+      let authState: "unknown" | "authenticated" | "unauthenticated" = keyless
+        ? "authenticated"
+        : hasKey
+          ? "unknown"
+          : "unauthenticated";
+      const models = [...gatewayModelIds(effectiveConfig.customModels)];
+      let access = new Map<string, GatewayModelAccess>();
       const latest = yield* Ref.make<ServerProviderUsageLimits | undefined>(undefined);
-      const canProbe =
-        enabled && available && key && (service === "samp" || service === "openrouter");
+      const canProbe = enabled && key && (service === "samp" || service === "openrouter");
       const checkProvider = Effect.gen(function* () {
         const now = yield* DateTime.now;
         const usageLimits = yield* Ref.get(latest);
+        const available = models.length > 0 && authState !== "unauthenticated";
         return {
           ...baseSnapshot({
             ...identity,
@@ -612,7 +629,7 @@ export const AcpRegistryDriver: ProviderDriver<AcpRegistrySettings, AcpRegistryD
             version: null,
             status: available ? "ready" : "warning",
             auth: {
-              status: keyless ? "authenticated" : hasKey ? "unknown" : "unauthenticated",
+              status: authState,
               type: keyless ? "direct" : "apiKey",
             },
             ...(!available
@@ -636,7 +653,8 @@ export const AcpRegistryDriver: ProviderDriver<AcpRegistrySettings, AcpRegistryD
           models: models.map((slug, index) => ({
             slug,
             name: slug,
-            isCustom: true,
+            access: access.get(slug) ?? "unknown",
+            isCustom: false,
             isDefault: index === 0,
             capabilities: EMPTY_CAPABILITIES,
           })),
@@ -665,14 +683,66 @@ export const AcpRegistryDriver: ProviderDriver<AcpRegistrySettings, AcpRegistryD
         ),
       );
       const runPromise = Effect.runPromiseWith(yield* Effect.context<never>());
-      const orchestrationAdapter = yield* makeAdapter((report) =>
+      const onUsage: DirectChatUsageHandler = (report) =>
         runPromise(
           Ref.update(latest, (previous) => mergeDirectChatUsage(previous, report)).pipe(
             Effect.andThen(snapshot.refresh),
             Effect.asVoid,
           ),
-        ),
-      );
+        );
+      let revision = 0;
+      const modelRevision = new Map<string, number>();
+      const recordAccess = (model: string, status: GatewayModelAccess | "unauthenticated") => {
+        if (!models.includes(model)) return;
+        modelRevision.set(model, ++revision);
+        if (status === "unauthenticated") {
+          authState = "unauthenticated";
+          access.clear();
+          return;
+        }
+        if (status === "available") authState = "authenticated";
+        access.set(model, status);
+      };
+      const orchestrationAdapter = yield* makeAdapter(onUsage, models, async (model, status) => {
+        recordAccess(model, status);
+        await runPromise(Effect.asVoid(snapshot.refresh));
+      });
+      const replyPermit = yield* Semaphore.make(1);
+      const replyError = (detail: string) =>
+        new ProviderDriverError({ driver: DRIVER_KIND, instanceId, detail });
+      const verifyReplies = (ids: readonly string[]) =>
+        replyPermit
+          .withPermitsIfAvailable(1)(
+            Effect.gen(function* () {
+              if (!ids.length || ids.length > 8 || ids.some((id) => !models.includes(id))) {
+                return yield* replyError("The selection is stale. Refresh the model catalog.");
+              }
+              const before = revision;
+              const checks = yield* Effect.tryPromise({
+                try: (signal) => checkModelReplies({ api, key, models: ids, onUsage }, signal),
+                catch: () => replyError("The model reply check did not finish."),
+              });
+              for (const { id, status } of checks) {
+                if ((modelRevision.get(id) ?? 0) > before) continue;
+                if (status === "auth") {
+                  if (revision === before || authState !== "authenticated")
+                    recordAccess(id, "unauthenticated");
+                } else if (status === "available" || status === "denied" || status === "limited") {
+                  recordAccess(id, status);
+                }
+              }
+              yield* snapshot.refresh;
+              return checks;
+            }),
+          )
+          .pipe(
+            Effect.flatMap(
+              Option.match({
+                onSome: Effect.succeed,
+                onNone: () => Effect.fail(replyError("A model check is already running.")),
+              }),
+            ),
+          );
       const probePermit = yield* Semaphore.make(1);
       const refreshBudget = Effect.gen(function* () {
         if (!canProbe || !key) return;
@@ -700,6 +770,45 @@ export const AcpRegistryDriver: ProviderDriver<AcpRegistrySettings, AcpRegistryD
       const refresh = probePermit.withPermits(1)(
         refreshBudget.pipe(Effect.andThen(snapshot.refresh)),
       );
+      const fixedCatalog =
+        api.catalog === "manual" ? gatewayModelIds(effectiveConfig.customModels) : undefined;
+      const refreshModels =
+        enabled && (keyless || key) && service !== "gigachat"
+          ? () =>
+              probePermit.withPermits(1)(
+                Effect.gen(function* () {
+                  const before = revision;
+                  const discovered = yield* Effect.tryPromise({
+                    try: (signal) => probeChatModels(api, key, signal, fetch, fixedCatalog),
+                    catch: () =>
+                      new ProviderDriverError({
+                        driver: DRIVER_KIND,
+                        instanceId,
+                        detail: "Не удалось обновить каталог API. Прежний список сохранён.",
+                      }),
+                  });
+                  // An answer received while checking the catalog is newer than its metadata.
+                  for (const [slug, status] of access) {
+                    if (
+                      discovered.has(slug) &&
+                      ((modelRevision.get(slug) ?? 0) > before ||
+                        (status === "available" &&
+                          (discovered.get(slug) === "unknown" ||
+                            discovered.get(slug) === "reachable")))
+                    )
+                      discovered.set(slug, status);
+                  }
+                  for (const slug of modelRevision.keys())
+                    if (!discovered.has(slug)) modelRevision.delete(slug);
+                  models.splice(0, models.length, ...discovered.keys());
+                  access = discovered;
+                  yield* snapshot.refresh;
+                }),
+              )
+          : undefined;
+      if (refreshModels && api.catalog) {
+        yield* refreshModels().pipe(Effect.ignore, Effect.forkScoped);
+      }
       return {
         instanceId,
         driverKind: DRIVER_KIND,
@@ -708,6 +817,7 @@ export const AcpRegistryDriver: ProviderDriver<AcpRegistrySettings, AcpRegistryD
         accentColor,
         enabled,
         snapshot: { ...snapshot, refresh, refreshUsage: Effect.void },
+        ...(refreshModels ? { refreshModels, checkModelReplies: verifyReplies } : {}),
         orchestrationAdapter,
         textGeneration: makeUnsupportedTextGeneration(),
       } satisfies ProviderInstance;

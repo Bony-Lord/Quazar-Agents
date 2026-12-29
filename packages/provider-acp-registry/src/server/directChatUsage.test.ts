@@ -10,7 +10,7 @@ const decode = Schema.decodeSync(ServerProviderUsageLimits);
 const read = (headers: Record<string, string>, model = "alpha", at = now) =>
   directChatUsage(new Headers(headers), "custom", model, at);
 const dollarHeaders = { "x-seen-limit-usd": "1.5", "x-seen-remaining-usd": "0.375" };
-const sample = { model: "grok-chat-fast", messages: [] };
+const sample = { model: "grok-chat-fast", messages: [{ role: "user" as const, content: "ping" }] };
 
 describe("direct API quotas", () => {
   it("only accepts complete, finite, consistent pairs from trusted SAMP headers", () => {

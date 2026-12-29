@@ -523,6 +523,7 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
     desktopTelemetryFd,
     desktopTelemetryControlFd,
     ...(desktopAppUpdate === undefined ? {} : { desktopAppUpdate }),
+    ...(bootstrap?.desktopWebChat ? { desktopWebChat: bootstrap.desktopWebChat } : {}),
     desktopBrowserFd,
     desktopBrowserControlFd,
     resourceMonitorPath,

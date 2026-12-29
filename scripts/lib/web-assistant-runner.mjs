@@ -513,11 +513,20 @@ export async function withBrowserBridge(run, { signal } = {}) {
 export async function runConfiguredWebAssistant(
   site,
   input,
-  { signal, conversationUrl, attachments, model, root, open } = {},
+  {
+    signal,
+    conversationUrl,
+    attachments,
+    model,
+    reasoning,
+    root,
+    open,
+    layout: providedLayout,
+  } = {},
 ) {
   const config = await resolveWebSite(site, root);
   try {
-    const layout = await readLayout(site, config.url, root);
+    const layout = providedLayout ?? (await readLayout(site, config.url, root));
     if (layout) {
       const request = stripOutputSkill(input);
       const text = request !== input.trim() ? [request, visualInstructions].join("\n\n") : input;
@@ -528,6 +537,7 @@ export async function runConfiguredWebAssistant(
         attachments,
         signal,
         model,
+        reasoning,
         open,
         root,
         url: webConversationUrl(site, conversationUrl, config) ?? config.url,

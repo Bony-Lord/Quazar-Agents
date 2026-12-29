@@ -190,5 +190,10 @@ describe("ExpandedImageDialog", () => {
     expect(image.getBoundingClientRect().width).toBeGreaterThan(zoomedWidth);
     expect(pointerFraction().x).toBeCloseTo(anchor.x, 2);
     expect(pointerFraction().y).toBeCloseTo(anchor.y, 2);
+
+    await expect.element(page.getByRole("button", { name: "Reset zoom" })).toBeVisible();
+    expect(document.querySelector("[data-zoom-indicator]")?.textContent).toMatch(/\d+%/);
+    await userEvent.click(page.getByRole("button", { name: "Reset zoom" }));
+    await vi.waitFor(() => expect(image.getBoundingClientRect().width).toBeCloseTo(fitWidth, 0));
   });
 });

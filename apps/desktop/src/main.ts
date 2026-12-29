@@ -20,6 +20,7 @@ import * as Option from "effect/Option";
 
 import * as Electron from "electron";
 import { startComputerActivityBridge } from "./computerUse/activityBridge.ts";
+import { startWebChatHost } from "./webChat/webChatHost.ts";
 import { startConfiguredModelGateway } from "./modelGateway.ts";
 
 import * as NetService from "@t3tools/shared/Net";
@@ -295,5 +296,6 @@ if (DesktopPreReadyPlatform.isVersionRequest(process.argv)) {
 
 startComputerActivityBridge();
 startConfiguredModelGateway();
+startWebChatHost();
 
 DesktopApp.program.pipe(Effect.provide(layerDesktopRuntime), NodeRuntime.runMain);

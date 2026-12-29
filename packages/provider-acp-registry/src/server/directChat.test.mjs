@@ -2,6 +2,8 @@ import { it as test } from "vite-plus/test";
 import * as NodeAssert from "node:assert/strict";
 import {
   createGigaChat,
+  checkModelReplies,
+  probeChatModels,
   createAgent,
   createChatCompletion,
   directChatError,
@@ -36,7 +38,7 @@ test("SAMP sends the chosen model directly and explains subscription_required wi
   await NodeAssert.rejects(
     complete({ ...turn, model: "qwen3-max" }),
     (error) =>
-      error.code === -32403 && error.message.includes("DotAi") && !error.message.includes(key),
+      error.code === -32403 && error.message.includes("подписка") && !error.message.includes(key),
   );
   NodeAssert.deepEqual(calls, ["qwen4-35b-a3b", "qwen3-max"]);
   await NodeAssert.rejects(
@@ -48,6 +50,131 @@ test("SAMP sends the chosen model directly and explains subscription_required wi
     })({ ...turn, model: "qwen3-max" }),
     /адрес/u,
   );
+});
+
+test("discovers compatible catalogs, checks each model without generation and distinguishes missing endpoints", async () => {
+  const calls = [];
+  const result = await probeChatModels(
+    { service: "custom", baseUrl: "https://team.example/v1/chat/completions" },
+    key,
+    new AbortController().signal,
+    async (url, init) => {
+      NodeAssert.equal(init.method, "GET");
+      NodeAssert.equal(init.headers.Authorization, "Bearer " + key);
+      NodeAssert.equal(init.redirect, "error");
+      NodeAssert.equal(init.body, undefined);
+      const path = new URL(url).pathname;
+      calls.push(path);
+      if (path === "/v1/models") return new Response(null, { status: 404 });
+      if (path === "/v1/model")
+        return Response.json({
+          models: [
+            "one",
+            { model: "vendor/two" },
+            { name: "three" },
+            { id: "four", available: false },
+            { id: "five" },
+            "one",
+            "../bad",
+            "embed-text",
+            {},
+          ],
+        });
+      if (path.endsWith("one")) return Response.json({ id: "one" });
+      if (path.endsWith("two"))
+        return Response.json({ error: { code: "model_not_allowed" } }, { status: 403 });
+      if (path.endsWith("three")) return new Response(null, { status: 404 });
+      return Response.json({ id: "five", available: true });
+    },
+  );
+  NodeAssert.deepEqual(
+    [...result],
+    [
+      ["one", "reachable"],
+      ["vendor/two", "denied"],
+      ["three", "unknown"],
+      ["four", "denied"],
+      ["five", "available"],
+    ],
+  );
+  NodeAssert.ok(calls.includes("/v1/model/vendor%2Ftwo"));
+  NodeAssert.equal(calls.length, 6);
+});
+test("manual and loopback probes use no ambient credentials and respect throttling", async () => {
+  let count = 0;
+  const ids = Array.from({ length: 15 }, (_, i) => "local-" + i);
+  const statuses = await probeChatModels(
+    { service: "loopback", baseUrl: "http://localhost:9000/v1" },
+    key,
+    new AbortController().signal,
+    async (url, init) => {
+      count++;
+      NodeAssert.equal(init.headers.Authorization, undefined);
+      NodeAssert.match(url, /localhost:9000/);
+      return new Response(null, { status: 429 });
+    },
+    ids,
+  );
+  NodeAssert.equal(count, 4);
+  NodeAssert.equal(statuses.size, 15);
+  NodeAssert.ok([...statuses.values()].every((s) => s === "unknown"));
+});
+test("clears unverified free offers when a valid catalog no longer lists zero prices", async () => {
+  for (const [service, id] of [
+    ["kilo", "test:free"],
+    ["zen", "big-pickle"],
+    ["openrouter-free", "test:free"],
+  ]) {
+    const calls = [];
+    const result = await probeChatModels(
+      { service },
+      service === "openrouter-free" ? key : undefined,
+      new AbortController().signal,
+      async (url, init) => {
+        calls.push([url, init.method]);
+        return Response.json({
+          data: [{ id, isFree: false, pricing: { prompt: 0, completion: 1 }, available: true }],
+        });
+      },
+    );
+    NodeAssert.equal(result.size, 0);
+    NodeAssert.equal(calls.length, 1);
+    NodeAssert.equal(calls[0][1], "GET");
+  }
+  const manual = await probeChatModels(
+    { service: "kilo", catalog: "manual" },
+    undefined,
+    new AbortController().signal,
+    async () =>
+      Response.json({
+        data: ["selected:free", "extra:free"].map((id) => ({
+          id,
+          available: true,
+          isFree: true,
+          pricing: { prompt: 0, completion: 0 },
+        })),
+      }),
+    ["selected:free"],
+  );
+  NodeAssert.deepEqual([...manual], [["selected:free", "available"]]);
+});
+
+test("does not override fixed credentials endpoints or silently accept empty/error catalogs", async () => {
+  await NodeAssert.rejects(
+    probeChatModels(
+      { service: "samp", baseUrl: "https://wrong.invalid" },
+      key,
+      new AbortController().signal,
+      () => NodeAssert.fail("wrong host"),
+    ),
+  );
+  for (const payload of [[], { data: [] }, { error: { code: "unauthorized" } }]) {
+    await NodeAssert.rejects(
+      probeChatModels({ service: "samp" }, key, new AbortController().signal, async () =>
+        Response.json(payload),
+      ),
+    );
+  }
 });
 
 test("personal OAuth uses only the configured issuer, renews seconds or ms expiry and never logs a key", async () => {
@@ -170,6 +297,31 @@ test("ACP advertises models and keeps context local to the session, cancels and 
   agent.close();
 });
 
+test("an existing session accepts newly refreshed model IDs", async () => {
+  const models = ["old"];
+  const turns = [];
+  const agent = createAgent({
+    models,
+    notify: () => {},
+    complete: async (turn) => {
+      turns.push(turn);
+      return "ok";
+    },
+  });
+  const { sessionId } = await agent.dispatch({ method: "session/new" });
+  models.splice(0, 1, "new");
+  await agent.dispatch({ method: "session/set_model", params: { sessionId, modelId: "new" } });
+  await agent.dispatch({
+    method: "session/prompt",
+    params: { sessionId, prompt: [{ type: "text", text: "hello" }] },
+  });
+  NodeAssert.equal(turns[0].model, "new");
+  await NodeAssert.rejects(
+    agent.dispatch({ method: "session/set_model", params: { sessionId, modelId: "old" } }),
+  );
+  agent.close();
+});
+
 test("anonymous API calls cannot inherit credentials, use redirects or change to a billed route", async () => {
   const requests = [];
   const chat = createChatCompletion({
@@ -200,4 +352,293 @@ test("OpenRouter free-only and custom transport reject wrong hosts and unsafe sc
     });
     await NodeAssert.rejects(complete({ ...turn, model }));
   }
+});
+
+test("retries a rejected context once, keeping the complete latest request and full history pairs", async () => {
+  const calls = [];
+  const complete = createChatCompletion({
+    service: "samp",
+    key,
+    fetch: async (_url, init) => {
+      calls.push(JSON.parse(init.body));
+      return calls.length === 1
+        ? Response.json(
+            { error: { type: "invalid_request_error", code: "context_length_exceeded" } },
+            { status: 400 },
+          )
+        : success();
+    },
+  });
+  const messages = [
+    { role: "user", content: "oldest" },
+    { role: "assistant", content: "old reply" },
+    { role: "user", content: "recent" },
+    { role: "assistant", content: "recent reply" },
+    { role: "user", content: "Сохрани запрос целиком!" },
+  ];
+  NodeAssert.equal(await complete({ ...turn, messages }), "reply");
+  NodeAssert.equal(calls.length, 2);
+  NodeAssert.deepEqual(calls[0].messages, messages);
+  NodeAssert.deepEqual(calls[1].messages, messages.slice(2));
+  NodeAssert.equal(calls[1].model, turn.model);
+});
+
+test("negotiates an explicitly unsupported stream flag per model, without leaking vendor text", async () => {
+  const sent = [];
+  const complete = createChatCompletion({
+    service: "custom",
+    key,
+    baseUrl: "https://team.example/v1",
+    fetch: async (_url, init) => {
+      const body = JSON.parse(init.body);
+      sent.push(body);
+      return "stream" in body
+        ? Response.json(
+            { error: { code: "unsupported_parameter", param: "stream", message: key } },
+            { status: 400 },
+          )
+        : success();
+    },
+  });
+  await complete(turn);
+  await complete(turn);
+  await complete({ ...turn, model: "another" });
+  NodeAssert.deepEqual(
+    sent.map((row) => row.stream),
+    [false, undefined, undefined, false, undefined],
+  );
+  NodeAssert.ok(sent.every((row) => !JSON.stringify(row).includes(key)));
+});
+
+test("does not resend an unknown refusal, a partial generation or a request that cannot be reduced", async () => {
+  for (const [status, error, extra] of [
+    [400, { code: "invalid_request_error" }],
+    [400, { code: "context_length_exceeded" }],
+    [400, { code: "unsupported_parameter", param: "stream" }, { usage: { total_tokens: 1 } }],
+    [400, { code: "unsupported_parameter", param: "stream" }, { choices: [{}] }],
+    [400, { code: "content_filter", param: "stream" }],
+    [403, { code: "unsupported_parameter", param: "stream" }],
+    [429, { code: "context_length_exceeded" }],
+    [503, { code: "context_length_exceeded" }],
+  ]) {
+    let count = 0;
+    const complete = createChatCompletion({
+      service: "samp",
+      key,
+      fetch: async () => {
+        count++;
+        return Response.json({ error: { ...error, message: key }, ...extra }, { status });
+      },
+    });
+    await NodeAssert.rejects(complete(turn), (cause) => !cause.message.includes(key));
+    NodeAssert.equal(count, 1);
+  }
+  let calls = 0;
+  const rejecting = createChatCompletion({
+    service: "samp",
+    key,
+    fetch: async () => {
+      calls++;
+      return Response.json({ error: { code: "context_length_exceeded" } }, { status: 400 });
+    },
+  });
+  await NodeAssert.rejects(
+    rejecting({
+      ...turn,
+      messages: [
+        ...turn.messages,
+        { role: "assistant", content: "one" },
+        ...turn.messages,
+        { role: "assistant", content: "two" },
+        ...turn.messages,
+      ],
+    }),
+  );
+  NodeAssert.equal(calls, 2);
+  await NodeAssert.rejects(rejecting({ ...turn, messages: [] }));
+  await NodeAssert.rejects(rejecting({ ...turn, messages: [{ role: "user", content: " " }] }));
+  NodeAssert.equal(calls, 2);
+});
+
+test("handles compatible text parts, but never substitutes private reasoning for an empty answer", async () => {
+  for (const [body, expected] of [
+    [
+      {
+        choices: [
+          {
+            message: {
+              content: [
+                { type: "reasoning", text: "hidden" },
+                { type: "text", text: "foo" },
+                { type: "text", text: " bar" },
+              ],
+            },
+          },
+        ],
+      },
+      "foo bar",
+    ],
+    [{ choices: [{ text: "legacy answer" }] }, "legacy answer"],
+    [
+      {
+        output: [
+          { type: "reasoning", content: [{ type: "output_text", text: "hidden" }] },
+          { type: "message", content: [{ type: "output_text", text: "hello" }] },
+        ],
+      },
+      "hello",
+    ],
+  ]) {
+    const complete = createChatCompletion({
+      service: "samp",
+      key,
+      fetch: async () => Response.json(body),
+    });
+    NodeAssert.equal(await complete(turn), expected);
+  }
+  let count = 0;
+  const noAnswer = createChatCompletion({
+    service: "samp",
+    key,
+    fetch: async () => {
+      count++;
+      return Response.json({
+        choices: [{ finish_reason: "length", message: { content: null, reasoning_content: key } }],
+      });
+    },
+  });
+  await NodeAssert.rejects(
+    noAnswer(turn),
+    (cause) => !cause.message.includes(key) && cause.message.includes("лимит"),
+  );
+  NodeAssert.equal(count, 1);
+});
+test("checks replies only for explicitly selected IDs and stops on an account-wide rejection", async () => {
+  const seen = [];
+  const samples = [
+    success(),
+    Response.json({ error: { code: "model_not_allowed" } }, { status: 403 }),
+    Response.json({ error: { code: "model_rate_limit_exceeded" } }, { status: 429 }),
+    Response.json({
+      choices: [{ message: { content: null, reasoning_content: key }, finish_reason: "length" }],
+    }),
+    Response.json({ error: { code: "invalid_api_key" } }, { status: 401 }),
+  ];
+  const checks = await checkModelReplies(
+    {
+      api: { service: "samp" },
+      key,
+      models: ["a", "b", "b", "c", "d", "e", "f"],
+      fetch: async (url, init) => {
+        NodeAssert.equal(url, "https://api.samp.team/v1/chat/completions");
+        NodeAssert.equal(init.headers.Authorization, "Bearer " + key);
+        const body = JSON.parse(init.body);
+        NodeAssert.deepEqual(body.messages, [{ role: "user", content: "Respond only with OK." }]);
+        NodeAssert.ok(body.max_tokens > 0 && body.max_tokens <= 128);
+        seen.push(body.model);
+        return samples.shift();
+      },
+    },
+    new AbortController().signal,
+  );
+  NodeAssert.deepEqual(seen, ["a", "b", "c", "d", "e"]);
+  NodeAssert.deepEqual(
+    checks.map((row) => row.status),
+    ["available", "denied", "limited", "empty", "auth"],
+  );
+  NodeAssert.ok(!JSON.stringify(checks).includes(key));
+});
+
+test("does not turn a general quota, gateway failure or an absent /model route into a model ban", async () => {
+  for (const [code, status] of [
+    [402, "quota"],
+    [403, "unknown"],
+    [429, "quota"],
+    [502, "unknown"],
+    [404, "unknown"],
+  ]) {
+    let count = 0;
+    const checks = await checkModelReplies(
+      {
+        api: { service: "custom", baseUrl: "https://team.example/v1" },
+        models: ["one", "two"],
+        key,
+        fetch: async () => {
+          count++;
+          return Response.json({ error: { message: key } }, { status: code });
+        },
+      },
+      new AbortController().signal,
+    );
+    NodeAssert.equal(checks[0]?.status, status);
+    if (status === "quota") NodeAssert.equal(count, 1);
+  }
+  const controller = new AbortController();
+  controller.abort();
+  await NodeAssert.rejects(
+    checkModelReplies(
+      { api: { service: "samp" }, key, models: ["one"], fetch: async () => NodeAssert.fail() },
+      controller.signal,
+    ),
+  );
+});
+
+test("does not restore discarded context on the next turn or reduce another session's budget", async () => {
+  const calls = [];
+  const agent = createAgent({
+    models: [turn.model],
+    notify: () => {},
+    complete: createChatCompletion({
+      service: "samp",
+      key,
+      fetch: async (_url, init) => {
+        const { messages } = JSON.parse(init.body);
+        calls.push(messages.map((message) => message.content));
+        if (calls.length === 3)
+          return Response.json({ error: { code: "context_length_exceeded" } }, { status: 400 });
+        return success();
+      },
+    }),
+  });
+  const start = async () => (await agent.dispatch({ method: "session/new", params: {} })).sessionId;
+  const ask = (sessionId, text) =>
+    agent.dispatch({
+      method: "session/prompt",
+      params: { sessionId, prompt: [{ type: "text", text }] },
+    });
+  const first = await start();
+  for (const text of ["old-1", "old-2", "new-3", "new-4"]) await ask(first, text);
+  NodeAssert.deepEqual(calls[3], ["old-2", "reply", "new-3"]);
+  NodeAssert.deepEqual(calls[4], ["new-3", "reply", "new-4"]);
+  const second = await start();
+  for (const text of ["one", "two", "three"]) await ask(second, text);
+  NodeAssert.deepEqual(calls.at(-1), ["one", "reply", "two", "reply", "three"]);
+  agent.close();
+});
+
+test("replaces only an explicitly rejected probe token cap, without an unbounded generation", async () => {
+  const calls = [];
+  const checks = await checkModelReplies(
+    {
+      api: { service: "samp" },
+      key,
+      models: ["sample"],
+      fetch: async (_url, init) => {
+        const body = JSON.parse(init.body);
+        calls.push(body);
+        return "max_tokens" in body
+          ? Response.json(
+              { error: { code: "unsupported_parameter", param: "max_tokens" } },
+              { status: 400 },
+            )
+          : success();
+      },
+    },
+    new AbortController().signal,
+  );
+  NodeAssert.deepEqual(checks, [{ id: "sample", status: "available" }]);
+  NodeAssert.equal(calls.length, 2);
+  const { max_tokens, ...first } = calls[0];
+  NodeAssert.equal(max_tokens, 128);
+  NodeAssert.deepEqual(calls[1], { ...first, max_completion_tokens: 128 });
 });

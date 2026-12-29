@@ -18,8 +18,9 @@ const html = `<!doctype html><meta charset="utf-8">
   <style>[hidden]{display:none!important}body{width:440px;margin:20px}button,textarea{display:block;margin:8px;min-height:28px}</style>
   <button id="picker" data-testid="model-switcher-dropdown-button">Small</button>
   <div id="options" role="listbox" hidden>
-    <button role="option">Small</button><button role="option">Big</button>
-    <button role="option" disabled>Disabled</button>
+    <div id="small-wrapper"><button role="option">Small</button></div>
+    <div id="big-wrapper"><button role="option">Big</button></div>
+    <div id="disabled-wrapper"><button role="option" disabled>Disabled</button></div>
   </div>
   <div data-message-author-role="assistant">older answer</div>
   <button data-testid="copy-turn-action-button">Copy</button>
@@ -32,7 +33,7 @@ const html = `<!doctype html><meta charset="utf-8">
   <script>
     window.sends=[];
     picker.onclick=()=>options.hidden=!options.hidden;
-    for(const entry of options.children)entry.onclick=()=>{
+    for(const entry of options.querySelectorAll('[role=option]'))entry.onclick=()=>{
       picker.textContent=entry.innerText;
       options.hidden=true;
     };
@@ -70,8 +71,18 @@ async function clickStudio(page, label) {
   const cdp = await page.context().newCDPSession(page);
   try {
     const { nodes } = await cdp.send("Accessibility.getFullAXTree");
+    // Both the site and the editor have a Send button. Only click editor controls.
+    const byId = new Map(nodes.map((node) => [node.nodeId, node]));
+    const insideEditor = (node) => {
+      for (let parent = byId.get(node.parentId); parent; parent = byId.get(parent.parentId)) {
+        if (parent.role?.value === "region" && parent.name?.value.includes("Quazar Agents"))
+          return true;
+      }
+      return false;
+    };
     const button = nodes.find(
-      (node) => node.role?.value === "button" && node.name?.value.includes(label),
+      (node) =>
+        node.role?.value === "button" && node.name?.value.includes(label) && insideEditor(node),
     );
     assert.ok(button, "Missing control: " + label);
     const target = { backendNodeId: button.backendDOMNodeId };
@@ -116,17 +127,18 @@ for (const kind of ["built-in", "custom"])
     context = await open();
     const page = context.pages()[0] ?? (await context.newPage());
     await page.goto(config.url);
-    const studio = await connectStudio(page, site, { root });
+    const english = kind === "custom";
+    const studio = await connectStudio(page, site, { root, locale: english ? "en" : "ru" });
     await studio.tick();
     assert.equal(await page.evaluate(() => typeof globalThis.mtLayoutStudio), "undefined");
-    await clickStudio(page, "Найти элементы");
-    await clickStudio(page, "Отправить");
+    await clickStudio(page, english ? "Find elements" : "Найти элементы");
+    await clickStudio(page, english ? "Send" : "Отправить");
     await page.locator("#send").click();
     assert.deepEqual(await page.evaluate(() => window.sends), []);
     await page.locator("#picker").click();
-    await clickStudio(page, "Пункт модели");
+    await clickStudio(page, english ? "Model option" : "Пункт модели");
     await page.locator("[role=option]").nth(1).click();
-    await clickStudio(page, "Сохранить");
+    await clickStudio(page, english ? "Save" : "Сохранить");
     await studio.tick();
     assert.equal(studio.changed(), true);
     const layout = await readLayout(site, config.url, root);

@@ -1136,8 +1136,11 @@ export function PreviewView({
             onOpenUrl={(next) => void handleOpenServerUrl(next)}
           />
         ) : null}
-        {snapshot && desktopOverlay ? (
-          <ZoomIndicator zoomFactor={desktopOverlay.zoomFactor} />
+        {serverOwnsRendering || (snapshot && desktopOverlay) ? (
+          <ZoomIndicator
+            zoomFactor={serverOwnsRendering ? serverZoomFactor : (desktopOverlay?.zoomFactor ?? 1)}
+            onReset={handleResetZoom}
+          />
         ) : null}
         {runtimeTabId &&
         desktopOverlay &&

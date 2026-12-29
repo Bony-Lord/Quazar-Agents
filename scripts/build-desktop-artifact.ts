@@ -6,6 +6,7 @@ import * as NodeCrypto from "node:crypto";
 import * as NodeModule from "node:module";
 // plist is CommonJS; Node cannot load its named exports from an ES module.
 import Plist from "plist";
+import { build as bundle } from "esbuild";
 
 import {
   createPackageWithOptions,
@@ -506,6 +507,15 @@ export class MunimComputerUseStageError extends Schema.TaggedError<MunimComputer
 ) {
   override get message(): string {
     return `Staging munim-computer-use failed: ${this.reason}`;
+  }
+}
+
+class WebAssistantStageError extends Schema.TaggedError<WebAssistantStageError>()(
+  "WebAssistantStageError",
+  { reason: Schema.String },
+) {
+  override get message(): string {
+    return `Could not bundle Web AI: ${this.reason}`;
   }
 }
 
@@ -4142,16 +4152,36 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
   // The ACP process is launched by Node outside Electron and cannot resolve app.asar.
   const webAssistantDir = path.join(stageProdResourcesDir, "mt-web-assistant");
   yield* fs.makeDirectory(webAssistantDir, { recursive: true });
-  for (const name of [
-    "web-assistant-acp.mjs",
+  // Keep the entry points separate: several scripts use import.meta.url to
+  // distinguish CLI invocation from imports. Inline only private ACP helpers.
+  const webRuntimeFiles = [
     "web-assistant-runner.mjs",
-    "web-assistant-repair.mjs",
-    "web-assistant-issues.mjs",
     "web-assistant-layout.mjs",
     "web-assistant-sites.mjs",
     "web-assistant-studio.mjs",
+    "web-assistant-desktop.mjs",
+    "web-assistant-discovery.mjs",
     "economical-router.mjs",
-  ]) {
+  ];
+  const acpEntry = "web-assistant-acp.mjs";
+  yield* Effect.tryPromise({
+    try: () =>
+      bundle({
+        entryPoints: [path.join(repoRoot, "scripts", "lib", acpEntry)],
+        outfile: path.join(webAssistantDir, acpEntry),
+        bundle: true,
+        external: webRuntimeFiles.map((name) => "./" + name),
+        platform: "node",
+        format: "esm",
+        target: "node22",
+        charset: "utf8",
+      }),
+    catch: (cause) =>
+      new WebAssistantStageError({
+        reason: cause instanceof Error ? cause.message : String(cause),
+      }),
+  });
+  for (const name of webRuntimeFiles) {
     yield* fs.copyFile(
       path.join(repoRoot, "scripts", "lib", name),
       path.join(webAssistantDir, name),

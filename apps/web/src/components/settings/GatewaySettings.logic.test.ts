@@ -2,6 +2,7 @@ import { expect, it } from "vite-plus/test";
 import { buildGatewayConnectionPlan, ProviderDriverKind } from "@t3tools/contracts";
 import {
   apiConnection,
+  apiDefaults,
   existingApiAccounts,
   accountTemplate,
   freeModelMatches,
@@ -17,12 +18,17 @@ const base = {
   apiKey: "example-key",
   url: "https://another.invalid/v1",
 } as const;
-const first = buildGatewayConnectionPlan(apiConnection(base)!);
+const first = buildGatewayConnectionPlan({ ...apiConnection(base)!, models: ["from-catalog"] });
 if (!first.ok) throw new Error("Missing test preset.");
 const accounts = {
   "api-samp": first.plan.providerInstance,
   "api-samp-second": { ...first.plan.providerInstance, displayName: "Work" },
 };
+
+it("requests SAMP's catalog by default instead of assuming a tier", () => {
+  expect(apiDefaults("samp").models).toBe("");
+  expect(apiConnection(base)).not.toHaveProperty("models");
+});
 
 it("searches only active free catalogs by service and model, even with multiple profiles", () => {
   const instance = {
@@ -99,7 +105,7 @@ it("pins the service URL and offers to add another account by default", () => {
   ).toBeUndefined();
 });
 
-it("keeps local requests keyless, avoids overwriting older OpenCode accounts and rejects missing custom models", () => {
+it("keeps local requests keyless, avoids overwriting older OpenCode accounts and allows custom API discovery", () => {
   const local = apiConnection({
     ...base,
     choice: "loopback",
@@ -112,7 +118,7 @@ it("keeps local requests keyless, avoids overwriting older OpenCode accounts and
     presetId: "local-openai-compatible",
   });
   expect(local).not.toHaveProperty("apiKey");
-  expect(apiConnection({ ...base, choice: "custom" })).toBeUndefined();
+  expect(apiConnection({ ...base, choice: "custom" })).toMatchObject({ baseUrl: base.url });
   expect(apiConnection({ ...base, choice: "custom", models: "qwen3-max" })).toMatchObject({
     baseUrl: base.url,
     models: "qwen3-max",

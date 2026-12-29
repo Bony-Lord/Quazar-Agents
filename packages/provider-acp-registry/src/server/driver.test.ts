@@ -586,6 +586,181 @@ const driverLayer = TestProviderHost.layer({ runBackgroundWork: false }).pipe(
 
 it.layer(driverLayer, { excludeTestServices: true })("AcpRegistryDriver", (it) => {
   it.effect(
+    "checks a bounded selection on one account without allowing stale model ids or background generation",
+    () =>
+      Effect.gen(function* () {
+        const instance = yield* AcpRegistryDriver.create({
+          instanceId: identity.instanceId,
+          displayName: "Team",
+          enabled: true,
+          environment: [{ name: "MT_GATEWAY_API_KEY", value: "test-only", sensitive: true }],
+          config: decodeSettings({
+            source: "local",
+            directChat: { service: "custom", baseUrl: "https://team.example/v1" },
+            customModels: ["alpha", "beta"],
+          }),
+        }).pipe(
+          Effect.provideService(
+            AcpRegistrySupport.AcpRegistryCatalog,
+            catalogWithInspection({ status: "unconfigured" }),
+          ),
+        );
+        const request = vi
+          .spyOn(globalThis, "fetch")
+          .mockResolvedValueOnce(Response.json({ choices: [{ message: { content: "ok" } }] }))
+          .mockResolvedValueOnce(
+            Response.json({ error: { code: "model_not_found" } }, { status: 404 }),
+          )
+          .mockResolvedValueOnce(
+            Response.json({ error: { code: "invalid_api_key" } }, { status: 401 }),
+          );
+        yield* Effect.addFinalizer(() => Effect.sync(() => request.mockRestore()));
+        expect(instance.checkModelReplies).toBeDefined();
+        yield* Effect.flip(instance.checkModelReplies!(["alpha", "old"]));
+        expect(request).not.toHaveBeenCalled();
+        const checks = yield* instance.checkModelReplies!(["alpha", "beta"]);
+        expect(checks.map((row) => row.status)).toEqual(["available", "denied"]);
+        expect((yield* instance.snapshot.getSnapshot).models.map((m) => m.access)).toEqual([
+          "available",
+          "denied",
+        ]);
+        expect((yield* instance.snapshot.getSnapshot).auth.status).toBe("authenticated");
+        yield* instance.checkModelReplies!(["alpha"]);
+        const stale = yield* instance.snapshot.getSnapshot;
+        expect(stale.auth.status).toBe("unauthenticated");
+        expect(stale.status).not.toBe("ready");
+        expect(stale.models[0]?.access).not.toBe("denied");
+        expect(request).toHaveBeenCalledTimes(3);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "refreshes free catalogs without admitting priced or unpriced models on a familiar suffix",
+    () =>
+      Effect.gen(function* () {
+        const instance = yield* AcpRegistryDriver.create({
+          instanceId: identity.instanceId,
+          displayName: "Kilo",
+          enabled: true,
+          environment: [],
+          config: decodeSettings({
+            source: "local",
+            directChat: { service: "kilo" },
+            customModels: ["old:free"],
+          }),
+        }).pipe(
+          Effect.provideService(
+            AcpRegistrySupport.AcpRegistryCatalog,
+            catalogWithInspection({ status: "unconfigured" }),
+          ),
+        );
+        const request = vi
+          .spyOn(globalThis, "fetch")
+          .mockRejectedValue(new Error("unexpected request"))
+          .mockResolvedValueOnce(
+            Response.json({
+              data: [
+                {
+                  id: "new:free",
+                  isFree: true,
+                  pricing: { prompt: 0, completion: "0.0" },
+                  available: true,
+                },
+                { id: "old:free", isFree: true, pricing: { prompt: 0, completion: 1 } },
+                { id: "unverified:free", isFree: true },
+              ],
+            }),
+          );
+        yield* Effect.addFinalizer(() => Effect.sync(() => request.mockRestore()));
+        yield* instance.refreshModels!();
+        expect((yield* instance.snapshot.getSnapshot).models.map((m) => m.slug)).toEqual([
+          "new:free",
+        ]);
+        expect(request).toHaveBeenCalledOnce();
+        expect(request).toHaveBeenCalledWith(
+          "https://ai-gateway.kilo.ai/api/v1/models",
+          expect.objectContaining({ method: "GET", headers: { Accept: "application/json" } }),
+        );
+      }),
+  );
+
+  it.effect("refreshes the owning SAMP catalog and retains it on failure", () =>
+    Effect.gen(function* () {
+      const instance = yield* AcpRegistryDriver.create({
+        instanceId: identity.instanceId,
+        displayName: "SAMP",
+        enabled: true,
+        environment: [{ name: "MT_GATEWAY_API_KEY", value: "test-only", sensitive: true }],
+        config: decodeSettings({
+          source: "local",
+          directChat: { service: "samp" },
+          customModels: ["old"],
+        }),
+      }).pipe(
+        Effect.provideService(
+          AcpRegistrySupport.AcpRegistryCatalog,
+          catalogWithInspection({ status: "unconfigured" }),
+        ),
+      );
+      const request = vi
+        .spyOn(globalThis, "fetch")
+        .mockResolvedValueOnce(Response.json({ data: [{ id: "new-one" }, { id: "new-two" }] }))
+        .mockResolvedValueOnce(Response.json({ id: "new-one" }))
+        .mockResolvedValueOnce(Response.json({ error: "denied" }, { status: 403 }))
+        .mockResolvedValueOnce(Response.json({ error: "denied" }, { status: 403 }));
+      yield* Effect.addFinalizer(() => Effect.sync(() => request.mockRestore()));
+      expect(instance.refreshModels).toBeDefined();
+      yield* instance.refreshModels!();
+      expect((yield* instance.snapshot.getSnapshot).models.map((model) => model.slug)).toEqual([
+        "new-one",
+        "new-two",
+      ]);
+      expect((yield* instance.snapshot.getSnapshot).models.map((model) => model.access)).toEqual([
+        "reachable",
+        "denied",
+      ]);
+      yield* Effect.flip(instance.refreshModels!());
+      expect((yield* instance.snapshot.getSnapshot).models.map((model) => model.slug)).toEqual([
+        "new-one",
+        "new-two",
+      ]);
+      expect(request).toHaveBeenCalledWith(
+        "https://api.samp.team/v1/models",
+        expect.objectContaining({
+          headers: expect.objectContaining({ Authorization: "Bearer test-only" }),
+        }),
+      );
+    }),
+  );
+  it.effect("becomes ready after discovering models for an empty SAMP catalog", () =>
+    Effect.gen(function* () {
+      const instance = yield* AcpRegistryDriver.create({
+        instanceId: identity.instanceId,
+        displayName: "SAMP",
+        enabled: true,
+        environment: [{ name: "MT_GATEWAY_API_KEY", value: "test-only", sensitive: true }],
+        config: decodeSettings({
+          source: "local",
+          directChat: { service: "samp" },
+          customModels: [],
+        }),
+      }).pipe(
+        Effect.provideService(
+          AcpRegistrySupport.AcpRegistryCatalog,
+          catalogWithInspection({ status: "unconfigured" }),
+        ),
+      );
+      const request = vi
+        .spyOn(globalThis, "fetch")
+        .mockResolvedValueOnce(Response.json({ data: [{ id: "new" }] }))
+        .mockResolvedValueOnce(Response.json({ id: "new" }));
+      yield* Effect.addFinalizer(() => Effect.sync(() => request.mockRestore()));
+      expect((yield* instance.snapshot.getSnapshot).status).toBe("warning");
+      yield* instance.refreshModels!();
+      expect((yield* instance.snapshot.getSnapshot).status).toBe("ready");
+    }),
+  );
+  it.effect(
     "loads SAMP limits with the owning key only on refresh and keeps the configured catalog",
     () =>
       Effect.gen(function* () {

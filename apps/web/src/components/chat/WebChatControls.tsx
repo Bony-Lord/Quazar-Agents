@@ -12,7 +12,6 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { toastManager } from "../ui/toast";
-import { WebAppLinks } from "./WebAppLinks";
 import { webSites } from "./modelCatalogBrand";
 
 type WebChatProps = {
@@ -35,6 +34,7 @@ function WebChatProfile({
   disabled = false,
   connect,
 }: WebChatProps) {
+  const [remember, setRemember] = useState(false);
   const [picked, setPicked] = useState("chatgpt");
   const [pending, setPending] = useState(false);
   const [custom, setCustom] = useState<readonly DesktopWebChatSite[]>([]);
@@ -57,6 +57,7 @@ function WebChatProfile({
         if (revision !== siteRevision.current) return;
         if (result.error) setError(result.error);
         setCustom(result.sites ?? []);
+        setRemember(result.remember === true);
       })
       .catch(() => {
         if (revision === siteRevision.current) setError(uiText("Could not load web chats."));
@@ -96,6 +97,25 @@ function WebChatProfile({
       setPending(false);
     }
   };
+  const changePrivacy = async (remember: boolean) => {
+    if (pending || disabled) return;
+    setPending(true);
+    setError("");
+    siteRevision.current++;
+    try {
+      const result = await launch({ mode: "privacy", profileId, remember });
+      if (result.error) {
+        setError(result.error);
+        return;
+      }
+      setRemember(result.remember === true);
+      if (result.sites) setCustom(result.sites);
+    } catch {
+      setError(uiText("Could not change the sign-in preference."));
+    } finally {
+      setPending(false);
+    }
+  };
   const open = async (mode: "open" | "layout") => {
     if (pending || disabled) return;
     setPending(true);
@@ -113,7 +133,7 @@ function WebChatProfile({
         if (updated._tag !== "Failure")
           toastManager.add({
             type: "success",
-            title: uiText("Layout saved"),
+            title: uiText(mode === "layout" ? "Layout saved" : "Web chat"),
             description: uiText("Model list updated."),
           });
       }
@@ -122,9 +142,7 @@ function WebChatProfile({
         type: "error",
         title: uiText("Could not open the web chat"),
         description:
-          error instanceof Error
-            ? error.message
-            : uiText("Check your Chrome or Edge installation."),
+          error instanceof Error ? error.message : uiText("Check the web chat connection."),
       });
     } finally {
       setPending(false);
@@ -174,13 +192,13 @@ function WebChatProfile({
         type="button"
         size="sm"
         variant={compact ? "ghost" : "outline"}
-        title={uiText("Open ") + config.name + uiText(" in a separate window")}
+        title={uiText("Open ") + config.name + uiText(" inside Quazar Agents")}
         aria-label={uiText("Open ") + config.name}
         disabled={disabled || pending}
         onClick={() => void open("open")}
       >
         <GlobeIcon className="size-4" />
-        {compact ? null : "Open"}
+        {compact ? null : uiText("Open")}
       </Button>
       <Button
         type="button"
@@ -192,9 +210,28 @@ function WebChatProfile({
         onClick={() => void open("layout")}
       >
         <MousePointerClickIcon className="size-4" />
-        {compact ? null : "Layout"}
+        {compact ? null : uiText("Layout")}
       </Button>
-      {compact ? null : <WebAppLinks disabled={disabled} app={config} />}
+      {!compact && (
+        <div className="w-full space-y-1 text-xs">
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={remember}
+              disabled={disabled || pending}
+              onChange={(event) => void changePrivacy(event.target.checked)}
+            />
+            {uiText("Keep this account signed in after restarting")}
+          </label>
+          <p className="text-muted-foreground">
+            {uiText(
+              remember
+                ? "Sites use a separate saved profile. Sign in here once."
+                : "Incognito. Sign-in is shared only within this account and site until you quit the app.",
+            )}
+          </p>
+        </div>
+      )}
       {!compact && added && !edit && (
         <>
           <Button
@@ -309,7 +346,9 @@ function WebChatProfile({
         </p>
       )}
       {pending && !compact ? (
-        <span className="text-xs text-muted-foreground">Close the site window after setup</span>
+        <span className="text-xs text-muted-foreground">
+          {uiText("Close the web chat tab after setup")}
+        </span>
       ) : null}
     </div>
   );

@@ -33,6 +33,7 @@ import {
 } from "react";
 import { isElectron } from "~/env";
 import { FileSurfaceLoading } from "./fileSurfaceChrome";
+import { ZoomIndicator } from "../preview/ZoomIndicator";
 import { useFrameZoom } from "../useViewerZoom";
 import type { PdfViewState } from "./PdfViewer";
 
@@ -166,16 +167,19 @@ export function BrowserDocumentFrame(props: {
 function FileDocument(props: { readonly src: string; readonly title: string }) {
   const [src] = useState(props.src);
   const frame = useRef<HTMLIFrameElement>(null);
-  const { zoom } = useFrameZoom(frame);
+  const { zoom, setZoom } = useFrameZoom(frame);
   return (
-    <iframe
-      ref={frame}
-      src={src}
-      title={props.title}
-      className="min-h-0 flex-1 border-0"
-      style={{ backgroundColor: "Canvas", zoom }}
-      sandbox="allow-scripts allow-forms allow-popups allow-downloads"
-    />
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      <iframe
+        ref={frame}
+        src={src}
+        title={props.title}
+        className="min-h-0 flex-1 border-0"
+        style={{ backgroundColor: "Canvas", zoom }}
+        sandbox="allow-scripts allow-forms allow-popups allow-downloads"
+      />
+      <ZoomIndicator zoomFactor={zoom} onReset={() => setZoom(1)} />
+    </div>
   );
 }
 
@@ -191,7 +195,8 @@ export function HtmlRenderDocument(props: {
 }) {
   const theme = useHtmlRenderTheme();
   const frameRef = useRef<HTMLIFrameElement>(null);
-  const { zoom } = useFrameZoom(frameRef, !props.onContentHeight);
+  const frameZoom = !props.onContentHeight;
+  const { zoom, setZoom } = useFrameZoom(frameRef, frameZoom);
   const [src] = useState(() => `${props.src.split("#", 1)[0]}${htmlRenderThemeFragment(theme)}`);
   const [loaded, setLoaded] = useState(false);
   const [expandedImage, setExpandedImage] = useState<ExpandedImagePreview | null>(null);
@@ -321,27 +326,40 @@ export function HtmlRenderDocument(props: {
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
   }, []);
+  const frame = (
+    <iframe
+      ref={frameRef}
+      src={src}
+      title={props.title}
+      // Never allow-same-origin: the opaque origin keeps the page out of the app's session.
+      sandbox="allow-scripts allow-forms"
+      // Lets a page's video or image viewer take the screen.
+      allow="fullscreen"
+      loading="lazy"
+      onLoad={() => {
+        setLoaded(true);
+        // Covers a theme change that landed while the page was loading.
+        postTheme();
+        postShortcuts();
+      }}
+      // Match the blank document's scheme to avoid dark-mode white flashes, then follow the app after load.
+      className={cn(
+        "border-0 scheme-light",
+        frameZoom && props.className ? "block size-full" : props.className,
+      )}
+      style={{ colorScheme: loaded ? theme.appearance : undefined, zoom }}
+    />
+  );
   return (
     <>
-      <iframe
-        ref={frameRef}
-        src={src}
-        title={props.title}
-        // Never allow-same-origin: the opaque origin keeps the page out of the app's session.
-        sandbox="allow-scripts allow-forms"
-        // Lets a page's video or image viewer take the screen.
-        allow="fullscreen"
-        loading="lazy"
-        onLoad={() => {
-          setLoaded(true);
-          // Covers a theme change that landed while the page was loading.
-          postTheme();
-          postShortcuts();
-        }}
-        // Match the blank document's scheme to avoid dark-mode white flashes, then follow the app after load.
-        className={cn("border-0 scheme-light", props.className)}
-        style={{ colorScheme: loaded ? theme.appearance : undefined, zoom }}
-      />
+      {frameZoom ? (
+        <div className={cn("relative flex min-h-0 flex-1 flex-col", props.className)}>
+          {frame}
+          <ZoomIndicator zoomFactor={zoom} onReset={() => setZoom(1)} />
+        </div>
+      ) : (
+        frame
+      )}
       {expandedImage !== null ? (
         <ExpandedImageDialog preview={expandedImage} onClose={() => setExpandedImage(null)} />
       ) : null}

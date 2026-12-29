@@ -61,10 +61,23 @@ export async function readWebSites(root = webRoot) {
   return sites;
 }
 
+export async function readWebPrivacy(root) {
+  return NodeFSP.readFile(NodePath.join(root, "remember-login"), "utf8").then(
+    (text) => text === "yes",
+    () => false,
+  );
+}
+
 export async function configureWebSites(input, base) {
   const root = webProfileRoot(input.profileId, base);
   let selected;
-  if (input.mode === "addSite") {
+  if (input.mode === "privacy") {
+    const file = NodePath.join(root, "remember-login");
+    if (input.remember === true) {
+      await NodeFSP.mkdir(root, { recursive: true, mode: 0o700 });
+      await NodeFSP.writeFile(file, "yes", { mode: 0o600 });
+    } else await NodeFSP.rm(file, { force: true });
+  } else if (input.mode === "addSite") {
     const entry = siteDefinition(input);
     selected = entry.id;
     await NodeFSP.mkdir(root, { recursive: true, mode: 0o700 });
@@ -86,5 +99,10 @@ export async function configureWebSites(input, base) {
     const layout = await readLayout(entry.id, entry.url, root).catch(() => null);
     sites.push({ ...entry, mapped: Boolean(layout) });
   }
-  return { changed: input.mode !== "sites", sites, ...(selected ? { selected } : {}) };
+  return {
+    changed: input.mode !== "sites",
+    ...((await readWebPrivacy(root)) ? { remember: true } : {}),
+    sites,
+    ...(selected ? { selected } : {}),
+  };
 }

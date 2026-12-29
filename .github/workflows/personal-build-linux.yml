@@ -6,7 +6,7 @@ on:
       version:
         description: SemVer version to build (for example, 0.2.0)
         required: true
-        default: "0.2.0"
+        default: "0.2.1"
         type: string
 
 permissions:
@@ -96,6 +96,9 @@ jobs:
 
       - name: Ensure Electron runtime is installed before integration tests
         run: vp run --filter @t3tools/desktop ensure:electron
+
+      - name: Check embedded Web AI sessions across restarts
+        run: xvfb-run -a node apps/desktop/scripts/web-chat-smoke.cjs
 
       - name: Test Linux desktop integration and the AppImage launcher
         shell: bash
@@ -217,7 +220,7 @@ jobs:
               --fixture-db scripts/fixtures/desktop-launch/mt-statev2.sqlite \
               --artifacts-dir "$RUNNER_TEMP/desktop-launch-check/$package" \
               --check-direct-chat --check-profile-transfer --check-account-menu --check-computer-use \
-              --check-window-guide --check-viewer-zoom
+              --check-window-guide --check-viewer-zoom --check-embedded-web
           done
 
       - name: Upload launch diagnostics

@@ -3,6 +3,7 @@ import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "re
 import { observeResize } from "~/lib/observeResize";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { PREVIEW_PAGE_ROWS } from "./largeTextProtocol";
+import { ZoomIndicator } from "../preview/ZoomIndicator";
 import { useScrollableZoom } from "../useViewerZoom";
 
 export default function VirtualTablePreview(props: {
@@ -18,7 +19,7 @@ export default function VirtualTablePreview(props: {
   readonly revealRequestId?: number;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  const zoom = useScrollableZoom(ref);
+  const { zoom, reset } = useScrollableZoom(ref);
   const [left, setLeft] = useState(0);
   const [size, setSize] = useState({ width: 0, height: 600 });
   const { width } = size;
@@ -75,102 +76,105 @@ export default function VirtualTablePreview(props: {
   const offset = (column: number) => offsets[column]!;
   const tableWidth = props.source ? "100%" : Math.max(width, offset(props.columns) + rowHeader);
   return (
-    <div
-      ref={ref}
-      style={{ zoom }}
-      className="relative min-h-0 flex-1 overflow-x-auto contain-strict"
-      onScroll={(event) => {
-        event.currentTarget.style.setProperty(
-          "--preview-scroll-left",
-          `${event.currentTarget.scrollLeft}px`,
-        );
-        setLeft(event.currentTarget.scrollLeft);
-      }}
-    >
-      {props.header && props.columns <= 30 && !measured && width > 0 ? (
-        <table
-          ref={measureRef}
-          aria-hidden="true"
-          className="invisible absolute top-0 border-separate border-spacing-0 text-xs"
-          style={{ width: Math.max(width - rowHeader, props.columns * 128) }}
-        >
-          <thead>
-            <tr>
-              {props.header.map((cell, i) => (
-                <th
-                  key={i}
-                  className="min-w-32 max-w-80 border-b px-3 py-1.5 text-left font-medium whitespace-nowrap"
-                >
-                  {cell}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {props
-              .getRows(0)
-              ?.slice(1, 20)
-              .map((row, i) => (
-                <tr key={i}>
-                  {row.map((cell, j) => (
-                    <td
-                      key={j}
-                      className="max-w-80 border-b px-3 py-1.5 whitespace-pre-wrap break-words tabular-nums"
-                    >
-                      {cell}
-                    </td>
-                  ))}
-                </tr>
-              ))}
-          </tbody>
-        </table>
-      ) : null}
-      {width > 0 && (!props.header || props.columns > 30 || measured) ? (
-        <div
-          role={props.source ? "region" : "table"}
-          aria-label={props.name}
-          aria-rowcount={props.count}
-          aria-colcount={props.source ? undefined : props.columns}
-          className="flex h-full min-h-0 flex-col text-xs"
-          style={{ width: tableWidth }}
-        >
-          {!props.source ? (
-            <div
-              role="row"
-              className="relative z-10 flex min-h-[29px] shrink-0 border-b border-border bg-muted/60 font-medium backdrop-blur"
-            >
-              <div className="sticky left-0 z-10 w-14 shrink-0 border-r border-border bg-background" />
-              <div style={{ width: offset(firstColumn), flexShrink: 0 }} />
-              {columns.map((column) => (
-                <Tooltip key={column}>
-                  <TooltipTrigger
-                    render={
-                      <div
-                        role="columnheader"
-                        aria-colindex={column + 1}
-                        className="shrink-0 overflow-hidden border-r border-border/40 px-3 py-1.5 text-ellipsis whitespace-pre"
-                        style={{ width: sizes[column] }}
+    <div className="relative flex min-h-0 flex-1">
+      <div
+        ref={ref}
+        style={{ zoom }}
+        className="relative min-h-0 flex-1 overflow-x-auto contain-strict"
+        onScroll={(event) => {
+          event.currentTarget.style.setProperty(
+            "--preview-scroll-left",
+            `${event.currentTarget.scrollLeft}px`,
+          );
+          setLeft(event.currentTarget.scrollLeft);
+        }}
+      >
+        {props.header && props.columns <= 30 && !measured && width > 0 ? (
+          <table
+            ref={measureRef}
+            aria-hidden="true"
+            className="invisible absolute top-0 border-separate border-spacing-0 text-xs"
+            style={{ width: Math.max(width - rowHeader, props.columns * 128) }}
+          >
+            <thead>
+              <tr>
+                {props.header.map((cell, i) => (
+                  <th
+                    key={i}
+                    className="min-w-32 max-w-80 border-b px-3 py-1.5 text-left font-medium whitespace-nowrap"
+                  >
+                    {cell}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {props
+                .getRows(0)
+                ?.slice(1, 20)
+                .map((row, i) => (
+                  <tr key={i}>
+                    {row.map((cell, j) => (
+                      <td
+                        key={j}
+                        className="max-w-80 border-b px-3 py-1.5 whitespace-pre-wrap break-words tabular-nums"
                       >
-                        {props.header?.[column] ?? columnLabel(column)}
-                      </div>
-                    }
-                  />
-                  <TooltipPopup>{props.header?.[column] ?? columnLabel(column)}</TooltipPopup>
-                </Tooltip>
-              ))}
-            </div>
-          ) : null}
-          <ScaledRows
-            {...props}
-            zoom={zoom}
-            columnsVisible={columns}
-            sizes={sizes}
-            rowHeader={rowHeader}
-            firstColumn={firstColumn}
-            viewportHeight={size.height - (props.source ? 0 : 29)}
-          />
-        </div>
-      ) : null}
+                        {cell}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+            </tbody>
+          </table>
+        ) : null}
+        {width > 0 && (!props.header || props.columns > 30 || measured) ? (
+          <div
+            role={props.source ? "region" : "table"}
+            aria-label={props.name}
+            aria-rowcount={props.count}
+            aria-colcount={props.source ? undefined : props.columns}
+            className="flex h-full min-h-0 flex-col text-xs"
+            style={{ width: tableWidth }}
+          >
+            {!props.source ? (
+              <div
+                role="row"
+                className="relative z-10 flex min-h-[29px] shrink-0 border-b border-border bg-muted/60 font-medium backdrop-blur"
+              >
+                <div className="sticky left-0 z-10 w-14 shrink-0 border-r border-border bg-background" />
+                <div style={{ width: offset(firstColumn), flexShrink: 0 }} />
+                {columns.map((column) => (
+                  <Tooltip key={column}>
+                    <TooltipTrigger
+                      render={
+                        <div
+                          role="columnheader"
+                          aria-colindex={column + 1}
+                          className="shrink-0 overflow-hidden border-r border-border/40 px-3 py-1.5 text-ellipsis whitespace-pre"
+                          style={{ width: sizes[column] }}
+                        >
+                          {props.header?.[column] ?? columnLabel(column)}
+                        </div>
+                      }
+                    />
+                    <TooltipPopup>{props.header?.[column] ?? columnLabel(column)}</TooltipPopup>
+                  </Tooltip>
+                ))}
+              </div>
+            ) : null}
+            <ScaledRows
+              {...props}
+              zoom={zoom}
+              columnsVisible={columns}
+              sizes={sizes}
+              rowHeader={rowHeader}
+              firstColumn={firstColumn}
+              viewportHeight={size.height - (props.source ? 0 : 29)}
+            />
+          </div>
+        ) : null}
+      </div>
+      <ZoomIndicator zoomFactor={zoom} onReset={reset} />
     </div>
   );
 }

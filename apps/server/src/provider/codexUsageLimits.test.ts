@@ -378,3 +378,16 @@ describe("codexTimeZone", () => {
     expect(DateTime.zoneToString(codexTimeZone({}))).toBe(local);
   });
 });
+
+it("updates the label when an account changes plan during a session, ignoring cached and scoped plans", () => {
+  const prior = { planType: "plus", primary: { usedPercent: 70 } };
+  const next = { planType: "free", primary: { usedPercent: 20 } };
+  expect(codexRateLimitsToUpdate(next, prior)?.authLabel).toBe("ChatGPT Free Subscription");
+  expect(codexRateLimitsToUpdate(next)?.authLabel).toBeUndefined();
+  expect(
+    codexRateLimitsToUpdate({ ...next, limitId: "codex_bengalfox" }, prior)?.authLabel,
+  ).toBeUndefined();
+  expect(
+    codexRateLimitsToUpdate({ ...next, planType: "unknown" }, prior)?.authLabel,
+  ).toBeUndefined();
+});

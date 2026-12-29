@@ -1244,7 +1244,12 @@ function TerminalSessionViewport({
         tabIndex={-1}
         className="relative h-full w-full overflow-hidden bg-(--terminal-background)"
       />
-      {visible && <ZoomIndicator zoomFactor={terminalFontSize / baseFontSize} />}
+      {visible && (
+        <ZoomIndicator
+          zoomFactor={terminalFontSize / baseFontSize}
+          onReset={() => setFontScale(1)}
+        />
+      )}
       {visible && (findSlot ? createPortal(searchBar, findSlot) : searchBar)}
     </div>
   );

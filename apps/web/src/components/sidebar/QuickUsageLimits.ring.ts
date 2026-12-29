@@ -12,7 +12,6 @@ export interface UsageRingLayout {
   readonly radius: 14;
   readonly strokeWidth: number;
   readonly gapDegrees: number;
-  readonly spanDegrees: number;
 }
 
 export interface UsageRingDivision {
@@ -146,8 +145,40 @@ export function usageRingLayout(count: number): UsageRingLayout {
               ? 14
               : 11;
   const gapDegrees = divisions <= 1 ? 0 : Math.min(baseGap, (360 / divisions) * 0.5);
-  const spanDegrees = divisions === 0 ? 0 : (360 - gapDegrees * divisions) / divisions;
-  return { divisions, size, sizePixels, radius: 14, strokeWidth, gapDegrees, spanDegrees };
+  return { divisions, size, sizePixels, radius: 14, strokeWidth, gapDegrees };
+}
+
+/** Minutes a session-shaped window stands in for when the reading omits its duration. */
+const SESSION_BASE_MINUTES = 300;
+/** Share for a window whose kind or time window is unknown: a deterministic middle ground. */
+const DEFAULT_WEIGHT = 2;
+// Keep every arc readable at 32px, even when the real windows differ by orders of magnitude.
+const MIN_WEIGHT = 0.5;
+const MAX_WEIGHT = 6;
+
+/**
+ * Arc share for a window: the kind sets the tier (session < weekly < monthly) and the
+ * time window scales within a tier. Unknown or missing kinds get a fixed default so the
+ * layout stays deterministic across renders.
+ */
+export function usageWindowWeight(window: ServerProviderUsageWindow): number {
+  const minutes =
+    typeof window.windowDurationMins === "number" &&
+    Number.isFinite(window.windowDurationMins) &&
+    window.windowDurationMins > 0
+      ? window.windowDurationMins
+      : null;
+  const weight =
+    window.kind === "session"
+      ? (minutes ?? SESSION_BASE_MINUTES) / SESSION_BASE_MINUTES
+      : window.kind === "weekly"
+        ? 3
+        : window.kind === "monthly"
+          ? 6
+          : window.kind === "other" && minutes !== null
+            ? minutes / SESSION_BASE_MINUTES
+            : DEFAULT_WEIGHT;
+  return Math.min(MAX_WEIGHT, Math.max(MIN_WEIGHT, weight));
 }
 
 function roundDash(value: number): number {
@@ -167,13 +198,22 @@ export function buildUsageRing(
 ): UsageRing {
   const ordered = distinctUsageWindows(windows, now);
   const layout = usageRingLayout(ordered.length);
-  const spanPercent = (layout.spanDegrees / 360) * 100;
+  const weights = ordered.map((window) => usageWindowWeight(window));
+  const totalWeight = weights.reduce((sum, weight) => sum + weight, 0);
+  const availableDegrees = Math.max(0, 360 - layout.gapDegrees * ordered.length);
+  // Each division takes its weighted share of the arc left between the gaps.
+  const spans = weights.map((weight) =>
+    totalWeight > 0 ? (availableDegrees * weight) / totalWeight : 0,
+  );
+  let cursor = -90 + layout.gapDegrees / 2;
   const divisions = ordered.map((window, index): UsageRingDivision => {
     const remainingPercent = usageRemainingPercent(window);
     const known = remainingPercent !== null;
-    const startAngle =
-      -90 + layout.gapDegrees / 2 + index * (layout.spanDegrees + layout.gapDegrees);
-    const endAngle = startAngle + layout.spanDegrees;
+    const spanDegrees = spans[index] ?? 0;
+    const startAngle = cursor;
+    const endAngle = startAngle + spanDegrees;
+    cursor = endAngle + layout.gapDegrees;
+    const spanPercent = (spanDegrees / 360) * 100;
     const fillPercent = (spanPercent * (remainingPercent ?? 0)) / 100;
     return {
       id: usageWindowKey(window),

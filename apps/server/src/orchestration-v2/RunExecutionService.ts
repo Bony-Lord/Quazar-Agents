@@ -2077,6 +2077,7 @@ export const layer: Layer.Layer<
                   preferences,
                   yield* HostProcess.Platform,
                   !!input.appThread.projectId,
+                  input.message.text,
                 )
               : "";
           if (nativeRecovery && setup) appContext.push({ key: "mt_code_assistant", text: setup });

@@ -1931,6 +1931,17 @@ export function EnvironmentProviderSettings({
                   ) : (
                     <>
                       <SettingsSection title="Account">
+                        {selectedAddAction ? (
+                          <SettingsRow
+                            title="Accounts"
+                            description="Some providers share a sign-in unless a separate profile is configured."
+                            control={
+                              <Button size="sm" variant="outline" onClick={selectedAddAction.open}>
+                                {selectedAddAction.label}
+                              </Button>
+                            }
+                          />
+                        ) : null}
                         {selectedRow.driver === "codex" ? (
                           <SettingsRow
                             title="Sign-in method"

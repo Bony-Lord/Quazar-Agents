@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTheme } from "~/hooks/useTheme";
 import { useFrameZoom } from "../useViewerZoom";
 import { observeResize } from "~/lib/observeResize";
+import { ZoomIndicator } from "../preview/ZoomIndicator";
 
 export function sanitizeDocumentHtml(source: string): string {
   const fragment = DOMPurify.sanitize(source, {
@@ -94,6 +95,26 @@ export default function DocumentPages(props: {
   useEffect(() => () => stopObserving.current?.(), []);
   const html = sanitizeDocumentHtml(props.html);
   const srcDoc = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><style>:root{color-scheme:${resolvedTheme}}html{background:${colors[0]};color:${colors[1]};font:15px/1.65 system-ui,sans-serif}body{box-sizing:border-box;margin:${props.output ? "0" : "20px auto"};padding:${props.output ? "16px" : "32px"};width:${props.output ? "100%" : "calc(100% - 40px)"};max-width:860px;min-height:${props.output ? "0" : "calc(100vh - 40px)"};display:flow-root;background:${colors[2]};overflow-wrap:anywhere}h1,h2,h3{line-height:1.25}img{max-width:100%;height:auto}table{border-collapse:collapse;min-width:100%;max-width:100%}td,th{border:1px solid ${colors[3]};padding:6px 12px;text-align:left}th{background:${colors[0]}}tr:nth-child(even){background:${colors[0]}}pre,span[data-odf-whitespace]{white-space:pre-wrap}*{scrollbar-width:thin}${props.output ? "" : "@media(max-width:420px){body{padding:20px;width:calc(100% - 24px);margin:12px auto}}"}</style></head><body>${html}</body></html>`;
+  const frameElement = (
+    <iframe
+      ref={frame}
+      title={props.name}
+      srcDoc={srcDoc}
+      // Same-origin access lets the parent measure saved output; scripts remain blocked.
+      sandbox={props.output ? "allow-same-origin" : ""}
+      onLoad={(event) => {
+        if (!props.output) return;
+        stopObserving.current?.();
+        const body = event.currentTarget.contentDocument?.body;
+        if (!body) return;
+        const measure = () => setOutputHeight(Math.ceil(body.getBoundingClientRect().height));
+        stopObserving.current = observeResize(body, measure);
+        measure();
+      }}
+      style={props.output ? { height: outputHeight } : { zoom }}
+      className={props.output ? "block w-full border-0" : "min-h-0 flex-1 border-0"}
+    />
+  );
   return (
     <div
       data-zoom-surface={props.output ? undefined : ""}
@@ -128,24 +149,14 @@ export default function DocumentPages(props: {
           </FileSurfaceAction>
         </div>
       ) : null}
-      <iframe
-        ref={frame}
-        title={props.name}
-        srcDoc={srcDoc}
-        // Same-origin access lets the parent measure saved output; scripts remain blocked.
-        sandbox={props.output ? "allow-same-origin" : ""}
-        onLoad={(event) => {
-          if (!props.output) return;
-          stopObserving.current?.();
-          const body = event.currentTarget.contentDocument?.body;
-          if (!body) return;
-          const measure = () => setOutputHeight(Math.ceil(body.getBoundingClientRect().height));
-          stopObserving.current = observeResize(body, measure);
-          measure();
-        }}
-        style={props.output ? { height: outputHeight } : { zoom }}
-        className={props.output ? "block w-full border-0" : "min-h-0 flex-1 border-0"}
-      />
+      {props.output ? (
+        frameElement
+      ) : (
+        <div className="relative flex min-h-0 flex-1 flex-col">
+          {frameElement}
+          <ZoomIndicator zoomFactor={zoom} onReset={() => setZoom(1)} />
+        </div>
+      )}
     </div>
   );
 }

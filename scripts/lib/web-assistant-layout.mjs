@@ -31,6 +31,8 @@ export const layoutRoles = {
   error: "Ошибка сайта",
   modelMenu: "Меню моделей",
   modelItem: "Пункт модели",
+  reasoningMenu: "Меню рассуждения",
+  reasoningItem: "Вариант рассуждения",
   file: "Прикрепить файл",
   uploading: "Идёт загрузка",
   attached: "Готовое вложение",
@@ -84,7 +86,32 @@ export function validateLayout(value, origin) {
   const models = selectors.modelItem ? [...new Set(value.models.map((name) => name.trim()))] : [];
   if (value.defaultModel && !models.includes(value.defaultModel))
     throw Error("Выберите модель из списка этого сайта.");
-  return { version: 1, origin, selectors, models, defaultModel: value.defaultModel || "" };
+  if (Boolean(selectors.reasoningMenu) !== Boolean(selectors.reasoningItem))
+    throw Error("Укажите меню и вариант рассуждения.");
+  if (
+    value.reasoning !== undefined &&
+    (!Array.isArray(value.reasoning) ||
+      value.reasoning.length > 16 ||
+      value.reasoning.some(
+        (text) =>
+          typeof text !== "string" ||
+          !text.trim() ||
+          text.length > 120 ||
+          /[\u0000-\u001f]/u.test(text),
+      ))
+  )
+    throw Error("Проверьте варианты рассуждения.");
+  const reasoning = selectors.reasoningItem
+    ? [...new Set((value.reasoning ?? []).map((name) => name.trim()))]
+    : [];
+  return {
+    version: 1,
+    origin,
+    selectors,
+    models,
+    defaultModel: value.defaultModel || "",
+    ...(reasoning.length ? { reasoning } : {}),
+  };
 }
 
 export async function readLayout(site, url, root = webRoot) {
@@ -126,6 +153,17 @@ export async function webModels(sites, root = webRoot) {
         site,
         model,
       });
+    }
+    for (const reasoning of layout?.reasoning ?? []) {
+      for (const model of layout.models.length ? layout.models : [undefined]) {
+        entries.push({
+          modelId: layoutModelId(site, JSON.stringify([model, reasoning])),
+          name: [config.name, model, "Рассуждение · " + reasoning].filter(Boolean).join(" · "),
+          site,
+          model,
+          reasoning,
+        });
+      }
     }
   }
   return entries;
@@ -203,7 +241,30 @@ export async function visibleModels(page, selector) {
   return models;
 }
 
-async function chooseModel(page, selectors, model, check) {
+const embeddedPages = new WeakSet();
+export function markEmbeddedPage(page) {
+  embeddedPages.add(page);
+}
+
+// Hidden WebContents do not reliably run animation frames. Activate the exact
+// mapped element after rechecking the document, rather than clicking a coordinate.
+export async function activateControl(page, locator, origin) {
+  if (!embeddedPages.has(page)) return locator.click({ timeout: 4000 });
+  await locator.evaluate((element, expected) => {
+    if (
+      location.origin !== expected ||
+      !element.isConnected ||
+      !element.getClientRects().length ||
+      getComputedStyle(element).visibility === "hidden" ||
+      element.closest(':disabled,[aria-disabled="true"],a,form:has(input[type=password])') ||
+      !(element instanceof HTMLElement)
+    )
+      throw Error("Элемент веб-чата недоступен.");
+    element.click();
+  }, origin);
+}
+
+async function chooseModel(page, selectors, model, check, origin) {
   if (!model) return;
   if (!selectors.modelMenu || !selectors.modelItem)
     throw Error("Разметьте меню моделей и один из его пунктов.");
@@ -211,7 +272,7 @@ async function chooseModel(page, selectors, model, check) {
   await menu.waitFor({ state: "visible" });
   if ((await menu.evaluate(modelLabel)) === model) return;
   check();
-  await menu.click();
+  await activateControl(page, menu, origin);
   const options = page.locator("css=" + selectors.modelItem).filter({ visible: true });
   await options.first().waitFor({ state: "visible" });
   const found = (await visibleModels(page, selectors.modelItem)).filter(
@@ -220,7 +281,7 @@ async function chooseModel(page, selectors, model, check) {
   if (found.length !== 1)
     throw Error("Модель «" + model + "» недоступна или её название повторяется. Обновите список.");
   check();
-  await found[0].item.click();
+  await activateControl(page, found[0].item, origin);
   for (let i = 0; i < 36; i++) {
     check();
     if ((await menu.isVisible()) && (await menu.evaluate(modelLabel)) === model) return;
@@ -366,7 +427,7 @@ async function attachFiles(page, selector, files, check, onTransfer) {
     check();
     const [chooser] = await Promise.all([
       page.waitForEvent("filechooser", { timeout: 5000 }),
-      target.click(),
+      activateControl(page, target, new URL(page.url()).origin),
     ]);
     if (files.length > 1 && !chooser.isMultiple())
       throw Error("Этот сайт принимает по одному файлу.");
@@ -385,6 +446,7 @@ export async function runLayoutTurn(
     input,
     attachments = [],
     model,
+    reasoning,
     signal,
     timeout = 180_000,
     poll = 450,
@@ -429,7 +491,18 @@ export async function runLayoutTurn(
     if (initial.busy || initial.uploading)
       throw Error("Веб-чат ещё занят. Дождитесь окончания операции.");
     stage = "model";
-    await chooseModel(page, selectors, model || layout.defaultModel, check);
+    await chooseModel(page, selectors, model || layout.defaultModel, check, origin);
+    if (reasoning) {
+      if (!layout.reasoning?.includes(reasoning))
+        throw Error("Выбранный вариант рассуждения недоступен.");
+      await chooseModel(
+        page,
+        { modelMenu: selectors.reasoningMenu, modelItem: selectors.reasoningItem },
+        reasoning,
+        check,
+        origin,
+      );
+    }
     check();
     if (attachments.length) {
       stage = "attachments";
@@ -503,7 +576,7 @@ export async function runLayoutTurn(
     monitor = await watchSignals(page, selectors, origin, ["busy"]);
     check();
     submitMayHaveHappened = true;
-    await submit.click();
+    await activateControl(page, submit, origin);
     stage = "answer";
     const observe = observeTurn(before, selectors);
     const end = Date.now() + timeout;

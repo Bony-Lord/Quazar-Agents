@@ -92,6 +92,9 @@ export const ServerProviderAccountLogin = Schema.Struct({
 export type ServerProviderAccountLogin = typeof ServerProviderAccountLogin.Type;
 
 export const ServerProviderModel = Schema.Struct({
+  access: Schema.optionalKey(
+    Schema.Literals(["unknown", "reachable", "available", "denied", "limited"]),
+  ),
   slug: TrimmedNonEmptyString,
   name: TrimmedNonEmptyString,
   shortName: Schema.optional(TrimmedNonEmptyString),
@@ -1103,8 +1106,15 @@ export const ServerLifecycleStreamEvent = Schema.Union([
 ]);
 export type ServerLifecycleStreamEvent = typeof ServerLifecycleStreamEvent.Type;
 
+export const ModelReplyCheck = Schema.Struct({
+  id: TrimmedNonEmptyString,
+  status: Schema.Literals(["available", "denied", "limited", "quota", "auth", "empty", "unknown"]),
+});
+export type ModelReplyCheck = typeof ModelReplyCheck.Type;
+
 export const ServerProviderUpdatedPayload = Schema.Struct({
   providers: ServerProviders,
+  modelChecks: Schema.optionalKey(Schema.Array(ModelReplyCheck)),
 });
 export type ServerProviderUpdatedPayload = typeof ServerProviderUpdatedPayload.Type;
 

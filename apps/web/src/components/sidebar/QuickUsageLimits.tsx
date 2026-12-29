@@ -216,20 +216,15 @@ export function QuickUsageLimits({ onOpenUsage }: { readonly onOpenUsage: () => 
                       fill="none"
                       aria-hidden
                     >
-                      {exhausted ? (
-                        <circle
-                          cx="18"
-                          cy="18"
-                          r={ring.layout.radius}
-                          stroke="currentColor"
-                          strokeWidth={ring.layout.strokeWidth}
-                          className="text-warning"
-                        />
-                      ) : (
+                      {ring.divisions.length > 0 ? (
                         ring.divisions.map((division) => {
                           const hovered = segment === division.id && !open;
                           return (
-                            <g key={division.id} transform={`rotate(${division.rotation} 18 18)`}>
+                            <g
+                              key={division.id}
+                              transform={`rotate(${division.rotation} 18 18)`}
+                              className={exhausted ? "text-warning" : undefined}
+                            >
                               <circle
                                 cx="18"
                                 cy="18"
@@ -273,6 +268,16 @@ export function QuickUsageLimits({ onOpenUsage }: { readonly onOpenUsage: () => 
                             </g>
                           );
                         })
+                      ) : (
+                        /* No live readings: the same ring design, empty or reached. */
+                        <circle
+                          cx="18"
+                          cy="18"
+                          r={ring.layout.radius}
+                          stroke="currentColor"
+                          strokeWidth={ring.layout.strokeWidth}
+                          className={exhausted ? "text-warning" : "text-muted-foreground/40"}
+                        />
                       )}
                       {exhausted || !ring.hasKnownValues ? (
                         <text

@@ -1,5 +1,5 @@
 import { createElement, type SVGProps } from "react";
-import { ProviderDriverKind } from "@t3tools/contracts";
+import { type GatewayModelAccess, ProviderDriverKind } from "@t3tools/contracts";
 import { resolveModelShortName } from "@t3tools/client-runtime/provider-clients";
 import { AntigravityIcon, ClaudeAI, DevinIcon, Icon, OpenAI } from "../Icons";
 import { providerClients } from "../settings/providerDriverMeta";
@@ -29,6 +29,7 @@ export const PROVIDER_ICON_BY_PROVIDER: Partial<Record<ProviderDriverKind, Icon>
 };
 
 export type ModelEsque = {
+  access?: GatewayModelAccess | undefined;
   slug: string;
   name: string;
   shortName?: string | undefined;

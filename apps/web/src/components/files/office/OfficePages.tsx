@@ -1,5 +1,6 @@
 /* oxlint-disable react/no-array-index-key -- A page keeps its ordinal throughout incremental layout. */
 import { observeResize } from "~/lib/observeResize";
+import { ZoomIndicator } from "../../preview/ZoomIndicator";
 import { nextViewerScale, useViewerZoom, zoomAroundItem } from "../../useViewerZoom";
 import {
   useEffect,
@@ -97,50 +98,53 @@ export function OfficePages(props: {
     [props.pages, width, zoom],
   );
   return (
-    <div
-      ref={scroller}
-      tabIndex={0}
-      className="relative min-h-0 flex-1 overflow-auto bg-muted/60"
-      data-office-pages
-      onScroll={() => {
-        const root = scroller.current;
-        if (!root || !props.onPageChange) return;
-        if (
-          root.scrollHeight > root.clientHeight &&
-          root.scrollTop + root.clientHeight >= root.scrollHeight - 1
-        ) {
-          props.onPageChange(Math.min(mounted, props.pages.length) - 1);
-          return;
-        }
-        for (let index = 0; index < Math.min(mounted, props.pages.length); index++) {
-          const row = rows.current.get(index);
-          if (!row) continue;
-          if (row.offsetTop + row.offsetHeight > root.scrollTop + 24) {
-            props.onPageChange(index);
-            break;
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      <div
+        ref={scroller}
+        tabIndex={0}
+        className="relative min-h-0 flex-1 overflow-auto bg-muted/60"
+        data-office-pages
+        onScroll={() => {
+          const root = scroller.current;
+          if (!root || !props.onPageChange) return;
+          if (
+            root.scrollHeight > root.clientHeight &&
+            root.scrollTop + root.clientHeight >= root.scrollHeight - 1
+          ) {
+            props.onPageChange(Math.min(mounted, props.pages.length) - 1);
+            return;
           }
-        }
-      }}
-    >
-      <div className="flex w-max min-w-full flex-col items-center gap-4 px-6 py-6">
-        {props.pages.slice(0, mounted).map((page, index) => (
-          <OfficePage
-            key={index}
-            page={page}
-            index={index}
-            root={scroller}
-            register={(el) => {
-              if (el) rows.current.set(index, el);
-              else rows.current.delete(index);
-            }}
-            scale={Math.min(1, Math.max(0, width - 48) / page.width) * zoom}
-            rasterScale={
-              Math.min(1, Math.max(0, (settledWidth || width) - 48) / page.width) * rasterZoom
+          for (let index = 0; index < Math.min(mounted, props.pages.length); index++) {
+            const row = rows.current.get(index);
+            if (!row) continue;
+            if (row.offsetTop + row.offsetHeight > root.scrollTop + 24) {
+              props.onPageChange(index);
+              break;
             }
-            {...props}
-          />
-        ))}
+          }
+        }}
+      >
+        <div className="flex w-max min-w-full flex-col items-center gap-4 px-6 py-6">
+          {props.pages.slice(0, mounted).map((page, index) => (
+            <OfficePage
+              key={index}
+              page={page}
+              index={index}
+              root={scroller}
+              register={(el) => {
+                if (el) rows.current.set(index, el);
+                else rows.current.delete(index);
+              }}
+              scale={Math.min(1, Math.max(0, width - 48) / page.width) * zoom}
+              rasterScale={
+                Math.min(1, Math.max(0, (settledWidth || width) - 48) / page.width) * rasterZoom
+              }
+              {...props}
+            />
+          ))}
+        </div>
       </div>
+      <ZoomIndicator zoomFactor={zoom} onReset={() => setZoom(1)} />
     </div>
   );
 }

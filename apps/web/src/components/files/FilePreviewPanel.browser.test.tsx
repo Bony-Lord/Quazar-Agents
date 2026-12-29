@@ -391,6 +391,9 @@ describe("rendered Markdown select all", () => {
       ),
     ).toBe(true);
     expect(Number(root.style.zoom)).toBeGreaterThan(1);
+    expect(screen.container.querySelector("[data-zoom-indicator]")?.textContent).toMatch(/\d+%/);
+    await userEvent.click(screen.getByRole("button", { name: "Reset zoom" }));
+    expect(Number(root.style.zoom)).toBe(1);
   });
   it("selects only the rendered file, including after a task toggle", async () => {
     using _settings = setup();

@@ -87,6 +87,7 @@ import { AUTO_APP_MODEL_OPTIONS } from "./ProviderModelPicker.logic";
 import { isSmartModel } from "@t3tools/shared/smartModelRouting";
 
 type ModelPickerItem = {
+  access?: ModelEsque["access"];
   slug: string;
   name: string;
   shortName?: string;
@@ -547,7 +548,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
       return null;
     }
     const options = modelOptionsByInstance.get(instanceId);
-    if (!options) {
+    if (!options || options.find((option) => option.slug === modelSlug)?.access === "denied") {
       return null;
     }
     const entry = instanceEntries.find((candidate) => candidate.instanceId === instanceId);
@@ -643,6 +644,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
           ...(model.badge ? { badge: model.badge } : {}),
           ...(model.isLegacy ? { isLegacy: true } : {}),
           ...(model.isUnavailable ? { isUnavailable: true } : {}),
+          ...(model.access ? { access: model.access } : {}),
           instanceId,
           driverKind: entry.driverKind,
           instanceDisplayName: entry.displayName,
@@ -869,7 +871,10 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
   });
 
   const modelJumpModelKeys = visibleModels
-    .filter((model) => !getModelDisabledReason?.(model.instanceId, model.slug))
+    .filter(
+      (model) =>
+        model.access !== "denied" && !getModelDisabledReason?.(model.instanceId, model.slug),
+    )
     .slice(0, MODEL_PICKER_JUMP_KEYBINDING_COMMANDS.length)
     .map((model) => modelPickerModelKey(model.instanceId, model.slug));
   const allItemKeys = ((): string[] => [
@@ -1249,7 +1254,11 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
                   }
                   const isCrossProvider = lockedProvider !== null && !matchesLockedProvider(model);
                   const disabledReason =
-                    getModelDisabledReason?.(model.instanceId, model.slug) ?? null;
+                    model.access === "denied"
+                      ? uiText(
+                          "The provider denied access to this model. Refresh the model list to check again.",
+                        )
+                      : (getModelDisabledReason?.(model.instanceId, model.slug) ?? null);
                   return (
                     <ModelListRow
                       key={modelKey}
@@ -1300,6 +1309,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
                       showInstanceBadge={badgedInstanceIds.has(model.instanceId)}
                       showNewBadge={model.badge === "new"}
                       isHandoff={isCrossProvider}
+                      access={model.access}
                       unavailable={model.isUnavailable === true}
                       jumpLabel={modelJumpLabelByKey.get(modelKey) ?? null}
                       disabledReason={disabledReason}

@@ -8,6 +8,7 @@ import * as NodeChildProcess from "node:child_process";
 import { addZoomFixture, checkViewerZoom } from "./desktop-smoke/viewer-zoom.ts";
 import { checkWindowGuide } from "./desktop-smoke/window-guide.ts";
 import { checkNativeMenu } from "./desktop-smoke/context-menu.ts";
+import { checkEmbeddedWebChat } from "./desktop-smoke/web-chat.ts";
 import { processTreePids } from "./lib/dev-memory-limit.ts";
 import * as NodeFS from "node:fs";
 import * as NodeHttp from "node:http";
@@ -50,6 +51,7 @@ const { values } = NodeUtil.parseArgs({
     "check-nebula": { type: "boolean" },
     russian: { type: "boolean" },
     "check-direct-chat": { type: "boolean" },
+    "check-embedded-web": { type: "boolean" },
     "check-mt-assistant": { type: "boolean" },
     "check-rendering": { type: "boolean" },
     "check-profile-transfer": { type: "boolean" },
@@ -325,6 +327,11 @@ try {
       await page.locator('html[lang^="ru"]').waitFor({ timeout: 10000 });
       await page.getByText(THREAD_MESSAGE).waitFor();
       console.log("Russian language saved across reload.");
+    }
+    if (values["check-embedded-web"]) {
+      step = "opening the bundled Web AI editor on a local fixture";
+      await checkEmbeddedWebChat(app, page, home);
+      console.log("Bundled Web AI editor opened and closed inside the app.");
     }
     if (values["check-account-menu"]) {
       step = "checking native menus on the seed thread and its response";

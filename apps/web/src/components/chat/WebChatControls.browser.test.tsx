@@ -43,6 +43,28 @@ it("keeps a newly saved site when an older list request settles and clears it on
     .not.toBeInTheDocument();
 });
 
+it("opens both modes inside the app and scopes remember-login to this account", async () => {
+  const profileId = ProviderInstanceId.make("web-ai");
+  const launch = vi.fn(async (request: DesktopWebChatRequest) => ({
+    changed: false,
+    remember: request.mode === "privacy" && request.remember,
+    sites: [],
+  }));
+  using _bridge = stubGlobal("desktopBridge", { webChat: launch });
+  await using view = await render(
+    <WebChatControls profileId={profileId} environmentId={EnvironmentId.make("local")} />,
+  );
+  const toggle = view.getByRole("checkbox");
+  await expect.element(toggle).not.toBeChecked();
+  await toggle.click();
+  await expect.element(toggle).toBeChecked();
+  expect(launch).toHaveBeenCalledWith({ mode: "privacy", profileId, remember: true });
+  await view.getByRole("button", { name: "Open ChatGPT", exact: true }).click();
+  await view.getByRole("button", { name: "Layout ChatGPT", exact: true }).click();
+  for (const mode of ["open", "layout"])
+    expect(launch).toHaveBeenCalledWith({ mode, site: "chatgpt", profileId });
+});
+
 it("adds and selects a custom web provider, opens mapping and removes only its listing", async () => {
   const profileId = ProviderInstanceId.make("web-ai");
   const id = "custom-001122334455667788990011";

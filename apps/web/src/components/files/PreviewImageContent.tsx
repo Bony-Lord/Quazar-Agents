@@ -3,6 +3,7 @@ import { MaximizeIcon, MinusIcon, PlusIcon, ScanIcon } from "lucide-react";
 import { ExpandedImageDialog } from "~/components/chat/ExpandedImageDialog";
 import { observeResize } from "~/lib/observeResize";
 import { AttachmentImage } from "../media/AttachmentImage";
+import { ZoomIndicator } from "../preview/ZoomIndicator";
 import { nextViewerScale, useViewerZoom, zoomAroundItem, type ZoomPoint } from "../useViewerZoom";
 import { FileSurfaceAction, FileSurfaceFailure } from "./fileSurfaceChrome";
 
@@ -86,45 +87,48 @@ export default function PreviewImageContent(props: {
           </FileSurfaceAction>
         </div>
       </div>
-      <div ref={ref} className="min-h-0 flex-1 overflow-auto overscroll-contain">
-        <div
-          className="flex min-h-full min-w-full items-center justify-center p-4"
-          style={{
-            width: natural.width ? natural.width * scale + 32 : undefined,
-            height: natural.height ? natural.height * scale + 32 : undefined,
-          }}
-        >
-          <button
-            ref={content}
-            type="button"
-            aria-label={`Zoom ${props.name}`}
-            className="shrink-0 cursor-zoom-in"
-            onClick={() => setExpanded(true)}
+      <div className="relative min-h-0 flex-1">
+        <div ref={ref} className="size-full overflow-auto overscroll-contain">
+          <div
+            className="flex min-h-full min-w-full items-center justify-center p-4"
+            style={{
+              width: natural.width ? natural.width * scale + 32 : undefined,
+              height: natural.height ? natural.height * scale + 32 : undefined,
+            }}
           >
-            <AttachmentImage
-              name={props.name}
-              mimeType={props.mimeType}
-              src={props.src}
-              alt={props.name}
-              className="block max-w-none"
-              style={
-                natural.width
-                  ? { width: natural.width * scale, height: natural.height * scale }
-                  : { maxWidth: "100%" }
-              }
-              onLoad={(event) =>
-                setNatural({
-                  width: event.currentTarget.naturalWidth,
-                  height: event.currentTarget.naturalHeight,
-                })
-              }
-              onError={() => {
-                setFailed(true);
-                props.onError?.();
-              }}
-            />
-          </button>
+            <button
+              ref={content}
+              type="button"
+              aria-label={`Zoom ${props.name}`}
+              className="shrink-0 cursor-zoom-in"
+              onClick={() => setExpanded(true)}
+            >
+              <AttachmentImage
+                name={props.name}
+                mimeType={props.mimeType}
+                src={props.src}
+                alt={props.name}
+                className="block max-w-none"
+                style={
+                  natural.width
+                    ? { width: natural.width * scale, height: natural.height * scale }
+                    : { maxWidth: "100%" }
+                }
+                onLoad={(event) =>
+                  setNatural({
+                    width: event.currentTarget.naturalWidth,
+                    height: event.currentTarget.naturalHeight,
+                  })
+                }
+                onError={() => {
+                  setFailed(true);
+                  props.onError?.();
+                }}
+              />
+            </button>
+          </div>
         </div>
+        <ZoomIndicator zoomFactor={scale} normalFactor={fit} onReset={() => changeZoom(null)} />
       </div>
       {expanded ? (
         <ExpandedImageDialog

@@ -63,6 +63,12 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Check embedded Web AI sessions across restarts
+        run: |
+          pnpm exec vp run --filter @t3tools/desktop ensure:electron
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node apps/desktop/scripts/web-chat-smoke.cjs
+
       - name: Test account setup and local provider integration
         working-directory: apps/desktop
         run: pnpm exec vp test run src/ipc/methods/profileSync.test.ts src/ipc/methods/localModels.test.ts src/ipc/methods/setupCommands.test.ts src/electron/externalBrowser.test.ts src/ipc/methods/window.test.ts
@@ -85,7 +91,7 @@ jobs:
           })
           if ($apps.Count -ne 1) { throw "Expected one unpacked Windows app, found $($apps.Count)" }
           # The upstream fixture uses different migration IDs from this fork.
-          node scripts/smoke-desktop-app.ts --executable $apps[0] --fixture-db scripts/fixtures/desktop-launch/mt-statev2.sqlite --artifacts-dir "$env:RUNNER_TEMP/desktop-launch-check" --check-account-menu --check-direct-chat --check-profile-transfer --check-mt-assistant --check-team --check-catalog --check-computer-use --check-window-guide --check-viewer-zoom
+          node scripts/smoke-desktop-app.ts --executable $apps[0] --fixture-db scripts/fixtures/desktop-launch/mt-statev2.sqlite --artifacts-dir "$env:RUNNER_TEMP/desktop-launch-check" --check-account-menu --check-direct-chat --check-profile-transfer --check-mt-assistant --check-team --check-catalog --check-computer-use --check-window-guide --check-viewer-zoom --check-embedded-web
 
       - name: Upload launch diagnostics
         if: failure()

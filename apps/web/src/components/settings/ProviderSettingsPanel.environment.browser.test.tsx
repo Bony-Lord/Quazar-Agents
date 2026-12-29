@@ -718,6 +718,22 @@ describe("EnvironmentProviderSettings provider list", () => {
     expect(state.mutateProviderInstance).not.toHaveBeenCalled();
   });
 
+  it("offers adding an account directly on the selected account page", async () => {
+    await setup();
+    state.settings = {
+      ...DEFAULT_UNIFIED_SETTINGS,
+      providerInstances: {
+        [customId]: { driver: ProviderDriverKind.make("fx"), enabled: true, displayName: "Studio" },
+      },
+    };
+    await using _screen = await render(panel({ targetInstanceId: customId }));
+    await userEvent.click(page.getByRole("button", { name: "Add account", exact: true }));
+    const modal = page.getByRole("dialog", { name: "Add account" });
+    await expect
+      .element(modal.getByRole("radio", { name: "fx" }))
+      .toHaveAttribute("aria-checked", "true");
+  });
+
   it.each(["kilo", "zen", "samp"])(
     "does not offer an extra %s login for anonymous or read-only API access",
     async (service) => {

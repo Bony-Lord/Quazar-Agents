@@ -3,10 +3,13 @@ import { it } from "@effect/vitest";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
   DEFAULT_SERVER_SETTINGS,
+  anonymousTextCatalog,
+  freeTextCatalog,
   ProviderDriverKind,
   ProviderInstanceId,
 } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -17,10 +20,8 @@ import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import { ServerSettingsService } from "../serverSettings.ts";
 import { ServerConfig } from "../config.ts";
 import {
-  anonymousTextCatalog,
   installFreeModels,
   connectGatewayPreset,
-  freeTextCatalog,
   syncFreeModelCatalogs,
 } from "./FreeModelCatalog.ts";
 
@@ -43,6 +44,58 @@ it("keeps only explicitly zero-priced text models when refreshing a mixed catalo
     ]),
   ).toEqual([free]);
 });
+
+it.effect("disallows redirects on both authenticated catalog URLs when /models is absent", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const stateDir = yield* fs.makeTempDirectoryScoped({ prefix: "samp-catalog-" });
+    const requests: string[] = [];
+    const connected = yield* connectGatewayPreset({
+      presetId: "remote-openai-compatible",
+      serviceId: "samp",
+      direct: true,
+      apiKey: "fixture-key",
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(
+          ServerSettingsService.layerTest(DEFAULT_SERVER_SETTINGS),
+          Layer.mock(ServerConfig)({
+            stateDir,
+            settingsPath: path.join(stateDir, "settings.json"),
+          } as never),
+        ),
+      ),
+      Effect.provideService(
+        HttpClient.HttpClient,
+        HttpClient.make((request, _url, _signal, fiber) => {
+          requests.push(request.url);
+          expect(request.headers.authorization).toBe("Bearer fixture-key");
+          expect(Context.getOrUndefined(fiber.context, FetchHttpClient.RequestInit)?.redirect).toBe(
+            "error",
+          );
+          if (request.url.endsWith("/models")) {
+            return Effect.succeed(
+              HttpClientResponse.fromWeb(request, new Response(null, { status: 404 })),
+            );
+          }
+          return Effect.succeed(
+            HttpClientResponse.fromWeb(
+              request,
+              Response.json({
+                data: [{ id: "model-one" }, { id: "model-two" }],
+              }),
+            ),
+          );
+        }),
+      ),
+    );
+    expect(requests).toEqual(["https://api.samp.team/v1/models", "https://api.samp.team/v1/model"]);
+    expect(connected.providerInstances[ProviderInstanceId.make("api-samp")]?.config).toMatchObject({
+      customModels: ["model-one", "model-two"],
+    });
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
 
 it.effect("connects a loopback gateway and rejects a remote endpoint without changing it", () =>
   Effect.gen(function* () {
@@ -236,7 +289,7 @@ it.effect("keeps local discovery on loopback and sends a key only to the selecte
     const getApi = HttpClient.make((request) => {
       requests.push(request.url);
       expect(request.headers.authorization).toBe(
-        request.url.includes("groq") ? "Bearer test-key" : undefined,
+        request.url.startsWith("https://") ? "Bearer test-key" : undefined,
       );
       return Effect.succeed(
         HttpClientResponse.fromWeb(
@@ -262,14 +315,12 @@ it.effect("keeps local discovery on loopback and sends a key only to the selecte
           baseUrl: "http://example.org/v1",
         }),
       );
-      yield* Effect.flip(
-        connectGatewayPreset({
-          presetId: "remote-openai-compatible",
-          serviceId: "custom",
-          baseUrl: "https://example.org/v1",
-          apiKey: "test-key",
-        }),
-      );
+      yield* connectGatewayPreset({
+        presetId: "remote-openai-compatible",
+        serviceId: "custom",
+        baseUrl: "https://example.org/v1",
+        apiKey: "test-key",
+      });
       const local = yield* connectGatewayPreset({ presetId: "local-openai-compatible" });
       expect(
         local.providerInstances[ProviderInstanceId.make("local-openai")]?.config,
@@ -283,6 +334,7 @@ it.effect("keeps local discovery on loopback and sends a key only to the selecte
         customModels: ["remote-openai/chat"],
       });
       expect(requests).toEqual([
+        "https://example.org/v1/models",
         "http://127.0.0.1:1234/v1/models",
         "https://api.groq.com/openai/v1/models",
       ]);
@@ -396,6 +448,20 @@ it.effect(
         expect(refreshed.providerInstances[id]).toEqual(settings.providerInstances[id]);
         expect(requests.filter((s) => s.startsWith("POST"))).toHaveLength(2);
         const service = yield* ServerSettingsService;
+        const manual = {
+          ...settings.providerInstances[id]!,
+          config: {
+            source: "local",
+            directChat: { service: "kilo", catalog: "manual" },
+            customModels: ["test:free"],
+          },
+        };
+        yield* service.updateProviderInstance({
+          operation: "upsert",
+          instanceId: id,
+          instance: manual,
+        });
+        expect((yield* syncFreeModelCatalogs()).providerInstances[id]).toEqual(manual);
         yield* service.updateProviderInstance({
           operation: "upsert",
           instanceId: id,

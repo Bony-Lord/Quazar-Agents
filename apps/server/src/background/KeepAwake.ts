@@ -48,7 +48,7 @@ function inhibitorCommand(
           "-NonInteractive",
           "-Command",
           // ES_CONTINUOUS | ES_SYSTEM_REQUIRED, held by this thread until Wait-Process returns.
-          `$t = Add-Type -Name Power -Namespace T3 -PassThru -MemberDefinition '[DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint f);'; [void]$t::SetThreadExecutionState([uint32]2147483649); Wait-Process -Id ${serverPid}`,
+          `$t = Add-Type -Name Power -Namespace T3 -PassThru -MemberDefinition '[DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint f);'; if ($t::SetThreadExecutionState([uint32]2147483649) -eq 0) { exit 1 }; Wait-Process -Id ${serverPid}`,
         ],
       };
     default:
@@ -95,24 +95,23 @@ class KeepAwakeInhibitorExited extends Schema.TaggedError<KeepAwakeInhibitorExit
   { exitCode: Schema.Number },
 ) {}
 
-// Desktop can hold the native Windows inhibitor without keeping a separate
-// PowerShell runtime alive. Standalone servers still own the child process.
+// The desktop control pipe confirms writes, not that the blocker was acquired.
+// Prefer the server-owned inhibitor so a disconnected desktop cannot release it silently.
 export function holdInDesktopOrProcess<E, F>(
   platform: NodeJS.Platform,
   setKeepAwake: ((enabled: boolean) => Effect.Effect<void, E>) | undefined,
   holdProcess: Effect.Effect<void, F>,
 ): Effect.Effect<void, F> {
   if (platform !== "win32" || !setKeepAwake) return holdProcess;
-  return Effect.acquireRelease(setKeepAwake(true), () =>
+  const desktopHold = Effect.acquireRelease(setKeepAwake(true), () =>
     setKeepAwake(false).pipe(
       Effect.catch((error) =>
         Effect.logWarning("Could not release the desktop sleep blocker", { error }),
       ),
     ),
-  ).pipe(
-    Effect.andThen(Effect.never),
-    Effect.scoped,
-    Effect.catch(() => holdProcess),
+  ).pipe(Effect.andThen(Effect.never), Effect.scoped);
+  return holdProcess.pipe(
+    Effect.catch((processError) => desktopHold.pipe(Effect.mapError(() => processError))),
   );
 }
 

@@ -4,6 +4,7 @@ export interface LivePanel {
   readonly id: string;
   readonly title: string;
   readonly revision?: number;
+  readonly planned?: boolean;
   readonly progress: number | null;
   readonly goal?: string;
   readonly tasks: readonly Omit<WorkGoal, "origin">[];
@@ -85,12 +86,31 @@ export function parseLivePanel(source: string): LivePanel | null {
     ...(typeof raw.revision === "number" && Number.isSafeInteger(raw.revision) && raw.revision >= 0
       ? { revision: raw.revision }
       : {}),
+    ...(id === "goals" && typeof raw.planned === "boolean" ? { planned: raw.planned } : {}),
     progress: progress(raw.progress),
     tasks,
     ...(goal ? { goal } : {}),
     ...(next ? { next } : {}),
     ...(html ? { html } : {}),
   };
+}
+
+/** A report may contain only changes. Merge them within this run's revision. */
+export function mergeGoalReports(earlier: LivePanel | undefined, latest: LivePanel) {
+  if (
+    !earlier ||
+    earlier.id !== "goals" ||
+    latest.id !== "goals" ||
+    latest.revision === undefined ||
+    latest.revision !== earlier.revision
+  )
+    return latest;
+  const byId = new Map(earlier.tasks.map((item) => [item.id, item]));
+  for (const task of latest.tasks) {
+    if (!byId.has(task.id) && byId.size >= MAX_WORK_GOALS) break;
+    byId.set(task.id, task);
+  }
+  return { ...earlier, ...latest, tasks: [...byId.values()] };
 }
 
 // A single pass through complete top-level fences. Ignore quoted examples and fences
@@ -109,8 +129,9 @@ export function livePanelsInMessage(text: string): LivePanel[] {
       if (open.panel && match.index - open.from <= MAX_PANEL_LENGTH) {
         const panel = parseLivePanel(text.slice(open.from, match.index));
         if (panel) {
+          const merged = mergeGoalReports(panels.get(panel.id), panel);
           panels.delete(panel.id);
-          panels.set(panel.id, panel);
+          panels.set(panel.id, merged);
           if (panels.size > 8) panels.delete(panels.keys().next().value!);
         }
       }

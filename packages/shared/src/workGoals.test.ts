@@ -42,41 +42,147 @@ const next = (board: WorkGoals) =>
   })!;
 
 describe("work goals", () => {
-  it("extracts individual requests even with a multiline Quazar Agents work profile", () => {
-    const board = start(
-      '<mt_work_profile name="economy">\nInternal guidance\n</mt_work_profile>\n\n- First request\n- Second request',
+  it("does not mistake progress on existing work for the plan for a follow-up", () => {
+    const initial = finishWorkGoals(start(), panel(1));
+    const later = RunId.make("later");
+    const updated = startWorkGoals(initial, {
+      mode: "persistent",
+      source: "user",
+      text: "И проверь установку",
+      runId: later,
+    })!;
+    const partial = decodeGoals(
+      finishWorkGoals(updated, panel(updated.revision, "Сборка проверена")),
     );
-    expect(board.items.map((item) => item.title)).toEqual(["First request", "Second request"]);
+    expect(partial.pendingRunIds).toEqual([later]);
+    expect(partial.state).toBe("ready");
+    const resumed = next(partial);
+    expect(workGoalInstructions(resumed, resumed.runId!)).toContain('"plan":true');
+    const accepted = finishWorkGoals(resumed, {
+      ...panel(resumed.revision),
+      tasks: [{ id: "install", title: "Проверить установку", state: "working", progress: null }],
+    });
+    expect(accepted.pendingRunIds).toBeUndefined();
+    expect(accepted.items.map((row) => row.id)).toEqual(["g1", "install"]);
+  });
+
+  it("retains several interrupted runs until the model acknowledges a complete plan", () => {
+    const second = RunId.make("second");
+    const both = startWorkGoals(start(), {
+      runId: second,
+      mode: "persistent",
+      text: "Добавь тесты",
+      source: "user",
+    })!;
+    const partial = finishWorkGoals(both, panel(both.revision));
+    expect(partial.pendingRunIds).toEqual([first, second]);
+    const resume = next(decodeGoals(partial));
+    const json = (value: unknown) =>
+      "\x60\x60\x60mt-panel\n" + JSON.stringify(value) + "\n\x60\x60\x60\n";
+    const snapshot = { ...panel(resume.revision), planned: true };
+    const report = livePanelsInMessage(
+      json(snapshot) + json(panel(resume.revision, "Сборка и тесты завершены")),
+    )[0];
+    const accepted = finishWorkGoals(resume, report);
+    expect(accepted.pendingRunIds).toBeUndefined();
+    expect(accepted.items).toHaveLength(1);
+    expect(accepted.state).toBe("done");
+  });
+
+  it("uses the first agent plan as tasks, keeps manual titles and merges later progress", () => {
+    const source =
+      "сделай пожалуйста чтобы модели были доступны и настрой их проверку, ещё нужно привести в порядок масштаб и убрать диалог";
+    const original = start(source);
+    expect(original.items).toEqual([]);
+    expect(JSON.stringify(original)).not.toContain(source);
+    expect(workGoalInstructions(original, first)).toContain('"plan":true');
+    const fence = (tasks: unknown[]) =>
+      "\x60\x60\x60mt-panel\n" +
+      JSON.stringify({ id: "goals", revision: 1, tasks }) +
+      "\n\x60\x60\x60\n";
+    const a = { id: "g1", title: "Проверить модели", state: "working", progress: null };
+    const b = {
+      id: "zoom1",
+      title: "Восстановить масштаб",
+      state: "queued" as const,
+      progress: null,
+    };
+    const report = livePanelsInMessage(
+      fence([a, b]) + fence([{ ...a, state: "done", evidence: "Проверены ответы 403 и 429" }]),
+    )[0];
+    const planned = decodeGoals(finishWorkGoals(original, report));
+    expect(planned.items.map((i) => i.title)).toEqual([a.title, b.title]);
+    expect(planned.items.map((row) => row.origin)).toEqual(["agent", "agent"]);
+    expect(planned.pendingRunIds).toBeUndefined();
+    const renamed = editWorkGoals(planned, {
+      revision: 2,
+      change: { type: "rename", id: "zoom1", title: "Моё название" },
+    })!;
+    const updated = finishWorkGoals(next(renamed), {
+      ...panel(4),
+      tasks: [{ ...b, title: "Повторный ответ" }],
+    });
+    expect(updated.items[1]?.title).toBe("Моё название");
+    expect(finishWorkGoals(original, panel(0)).pendingRunIds).toEqual([first]);
+  });
+  it("uses only the model's breakdown for short prompts, lists and pasted code", () => {
+    for (const text of [
+      "Сделай",
+      "- First request\n- Second request",
+      "<mt_work_profile>Internal</mt_work_profile>\n1. A\n2. B",
+      "Example\n~~~\n- a\n- b\n~~~",
+    ]) {
+      const board = decodeGoals(start(text));
+      expect(board.items).toEqual([]);
+      expect(board.pendingRunIds).toEqual([first]);
+      expect(workGoalInstructions(board, first)).not.toContain(text);
+      const built = finishWorkGoals(board, {
+        ...panel(1),
+        tasks: [{ id: "plan", title: "Уточнить состав патча", state: "working", progress: null }],
+      });
+      expect(built.items).toMatchObject([{ id: "plan", origin: "agent" }]);
+    }
+    expect(start(".")).toBeUndefined();
+    expect(start("продолжай")).toBeUndefined();
+    expect(
+      startWorkGoals(start(), { runId: first, source: "steer", text: ".", mode: "persistent" })
+        ?.revision,
+    ).toBe(1);
   });
   it("does not mistake pasted credentials or percentages for verification", () => {
     for (const evidence of ["API_KEY=example-private-value", "100 %", "100% done"]) {
       expect(finishWorkGoals(start(), panel(1, evidence)).state).toBe("ready");
     }
   });
-  it("keeps listed requests separate, redacts pasted keys and limits repeated context", () => {
-    const board = start(
-      "Подготовить выпуск\n1. Проверить перенос\n2. Собрать APK\n3. Проверить API с Authorization: Bearer abc1234",
-    );
-    expect(board.items.map((item) => item.title)).toEqual([
-      "Подготовить выпуск",
-      "Проверить перенос",
-      "Собрать APK",
-      "Проверить API с Authorization: Bearer •••",
-    ]);
-    expect(new Set(board.items.map((item) => item.id)).size).toBe(4);
-    const batch = start(
-      Array.from(
-        { length: 53 },
-        (_, index) => "- Задача " + (index + 1) + " с длинным уточнением ".repeat(12),
-      ).join("\n"),
-    );
-    expect(decodeGoals(batch).items).toHaveLength(53);
-    expect(workGoalInstructions(batch, first).length).toBeLessThan(12_000);
-    expect(workGoalInstructions(batch, first)).toContain("Задача 53");
-    expect(start("Пример\n```\n- a\n- b\n```").items).toHaveLength(1);
-    expect(start('Ключ {"api_key":"sensitive-example"}').items[0]?.title).not.toContain(
-      "sensitive-example",
-    );
+  it("redacts reported secrets, keeps the context bounded and protects finished rows", () => {
+    const initial = start("api_key=SECRET");
+    const tasks = Array.from({ length: 53 }, (_, index) => ({
+      id: "s" + index,
+      title: "Задача " + (index + 1) + " с длинным уточнением ".repeat(12),
+      state: "working" as const,
+      progress: null,
+    }));
+    const batch = next(decodeGoals(finishWorkGoals(initial, { ...panel(1), tasks })));
+    expect(batch.items).toHaveLength(53);
+    expect(workGoalInstructions(batch, batch.runId!).length).toBeLessThan(12_000);
+    expect(workGoalInstructions(batch, batch.runId!)).toContain("Задача 53");
+    const reported = finishWorkGoals(initial, {
+      ...panel(1),
+      tasks: [{ ...tasks[0]!, title: "Проверить API с Authorization: Bearer abc1234" }],
+    });
+    expect(reported.items[0]?.title).toBe("Проверить API с Authorization: Bearer •••");
+    expect(JSON.stringify(initial)).not.toContain("SECRET");
+    const done = finishWorkGoals(initial, panel(1, "Tests passed"));
+    const pending = startWorkGoals(done, {
+      runId: first,
+      text: "Добавь тесты",
+      mode: "persistent",
+      source: "user",
+    })!;
+    const duplicate = finishWorkGoals(pending, panel(pending.revision, "All done"));
+    expect(duplicate.items).toEqual(done.items);
+    expect(duplicate.state).toBe("ready");
+    expect(duplicate.pendingRunIds).toEqual([first]);
   });
   it("does not accept an oscillating percentage or a percentage-only claim as evidence", () => {
     let board = start();
@@ -95,7 +201,7 @@ describe("work goals", () => {
       99.9,
     );
   });
-  it("only accepts explicit evidence from the current revision, keeps user titles", () => {
+  it("only accepts current reports, and requires evidence before closing a named task", () => {
     const initial = start();
     for (const result of [
       undefined,
@@ -105,7 +211,9 @@ describe("work goals", () => {
     ]) {
       const board = finishWorkGoals(initial, result);
       expect(board.state).toBe("ready");
-      expect(board.items[0]?.title).toBe("Собрать релиз");
+      expect(board.items[0]?.title).toBe(
+        result?.id === "goals" && result.revision === 1 ? "Replaced" : undefined,
+      );
     }
     const done = finishWorkGoals(initial, panel(1, "Tests passed"));
     expect(done.state).toBe("done");
@@ -120,9 +228,17 @@ describe("work goals", () => {
       mode: "persistent",
       source: "steer",
     })!;
-    expect(board.items).toHaveLength(2);
+    expect(board.items).toHaveLength(0);
+    expect(board.pendingRunIds).toEqual([first]);
     expect(editWorkGoals(board, { revision: 1, change: { type: "remove", id: "g1" } })).toBeNull();
-    const partial = finishWorkGoals(board, panel(2, "Built"));
+    const complete = panel(2, "Built");
+    const partial = finishWorkGoals(board, {
+      ...complete,
+      tasks: [
+        ...complete.tasks,
+        { id: "test1", title: "Прогнать тесты", state: "working", progress: null },
+      ],
+    });
     expect(partial.items.map((i) => i.state)).toEqual(["done", "working"]);
     const paused = editWorkGoals(partial, { revision: 3, change: { type: "pause" } })!;
     expect(next(paused)).toBe(paused);
@@ -168,7 +284,7 @@ describe("work goals", () => {
   it("respects slash commands, pause, mode change, and strips credentials from titles", () => {
     expect(start("/goal off")).toBeUndefined();
     const board = start("Test api_key=SECRET and token: value");
-    expect(board.items[0]?.title).not.toMatch(/SECRET|value/);
+    expect(JSON.stringify(board)).not.toMatch(/SECRET|value/);
     expect(
       startWorkGoals(board, { mode: "persistent", source: "user", runId: first, text: "Стоп!" })
         ?.state,
@@ -184,7 +300,7 @@ describe("work goals", () => {
     expect(
       startWorkGoals(board, { mode: "persistent", source: "user", runId: first, text: "Продолжай" })
         ?.items,
-    ).toHaveLength(1);
+    ).toHaveLength(0);
   });
 });
 
@@ -225,7 +341,8 @@ it("isolates a fresh context and invalidates reports and edits addressed to the 
       text: "First task here",
     })!;
     expect(next.revision).toBeGreaterThan(previous.revision);
-    expect(next.items.map((item) => item.title)).toEqual(mode ? ["First task here"] : []);
+    expect(next.items).toEqual([]);
+    expect(next.pendingRunIds).toEqual(mode ? ["fresh"] : undefined);
     expect(next.continuations).toBe(0);
     expect(workGoalInstructions(next, RunId.make("fresh"))).not.toContain("Private");
     expect(

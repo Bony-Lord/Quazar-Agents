@@ -6,7 +6,7 @@ import {
   type WorkGoal,
   type WorkGoals,
 } from "@t3tools/contracts";
-import { livePanelsInMessage, type LivePanel } from "@t3tools/shared/livePanel";
+import { livePanelsInMessage, mergeGoalReports, type LivePanel } from "@t3tools/shared/livePanel";
 
 export const PANEL_OPEN = "mt:show-work-panel";
 export const registryTab = "goals";
@@ -47,7 +47,11 @@ export function panelBounds(
 const cache = new WeakMap<OrchestrationV2ConversationMessage, LivePanel[]>();
 // Only retain recent complete panels. Immutable message objects are the cache key,
 // so a streaming delta invalidates one entry, never the entire chat.
-export function panelsForThread(messages: readonly OrchestrationV2ConversationMessage[]) {
+export function panelsForThread(
+  messages: readonly OrchestrationV2ConversationMessage[],
+  board?: WorkGoals,
+  rootNodeId?: string,
+) {
   const panels = new Map<string, LivePanel>();
   for (
     let i = messages.length - 1;
@@ -63,7 +67,17 @@ export function panelsForThread(messages: readonly OrchestrationV2ConversationMe
     }
     for (let n = parsed.length - 1; n >= 0 && panels.size < 8; n--) {
       const panel = parsed[n]!;
-      if (!panels.has(panel.id)) panels.set(panel.id, panel);
+      if (panel.id === registryTab && board) {
+        if (
+          board.state !== "tracking" ||
+          message.runId !== board.runId ||
+          panel.revision !== board.revision ||
+          (message.nodeId !== null && message.nodeId !== rootNodeId)
+        )
+          continue;
+        const newer = panels.get(registryTab);
+        panels.set(registryTab, newer ? mergeGoalReports(panel, newer) : panel);
+      } else if (!panels.has(panel.id)) panels.set(panel.id, panel);
     }
   }
   return panels;

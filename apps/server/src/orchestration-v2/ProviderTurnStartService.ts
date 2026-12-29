@@ -837,9 +837,13 @@ export const layer: Layer.Layer<
       // A regular turn stays on the narrow turn-start projection. Only a
       // continuation needs the earlier user messages (including accepted steers).
       const registry = projection.thread.workGoals;
+      // When a run stopped before producing a plan, only its message references
+      // are in the registry. Read those requests even if older tasks exist.
       const requestRuns =
-        registry?.runId === run.id && registry.items.length > 0
-          ? []
+        registry?.runId === run.id && (registry.items.length || registry.pendingRunIds?.length)
+          ? (registry.pendingRunIds ?? []).filter(
+              (id) => id !== run.id || attempt.reason === "steering_restart" || manualResume,
+            )
           : requestRunIds(
               projection.thread,
               projection.runs,

@@ -484,6 +484,9 @@ export const WorkGoals = Schema.Struct({
   state: Schema.Literals(["tracking", "ready", "paused", "blocked", "done"]),
   runId: Schema.NullOr(RunId),
   items: Schema.Array(WorkGoal).check(Schema.isMaxLength(MAX_WORK_GOALS)),
+  // Original text lives in conversation messages. Until a model supplies a plan,
+  // these references let a restarted run recover just the unplanned requests.
+  pendingRunIds: Schema.optional(Schema.Array(RunId).check(Schema.isMaxLength(MAX_WORK_GOALS))),
   next: Schema.optional(Schema.String.check(Schema.isMaxLength(360))),
   reason: Schema.optional(
     Schema.Literals([

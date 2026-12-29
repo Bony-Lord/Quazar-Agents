@@ -122,6 +122,14 @@ it("keeps the PDF point under the pointer and routes menu zoom only to the focus
     await vi.waitFor(() => expect(canvas().getBoundingClientRect().width).toBeGreaterThan(width));
     expect(anchor()[0]).toBeCloseTo(original[0]!, 2);
     expect(anchor()[1]).toBeCloseTo(original[1]!, 2);
+    const indicator = screen.container.querySelector("[data-zoom-indicator]");
+    expect(indicator?.textContent).toMatch(/\d+%/);
+    await userEvent.click(screen.getByRole("button", { name: "Reset zoom" }));
+    await vi.waitFor(() => expect(canvas().getBoundingClientRect().width).toBe(width));
+    expect(region.scrollLeft).toBe(0);
+    // Zoom again to exercise the menu reset path.
+    expect(wheel(true)).toBe(false);
+    await vi.waitFor(() => expect(canvas().getBoundingClientRect().width).toBeGreaterThan(width));
     const menu = (detail: string) =>
       window.dispatchEvent(new CustomEvent("mt-viewer-zoom", { detail, cancelable: true }));
     region.focus();

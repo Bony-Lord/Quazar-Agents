@@ -37,45 +37,57 @@ describe("KeepAwake.holdWhileWanted", () => {
 });
 
 describe("KeepAwake.holdInDesktopOrProcess", () => {
-  it.effect(
-    "holds through the Windows desktop until interrupted, without starting PowerShell",
-    () =>
-      Effect.gen(function* () {
-        const transitions = yield* Queue.unbounded<boolean>();
-        const hold = KeepAwake.holdInDesktopOrProcess(
-          "win32",
-          (enabled) => Queue.offer(transitions, enabled).pipe(Effect.asVoid),
-          Effect.die("unexpected child process"),
-        );
-        const fiber = yield* Effect.forkScoped(hold);
-        expect(yield* Queue.take(transitions)).toBe(true);
-        expect(yield* Queue.size(transitions)).toBe(0);
-        yield* Fiber.interrupt(fiber);
-        expect(yield* Queue.take(transitions)).toBe(false);
-        expect(yield* Queue.size(transitions)).toBe(0);
-      }),
+  it.effect("prefers the server-owned inhibitor until interrupted", () =>
+    Effect.gen(function* () {
+      const transitions = yield* Queue.unbounded<boolean>();
+      const hold = KeepAwake.holdInDesktopOrProcess(
+        "win32",
+        () => Effect.die("unexpected desktop request"),
+        Effect.acquireRelease(Queue.offer(transitions, true), () =>
+          Queue.offer(transitions, false),
+        ).pipe(Effect.andThen(Effect.never), Effect.scoped),
+      );
+      const fiber = yield* Effect.forkScoped(hold);
+      expect(yield* Queue.take(transitions)).toBe(true);
+      expect(yield* Queue.size(transitions)).toBe(0);
+      yield* Fiber.interrupt(fiber);
+      expect(yield* Queue.take(transitions)).toBe(false);
+      expect(yield* Queue.size(transitions)).toBe(0);
+    }),
   );
 
-  it.effect(
-    "keeps the existing command if desktop control is missing or fails, and off Windows",
-    () =>
-      Effect.gen(function* () {
-        let commands = 0;
-        const fallback = Effect.sync(() => {
-          commands++;
-        });
-        yield* KeepAwake.holdInDesktopOrProcess("win32", undefined, fallback);
-        yield* KeepAwake.holdInDesktopOrProcess(
-          "win32",
-          () => Effect.fail("closed control pipe"),
-          fallback,
-        );
-        yield* KeepAwake.holdInDesktopOrProcess(
-          "linux",
-          () => Effect.die("not a Windows desktop"),
-          fallback,
-        );
-        expect(commands).toBe(3);
-      }),
+  it.effect("uses desktop as a fallback if the server inhibitor fails on Windows", () =>
+    Effect.gen(function* () {
+      let commands = 0;
+      const fallback = Effect.sync(() => {
+        commands++;
+      });
+      yield* KeepAwake.holdInDesktopOrProcess("win32", undefined, fallback);
+      yield* KeepAwake.holdInDesktopOrProcess(
+        "linux",
+        () => Effect.die("not a Windows desktop"),
+        fallback,
+      );
+      const transitions = yield* Queue.unbounded<boolean>();
+      const hold = KeepAwake.holdInDesktopOrProcess(
+        "win32",
+        (enabled) => Queue.offer(transitions, enabled).pipe(Effect.asVoid),
+        Effect.fail("inhibitor failed"),
+      );
+      const fiber = yield* Effect.forkScoped(hold);
+      expect(yield* Queue.take(transitions)).toBe(true);
+      yield* Fiber.interrupt(fiber);
+      expect(yield* Queue.take(transitions)).toBe(false);
+      expect(
+        yield* Effect.flip(
+          KeepAwake.holdInDesktopOrProcess(
+            "win32",
+            () => Effect.fail("desktop failed"),
+            Effect.fail("process failed"),
+          ),
+        ),
+      ).toBe("process failed");
+      expect(commands).toBe(2);
+    }),
   );
 });

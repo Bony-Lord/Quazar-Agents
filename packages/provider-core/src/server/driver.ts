@@ -1,5 +1,6 @@
 // Context tags are runtime singletons; drivers need multiple instances.
 import type {
+  ModelReplyCheck,
   ProviderAccountLoginError,
   ProviderAccountLoginEvent,
   ProviderAccountLoginMode,
@@ -54,6 +55,9 @@ export interface ProviderInstance {
     cwd: string,
   ) => Effect.Effect<ProviderWorkspaceSnapshot, ProviderDriverError>;
   readonly refreshModels?: () => Effect.Effect<void, ProviderDriverError>;
+  readonly checkModelReplies?: (
+    ids: readonly string[],
+  ) => Effect.Effect<readonly ModelReplyCheck[], ProviderDriverError>;
   readonly invalidateCaches?: Effect.Effect<void>;
   /** Moves a long-lived service onto a newly updated binary before its version is read back. */
   readonly afterUpdate?: Effect.Effect<void, ProviderDriverError>;

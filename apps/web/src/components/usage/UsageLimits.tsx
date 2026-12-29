@@ -23,7 +23,7 @@ import {
   resetCreditChoices,
 } from "@t3tools/shared/usageLimits";
 import { GaugeIcon, TrendingDownIcon, TrendingUpIcon } from "lucide-react";
-import { Fragment, useLayoutEffect, useState } from "react";
+import { useLayoutEffect, useState } from "react";
 
 import { usePrimarySettings } from "../../hooks/useSettings";
 import { observeResize } from "../../lib/observeResize";
@@ -44,6 +44,7 @@ import {
 import { Button } from "../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { UsageLimitsPooled } from "./UsageLimitsPooled";
+import { UsageRingMark, usageWindowsExhausted } from "./UsageRingMark";
 import { getI18nSnapshot } from "~/i18n/snapshot";
 import { uiFormat, uiText } from "~/i18n/uiText";
 import { PROVIDER_PRESENTATION } from "./usageProviders";
@@ -123,75 +124,113 @@ export function usePaceMark(timeLeft: number | null) {
   return [setBar, roomy ? paceMarkStyles(timeLeft) : null] as const;
 }
 
-function WindowBar({
-  color,
+/** The shared ring for a group of windows plus the same numeric row details as before. */
+function WindowTooltipPopup({
   window,
   now,
 }: {
-  readonly color: string;
   readonly window: ServerProviderUsageWindow;
   readonly now: number;
 }) {
   const timestampFormat = usePrimarySettings((settings) => settings.timestampFormat);
   const remaining = remainingPercent(window);
   const timeLeft = paceRemainingPercent(window, now);
-  const [barRef, paceMark] = usePaceMark(timeLeft);
   const resetsIn = formatResetsIn(window, now);
   const resetsAt = window.resetsAt
     ? formatUpcomingTimestamp(window.resetsAt, timestampFormat, now)
     : null;
   const amount = formatApiQuota(window, getI18nSnapshot().locale);
-  const summary = `${apiQuotaLabel(window, uiText)}: ${amount ? amount + " · " : ""}${remaining}% left${
+  return (
+    <div className="flex flex-col gap-0.5">
+      {amount ? <span className="text-foreground tabular-nums">{amount}</span> : null}
+      <span className="text-foreground">
+        {remaining}% left{timeLeft !== null ? ` · ${timeLeft}% of the window left` : ""}
+      </span>
+      {timeLeft !== null ? (
+        <span className="text-muted-foreground">The line is where even spending would be.</span>
+      ) : null}
+      {resetsAt ? (
+        <span className="text-muted-foreground">
+          Resets {resetsAt}
+          {resetsIn ? ` · ${resetsIn}` : ""}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+function windowRowSummary(window: ServerProviderUsageWindow, now: number): string {
+  const remaining = remainingPercent(window);
+  const timeLeft = paceRemainingPercent(window, now);
+  const resetsIn = formatResetsIn(window, now);
+  const amount = formatApiQuota(window, getI18nSnapshot().locale);
+  return `${apiQuotaLabel(window, uiText)}: ${amount ? amount + " · " : ""}${remaining}% left${
     timeLeft === null ? "" : `, ${timeLeft}% of the window left`
   }${resetsIn ? `, ${resetsIn}` : ""}`;
+}
 
+/** One window's text row: number first, pace and reset detail kept in the tooltip. */
+function WindowRow({
+  window,
+  now,
+}: {
+  readonly window: ServerProviderUsageWindow;
+  readonly now: number;
+}) {
+  const pace = paceOf(window, now);
+  const resetsIn = formatResetsIn(window, now);
+  const amount = formatApiQuota(window, getI18nSnapshot().locale);
+  if (amount) {
+    return (
+      <div className="space-y-0.5 py-1 text-xs">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+          <span className="min-w-0 break-words text-muted-foreground">
+            {apiQuotaLabel(window, uiText)}
+          </span>
+          <span className="font-medium tabular-nums">{amount}</span>
+        </div>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+          <span className="tabular-nums">{remainingPercent(window)}% left</span>
+          {window.observedAt ? (
+            <span className="text-muted-foreground tabular-nums">
+              {uiFormat("Measured at {0}", [
+                new Date(window.observedAt).toLocaleTimeString(getI18nSnapshot().locale),
+              ])}
+            </span>
+          ) : null}
+          {resetsIn ? (
+            <span className="ms-auto text-muted-foreground tabular-nums">{resetsIn}</span>
+          ) : null}
+        </div>
+      </div>
+    );
+  }
   return (
     <Tooltip>
       <TooltipTrigger
         render={
           <div
-            ref={barRef}
-            role="img"
-            aria-label={summary}
             tabIndex={0}
-            className="relative h-6 cursor-default rounded-full outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+            aria-label={windowRowSummary(window, now)}
+            className="flex flex-wrap items-center gap-x-3 gap-y-0.5 rounded-md px-1 text-xs outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           />
         }
       >
-        {/* Clip both layers so the gap exposes even a translucent composer surface. */}
-        <div className="absolute inset-0" style={paceMark?.gap}>
-          <div className="absolute inset-x-0 inset-y-1.5 rounded-full bg-muted" />
-          {remaining > 0 ? (
-            <div
-              className="absolute inset-y-1.5 left-0 rounded-full"
-              style={{ width: `${remaining}%`, backgroundColor: color }}
-            />
-          ) : null}
-        </div>
-        {paceMark ? (
-          <span
-            aria-hidden
-            className="absolute inset-y-1 w-0.5 -translate-x-1/2 rounded-full bg-foreground"
-            style={paceMark.tick}
-          />
+        <span className="min-w-0 break-words text-muted-foreground">{window.label}</span>
+        {window.observedUntil === undefined ? (
+          <span className="ms-auto shrink-0 font-medium tabular-nums">
+            {remainingPercent(window)}% left
+          </span>
+        ) : (
+          <span className="ms-auto shrink-0 text-muted-foreground">Usage limit reached</span>
+        )}
+        {pace ? <PaceIcon pace={pace} /> : null}
+        {resetsIn ? (
+          <span className="shrink-0 text-muted-foreground tabular-nums">{resetsIn}</span>
         ) : null}
       </TooltipTrigger>
       <TooltipPopup side="top">
-        <div className="flex flex-col gap-0.5">
-          {amount ? <span className="text-foreground tabular-nums">{amount}</span> : null}
-          <span className="text-foreground">
-            {remaining}% left{timeLeft !== null ? ` · ${timeLeft}% of the window left` : ""}
-          </span>
-          {timeLeft !== null ? (
-            <span className="text-muted-foreground">The line is where even spending would be.</span>
-          ) : null}
-          {resetsAt ? (
-            <span className="text-muted-foreground">
-              Resets {resetsAt}
-              {resetsIn ? ` · ${resetsIn}` : ""}
-            </span>
-          ) : null}
-        </div>
+        <WindowTooltipPopup window={window} now={now} />
       </TooltipPopup>
     </Tooltip>
   );
@@ -211,73 +250,24 @@ export function LimitWindows({
   readonly compact?: boolean;
 }) {
   const color = normalizeProviderAccentColor(accentColor) ?? barColor(driver);
+  const active = windows.filter((window) =>
+    window.apiQuota
+      ? activeUsageWindow(window, now)
+      : window.observedUntil === undefined || Date.parse(window.observedUntil) > now,
+  );
   return (
-    <div
-      className={
-        compact
-          ? "grid grid-cols-[minmax(0,9rem)_minmax(3rem,1fr)_auto] gap-x-3 gap-y-0.5"
-          : "grid grid-cols-[11rem_minmax(0,1fr)_7rem] gap-x-4 gap-y-1"
-      }
-    >
-      {windows
-        .filter((window) =>
-          window.apiQuota
-            ? activeUsageWindow(window, now)
-            : window.observedUntil === undefined || Date.parse(window.observedUntil) > now,
-        )
-        .map((window) => {
-          const pace = paceOf(window, now);
-          const resetsIn = formatResetsIn(window, now);
-          const amount = formatApiQuota(window, getI18nSnapshot().locale);
-          if (amount)
-            return (
-              <div key={window.id} className="col-span-full min-w-0 space-y-0.5 py-1 text-xs">
-                <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-                  <span className="min-w-0 break-words text-muted-foreground">
-                    {apiQuotaLabel(window, uiText)}
-                  </span>
-                  <span className="font-medium tabular-nums">{amount}</span>
-                </div>
-                <div className="flex items-center gap-3">
-                  <div className="min-w-0 flex-1">
-                    <WindowBar color={color} window={window} now={now} />
-                  </div>
-                  <span className="shrink-0 tabular-nums">{remainingPercent(window)}% left</span>
-                </div>
-                <div className="flex flex-wrap justify-between gap-x-2 text-muted-foreground tabular-nums">
-                  {window.observedAt ? (
-                    <span>
-                      {uiFormat("Measured at {0}", [
-                        new Date(window.observedAt).toLocaleTimeString(getI18nSnapshot().locale),
-                      ])}
-                    </span>
-                  ) : null}
-                  {resetsIn ? <span>{resetsIn}</span> : null}
-                </div>
-              </div>
-            );
-          return (
-            <Fragment key={window.id}>
-              <span className="flex min-w-0 items-center gap-2 text-xs">
-                <span className="truncate text-muted-foreground">{window.label}</span>
-                {window.observedUntil === undefined ? (
-                  <span className="ms-auto shrink-0 font-medium text-foreground tabular-nums">
-                    {remainingPercent(window)}% left
-                  </span>
-                ) : null}
-              </span>
-              {window.observedUntil === undefined ? (
-                <WindowBar color={color} window={window} now={now} />
-              ) : (
-                <span className="text-xs text-muted-foreground">Usage limit reached</span>
-              )}
-              <span className="flex items-center gap-2 text-xs whitespace-nowrap text-muted-foreground tabular-nums">
-                {pace ? <PaceIcon pace={pace} /> : null}
-                <span className="ms-auto shrink-0">{resetsIn ?? ""}</span>
-              </span>
-            </Fragment>
-          );
-        })}
+    <div className="flex items-start gap-3 py-1" style={{ color }}>
+      <UsageRingMark
+        windows={active}
+        now={now}
+        size={compact ? "size-9" : "size-10"}
+        exhausted={usageWindowsExhausted(active)}
+      />
+      <div className="min-w-0 flex-1 space-y-0.5">
+        {active.map((window) => (
+          <WindowRow key={window.id} window={window} now={now} />
+        ))}
+      </div>
     </div>
   );
 }

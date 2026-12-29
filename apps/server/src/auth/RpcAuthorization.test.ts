@@ -12,6 +12,7 @@ import {
   SecretProviderId,
   ThreadId,
   AuthOrchestrationOperateScope,
+  clientRpcRequiredScopes,
   AuthOrchestrationReadScope,
   AuthSourceControlWriteScope,
   AuthTerminalReadScope,
@@ -33,6 +34,21 @@ import {
 import * as RpcAuthorization from "./RpcAuthorization.ts";
 
 describe("RPC authorization scopes", () => {
+  it("requires operation and provider permissions for a real model check, never for a catalog read", () => {
+    const read = clientRpcRequiredScopes(WS_METHODS.serverRefreshProviders, {
+      refreshModels: true,
+    });
+    const run = clientRpcRequiredScopes(WS_METHODS.serverRefreshProviders, {
+      checkModelIds: ["one"],
+    });
+    expect(read).toEqual(["orchestration:read"]);
+    expect([...run].sort()).toEqual([
+      "orchestration:operate",
+      "orchestration:read",
+      "providers:manage",
+    ]);
+  });
+
   it("declares exactly one scope for every RPC in the server group", () => {
     expect(new Set(Object.keys(RPC_REQUIRED_SCOPES))).toEqual(new Set(WsRpcGroup.requests.keys()));
   });

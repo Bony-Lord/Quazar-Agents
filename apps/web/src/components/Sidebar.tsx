@@ -3441,40 +3441,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               activeSearchResultIndex={activeSearchResultIndex}
               onClearSearch={clearThreadSearch}
             />
-            {dragState &&
-              scopeGroups.some(
-                (group) =>
-                  !group.archived &&
-                  !projectFolders?.some((entry) => entry.group.projectKey === group.projectKey),
-              ) && (
-                <div className="absolute inset-x-1 top-full z-10 max-h-40 overflow-auto rounded-xl border border-sidebar-border bg-sidebar p-1 shadow-lg">
-                  <div className="px-2 py-1 text-2xs text-sidebar-muted-foreground">
-                    Drag to a folder
-                  </div>
-                  {scopeGroups
-                    .filter(
-                      (group) =>
-                        !group.archived &&
-                        !projectFolders?.some(
-                          (entry) => entry.group.projectKey === group.projectKey,
-                        ),
-                    )
-                    .map((group) => (
-                      <div
-                        key={group.projectKey}
-                        data-folder-target={group.projectKey}
-                        className={cn(
-                          "flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs",
-                          folderTarget === group.projectKey &&
-                            "bg-primary/15 text-primary ring-1 ring-inset ring-primary",
-                        )}
-                      >
-                        <FolderIcon className="size-3.5 shrink-0" />
-                        <span className="truncate">{group.displayName}</span>
-                      </div>
-                    ))}
-                </div>
-              )}
           </SidebarGroup>
         }
       >

@@ -1,18 +1,39 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Electron's Node child uses a bidirectional IPC channel.
-import * as NodeChildProcess from "node:child_process";
+// @effect-diagnostics nodeBuiltinImport:off -- Only prepackaged desktop modules can be loaded.
+import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
 import type { DesktopWebChatRequest, DesktopWebChatResult } from "@t3tools/contracts";
 
-const active = new Set<string>();
+import type { ConnectOverCDPTransport } from "playwright-core";
+import { createWebGuest } from "./embeddedView.ts";
+import { webChatLanguage, webChatWindow } from "./endpoint.ts";
+
+const active = new Map<string, number>();
+const editors = new Set<string>();
+type Request = {
+  site: string;
+  profileId: string;
+  mode: "open" | "layout" | "turn" | "discover";
+  input?: string | undefined;
+  model?: string | undefined;
+  reasoning?: string | undefined;
+  conversationUrl?: string | undefined;
+  attachments?: string[] | undefined;
+};
+type CreateGuest = (origin: string, remember: boolean) => Promise<ConnectOverCDPTransport>;
 
 export async function configureWebChatSites(
   modulePath: string,
-  input: Extract<DesktopWebChatRequest, { mode: "sites" | "addSite" | "removeSite" }>,
+  input: Extract<DesktopWebChatRequest, { mode: "sites" | "addSite" | "removeSite" | "privacy" }>,
 ): Promise<DesktopWebChatResult> {
+  if (
+    input.mode === "privacy" &&
+    [...active.keys()].some((key) => key.startsWith(input.profileId + "/"))
+  )
+    return { changed: false, error: "Закройте сайт и дождитесь завершения активных ответов." };
   if (input.mode === "removeSite" && active.has(input.profileId + "/" + input.site))
     return { changed: false, error: "Сначала закройте окно этого сайта." };
   try {
-    // Load only MT's bundled module. The renderer never supplies a module or filesystem path.
+    // Load only the bundled module. The renderer never supplies a module or filesystem path.
     const api: { configureWebSites: (value: typeof input) => Promise<DesktopWebChatResult> } =
       await import(NodeURL.pathToFileURL(modulePath).href);
     return await api.configureWebSites(input);
@@ -25,41 +46,50 @@ export async function configureWebChatSites(
   }
 }
 
-/** One profile per site. The helper owns its Chrome child and closes it on IPC disconnect. */
-export async function launchWebChat(
-  studioPath: string,
-  site: string,
-  mode: "layout" | "open",
-  profileId = "web-ai",
-): Promise<{ changed: boolean; error?: string }> {
+export async function runWebChat(
+  dir: string,
+  request: Request,
+  signal?: AbortSignal,
+): Promise<DesktopWebChatResult> {
+  const { site, profileId, mode } = request;
   const key = profileId + "/" + site;
-  if (active.has(key)) return { changed: false, error: "Окно этого веб-чата уже открыто." };
-  active.add(key);
+  const visible = mode === "open" || mode === "layout";
+  const owner = visible ? webChatWindow() : undefined;
+  if (visible && (!owner || editors.has(key)))
+    return { changed: false, error: "Вкладка уже открыта или главное окно недоступно." };
+  if (visible) editors.add(key);
+  active.set(key, (active.get(key) ?? 0) + 1);
+  let current: ReturnType<typeof createWebGuest> | undefined;
+  const close = () => current?.close();
   try {
-    return await new Promise<{ changed: boolean; error?: string }>((resolve, reject) => {
-      const child = NodeChildProcess.fork(studioPath, [site, mode], {
-        execPath: process.execPath,
-        execArgv: [],
-        env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", MT_WEB_AI_PROFILE: profileId },
-        stdio: ["ignore", "ignore", "ignore", "ipc"],
-      });
-      let changed = false;
-      let error: string | undefined;
-      child.once("error", reject);
-      child.on("message", (message: unknown) => {
-        if (!message || typeof message !== "object") return;
-        if ("changed" in message) changed = message.changed === true;
-        if ("error" in message && typeof message.error === "string") error = message.error;
-      });
-      child.once("exit", (code) => {
-        if (error || code !== 0)
-          resolve({ changed: false, error: error ?? "Окно веб-чата закрылось с ошибкой." });
-        else resolve({ changed });
-      });
-    });
+    const api: {
+      runDesktopWebChat: (
+        request: Request & { locale: "ru" | "en" },
+        create: CreateGuest,
+        signal?: AbortSignal,
+      ) => Promise<DesktopWebChatResult>;
+    } = await import(NodeURL.pathToFileURL(NodePath.join(dir, "web-assistant-desktop.mjs")).href);
+    return await api.runDesktopWebChat(
+      { ...request, locale: webChatLanguage() },
+      async (origin, remember) => {
+        signal?.throwIfAborted();
+        current = createWebGuest({ owner, profileId, site, remember, origin });
+        signal?.addEventListener("abort", close, { once: true });
+        return current.ready();
+      },
+      signal,
+    );
   } catch {
-    return { changed: false, error: "Не удалось открыть веб-чат." };
+    return {
+      changed: false,
+      error: "Не удалось открыть встроенный веб-чат. Проверьте подключение и вход.",
+    };
   } finally {
-    active.delete(key);
+    signal?.removeEventListener("abort", close);
+    close();
+    if (visible) editors.delete(key);
+    const left = (active.get(key) ?? 1) - 1;
+    if (left) active.set(key, left);
+    else active.delete(key);
   }
 }

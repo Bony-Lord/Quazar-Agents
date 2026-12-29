@@ -130,7 +130,11 @@ export function availableAccountForModel(
         (config === undefined || resolveProviderInstanceEnabled(config)) &&
         provider.models.some(
           (entry) =>
-            entry.slug === model && !entry.isLegacy && entry.supportsTextGeneration !== false,
+            entry.slug === model &&
+            entry.access !== "denied" &&
+            entry.access !== "limited" &&
+            !entry.isLegacy &&
+            entry.supportsTextGeneration !== false,
         ) &&
         !limits?.zeroSpendCap &&
         !provider.usageLimits?.zeroSpendCap &&
