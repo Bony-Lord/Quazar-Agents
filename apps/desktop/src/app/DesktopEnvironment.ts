@@ -106,7 +106,7 @@ function resolveDesktopAppStageLabel(input: {
   return isNightlyDesktopVersion(input.appVersion) ? "Nightly" : "Beta";
 }
 
-export function resolveDesktopAppBranding(input: {
+function resolveDesktopAppBranding(input: {
   readonly isDevelopment: boolean;
   readonly appVersion: string;
   // Optional so early pre-ready call sites without distro context (see

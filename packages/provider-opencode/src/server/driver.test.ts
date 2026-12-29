@@ -92,7 +92,8 @@ const create = (config: Partial<OpenCodeSettings>, http: HttpClient.HttpClient, 
   OpenCodeDriver.create({
     instanceId: ProviderInstanceId.make("opencode-test"),
     displayName: undefined,
-    environment: [],
+    // Neither account discovery nor a mocked server should see the test host's logins.
+    environment: [{ name: "OPENCODE_AUTH_CONTENT", value: "{}", sensitive: true }],
     enabled,
     config: { ...OpenCodeDriver.defaultConfig(), ...config },
   }).pipe(Effect.provideService(HttpClient.HttpClient, http));

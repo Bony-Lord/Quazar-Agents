@@ -77,6 +77,7 @@ import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import { Tool } from "effect/ai";
 import { formatClaudeResumeCompactionQuestion } from "@t3tools/shared/claudeCompaction";
+import { workProfileInstructions } from "@t3tools/shared/agentWorkProfiles";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { getModelSelectionStringOptionValue } from "@t3tools/shared/model";
@@ -3003,7 +3004,10 @@ describe("ClaudeAdapterV2 native fork", () => {
 
       assert.equal(openedQueries[0]?.options.resume, forkedSessionId);
       assert.equal(openedQueries[0]?.options.sessionId, undefined);
-      assert.equal(openedQueries[0]?.options.cwd, NodePath.resolve("/workspace"));
+      assert.equal(
+        NodePath.resolve(openedQueries[0]!.options.cwd!),
+        NodePath.resolve("/workspace"),
+      );
     }).pipe(
       Effect.provide(
         Layer.mergeAll(
@@ -6077,6 +6081,9 @@ describe("ClaudeAdapterV2 background wake turns", () => {
             signal: new AbortController().signal,
             toolUseID: id,
             requestId: "weather-request",
+            // Full access would answer immediately. This scenario needs the approval
+            // card to create the tool item before its display metadata arrives.
+            matchedAskRule: { source: "userSettings", toolName, ruleContent: "*" },
           },
         ),
       ).pipe(Effect.forkScoped);
@@ -11338,7 +11345,10 @@ describe("ClaudeAdapterV2 background wake turns", () => {
               type: "prompt.offer",
               message: {
                 type: "user",
-                message: { role: "user", content: prompt },
+                message: {
+                  role: "user",
+                  content: workProfileInstructions([], false) + "\n\n" + prompt,
+                },
                 parent_tool_use_id: null,
               },
             },

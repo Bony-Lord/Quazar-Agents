@@ -51,7 +51,6 @@ it("drags a thread in the classic sidebar without opening the folder drop overla
   });
   const row = page.getByTestId("sidebar-row-card").filter({ hasText: second.title });
   await expect.element(row).toBeVisible();
-  const bounds = row.element().getBoundingClientRect();
   const pointer = (type: string, x: number, y: number) =>
     new PointerEvent(type, {
       bubbles: true,
@@ -66,10 +65,27 @@ it("drags a thread in the classic sidebar without opening the folder drop overla
   using _release = {
     [Symbol.dispose]: () => document.dispatchEvent(pointer("pointerup", -100, 100)),
   };
-  await act(() => {
-    row.element().dispatchEvent(pointer("pointerdown", bounds.x + 10, bounds.y + 10));
-    document.dispatchEvent(pointer("pointermove", bounds.x + 30, bounds.y + 10));
-  });
+  // The shift guard drops presses on newly positioned rows. Wait only for a
+  // press that actually reached the row, then perform exactly one drag.
+  const pressed = vi.fn();
+  await vi.waitFor(
+    async () => {
+      const element = row.element();
+      const bounds = element.getBoundingClientRect();
+      element.addEventListener("pointerdown", pressed, { capture: true, once: true });
+      await act(() => {
+        element.dispatchEvent(pointer("pointerdown", bounds.x + 10, bounds.y + 10));
+        if (pressed.mock.calls.length) {
+          document.dispatchEvent(pointer("pointermove", bounds.x + 30, bounds.y + 10));
+        } else {
+          element.dispatchEvent(pointer("pointercancel", bounds.x + 10, bounds.y + 10));
+        }
+      });
+      element.removeEventListener("pointerdown", pressed, true);
+      expect(pressed).toHaveBeenCalledOnce();
+    },
+    { timeout: 2500 },
+  );
   await vi.waitFor(() => {
     expect(row.element().closest("li")?.className).toContain("z-20");
   });

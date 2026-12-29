@@ -120,7 +120,8 @@ jobs:
           xvfb-run -a node scripts/web-chat-smoke.cjs
 
       - name: Check executable discovery on a native POSIX filesystem
-        run: vp test run --maxWorkers=2 apps/server/src/desktopControl/desktopMcpBinary.test.ts apps/desktop/src/app/DesktopUserData.test.ts
+        working-directory: apps/server
+        run: vp test run --maxWorkers=2 src/desktopControl/desktopMcpBinary.test.ts
 
       - name: Test Linux desktop integration and the AppImage launcher
         shell: bash
@@ -135,6 +136,7 @@ jobs:
             src/computerUse/chooseWindow.test.ts \
             src/app/DesktopCliShim.test.ts \
             src/app/DesktopPreReadyPlatform.test.ts \
+            src/app/DesktopUserData.test.ts \
             src/app/DesktopLinuxUrlHandler.test.ts \
             src/snapShot/GnomeCaptureSetup.test.ts \
             src/snapShot/HyprlandSnapShot.test.ts \

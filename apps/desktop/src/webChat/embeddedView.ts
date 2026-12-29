@@ -16,7 +16,7 @@ export function webPartition(profileId: string, site: string, remember: boolean)
 }
 
 /** CDP stays inside the desktop process. There is no debug port and no page preload. */
-export function guestTransport(guest: WebContents): ConnectOverCDPTransport {
+function guestTransport(guest: WebContents): ConnectOverCDPTransport {
   const debuggerApi = guest.debugger;
   debuggerApi.attach("1.3");
   let closed = false;

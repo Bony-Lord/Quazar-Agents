@@ -3,7 +3,6 @@ import * as NodeChildProcess from "node:child_process";
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
-import * as NodeURL from "node:url";
 const hash = (x) => NodeCrypto.createHash("sha256").update(x).digest("hex");
 const excluded =
   /(^|\/)(node_modules|\.git|\.repos|dist|dist-electron|build|target|\.next|\.vite|\.cache|vendor|coverage|\.venv|venv|__pycache__)(\/|$)|(^|\/)(\.env[^/]*|credentials[^/]*|auth\.json|oauth[^/]*|.*\.lock|.*\.min\.[jt]s)$/i;
@@ -177,10 +176,7 @@ export async function queryMap(root, query, { limit = 12, destination } = {}) {
       lines,
     }));
 }
-if (
-  process.argv[1] &&
-  import.meta.url === NodeURL.pathToFileURL(NodePath.resolve(process.argv[1])).href
-) {
+if (import.meta.main) {
   try {
     const [command, ...args] = process.argv.slice(2);
     const o = Object.fromEntries(

@@ -226,7 +226,12 @@ export const loadOpenCodeUsageLimits = Effect.fn("loadOpenCodeUsageLimits")(func
     path,
     homeDir: options.homeDir ?? NodeOS.homedir(),
   });
-  const raw = yield* fileSystem.readFileString(authPath).pipe(Effect.option);
+  // OpenCode's inline auth replaces the file for this instance. Never fall
+  // through to the host's subscriptions when the inline profile is malformed
+  // or contains only an API key for another service.
+  const raw = options.environment.OPENCODE_AUTH_CONTENT
+    ? Option.some(options.environment.OPENCODE_AUTH_CONTENT)
+    : yield* fileSystem.readFileString(authPath).pipe(Effect.option);
   const auth = Option.isSome(raw) ? parseOpenCodeAuthFile(raw.value) : null;
   if (auth === null) {
     return makeUnavailableUsageLimits({

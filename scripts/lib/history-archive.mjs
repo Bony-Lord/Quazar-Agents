@@ -6,7 +6,6 @@ import * as NodePath from "node:path";
 import * as NodeReadline from "node:readline";
 import * as NodeStreamPromises from "node:stream/promises";
 import * as NodeZlib from "node:zlib";
-import * as NodeURL from "node:url";
 
 const hash = (value) => NodeCrypto.createHash("sha256").update(value).digest("hex");
 const safeId = (value) => /^[a-zA-Z0-9_-]{1,100}$/.test(value);
@@ -459,10 +458,7 @@ export async function historyMain(args) {
   );
 }
 
-if (
-  process.argv[1] &&
-  import.meta.url === NodeURL.pathToFileURL(NodePath.resolve(process.argv[1])).href
-) {
+if (import.meta.main) {
   try {
     console.log(JSON.stringify(await historyMain(process.argv.slice(2))));
   } catch (error) {

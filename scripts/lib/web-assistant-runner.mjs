@@ -5,7 +5,6 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeReadline from "node:readline";
 import * as NodeTimersPromises from "node:timers/promises";
-import * as NodeURL from "node:url";
 import { readLayout, runMappedWebAssistant } from "./web-assistant-layout.mjs";
 import { readWebSite } from "./web-assistant-sites.mjs";
 
@@ -595,10 +594,7 @@ export async function runConfiguredWebAssistant(
   );
 }
 
-if (
-  process.argv[1] &&
-  import.meta.url === NodeURL.pathToFileURL(NodePath.resolve(process.argv[1])).href
-) {
+if (import.meta.main) {
   const [site, source, output] = process.argv.slice(2);
   try {
     if (!site || !source || !output || !Object.hasOwn(sites, site))

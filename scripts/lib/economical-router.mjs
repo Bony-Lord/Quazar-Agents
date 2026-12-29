@@ -2,7 +2,6 @@ import * as NodeFSP from "node:fs/promises";
 import * as NodeChildProcess from "node:child_process";
 import * as NodePath from "node:path";
 import * as NodeOS from "node:os";
-import * as NodeURL from "node:url";
 
 export const routes = [
   {
@@ -262,10 +261,7 @@ export async function delegate(
   return { route: route.id, verified: false, text, usage: null };
 }
 
-if (
-  process.argv[1] &&
-  import.meta.url === NodeURL.pathToFileURL(NodePath.resolve(process.argv[1])).href
-) {
+if (import.meta.main) {
   try {
     const args = process.argv.slice(2);
     if (args.includes("--list")) {

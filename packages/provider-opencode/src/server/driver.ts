@@ -571,7 +571,7 @@ export const OpenCodeDriver: ProviderDriver<
           ...(installedVersion === undefined ? {} : { installedVersion }),
         };
         return effectiveConfig.enabled && !effectiveConfig.serverUrl.trim() && !useConfiguredCatalog
-          ? loadOpenCodeUsageLimits({ environment: processEnv }).pipe(
+          ? loadOpenCodeUsageLimits({ environment: processEnv, homeDir: homeDirectory }).pipe(
               Effect.map((subscriptions) => ({
                 ...probed,
                 usageLimits:

@@ -207,8 +207,12 @@ describe("loadOpenCodeUsageLimits", () => {
     authJson: string | null,
     respond: (request: HttpClientRequest.HttpClientRequest) => Response,
     seen: HttpClientRequest.HttpClientRequest[] = [],
+    inline?: string,
   ) =>
-    loadOpenCodeUsageLimits({ environment: { HOME: "/home/me" }, homeDir: "/nope" }).pipe(
+    loadOpenCodeUsageLimits({
+      environment: { HOME: "/home/me", OPENCODE_AUTH_CONTENT: inline },
+      homeDir: "/nope",
+    }).pipe(
       Effect.provideService(
         HttpClient.HttpClient,
         HttpClient.make((request) =>
@@ -220,6 +224,27 @@ describe("loadOpenCodeUsageLimits", () => {
       ),
       Effect.provide(Layer.merge(fileSystemLayer(authJson), Path.layer)),
     );
+
+  it.effect(
+    "respects an isolated inline account even when the OS home has subscription logins",
+    () =>
+      Effect.gen(function* () {
+        for (const inline of [API_KEY_ONLY_AUTH, "{}", "bad json"]) {
+          const seen: HttpClientRequest.HttpClientRequest[] = [];
+          const limits = yield* load(
+            BOTH_SUBSCRIPTIONS_AUTH,
+            () => Response.json({}),
+            seen,
+            inline,
+          );
+          expect(seen).toHaveLength(0);
+          expect(limits.unavailable?.reason).toBe("unsupported");
+        }
+        const seen: HttpClientRequest.HttpClientRequest[] = [];
+        yield* load(null, () => Response.json({}), seen, BOTH_SUBSCRIPTIONS_AUTH);
+        expect(seen.map((req) => req.url)).toEqual([CHATGPT_USAGE_URL, CLAUDE_OAUTH_USAGE_URL]);
+      }),
+  );
 
   it.effect("reports unsupported when auth.json is missing", () =>
     Effect.gen(function* () {
