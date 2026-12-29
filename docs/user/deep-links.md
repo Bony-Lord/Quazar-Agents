@@ -1,13 +1,13 @@
 # Thread Deep Links
 
-On macOS and Linux, the desktop app registers its own URL scheme, so other tools can link straight to a thread. The scheme follows the product you installed: `mtcode://` for Quazar Agents, `t3code://` for T3 Code. Both can be installed side by side; each only answers to its own links.
+On macOS and Linux, use `qagents://` to open a thread in Quazar Agents. T3 Code uses `t3code://`, so you can install both apps side by side. Quazar Agents also recognizes links saved before the rename.
 
 ```
-mtcode://threads/<environmentId>/<threadId>
+qagents://threads/<environmentId>/<threadId>
 ```
 
 Opening a link takes you to that thread and focuses its window once the app is ready. If you are on a setup, pairing, or connection screen, the newest link waits until you return to the app. If you are already looking at the thread, nothing changes.
 
-The `mtcode://app/<environmentId>/<threadId>` form is also accepted. The environment id must be a UUID — aliases like `primary` are not accepted. A link that does not match the format exactly does not navigate. The operating system may still launch the desktop app before the link is checked.
+Quazar Agents also accepts `qagents://app/<environmentId>/<threadId>`. Use the environment UUID. Aliases like `primary` won't work. The operating system may launch the desktop app even when a malformed link prevents navigation.
 
-This is handy for anything that records which thread produced a result: a notification, a log line, or a message can carry a link that drops you back into the conversation.
+Include a thread link in a notification, log entry or message to return to the conversation that produced a result.

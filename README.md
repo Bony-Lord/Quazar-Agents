@@ -86,4 +86,4 @@ The [documentation index](./docs/README.md) includes inherited guides. For this 
 
 ## Acknowledgements
 
-This repository builds on [Quazar Agents by Munim Technologies](https://github.com/munimtechnologies/mtcode) and [T3 Code](https://github.com/pingdotgg/t3code). Thanks to both teams and their contributors. Some package names, commands and protocol identifiers retain upstream names for compatibility.
+Quazar Agents builds on work by [Munim Technologies](https://github.com/munimtechnologies/mtcode) and [T3 Code](https://github.com/pingdotgg/t3code). Thanks to both teams and their contributors. Some package names, commands and protocol identifiers retain upstream names for compatibility.
