@@ -14,10 +14,11 @@ import {
   type ReactNode,
 } from "react";
 import { isElectron } from "../../env.ts";
+import { preferenceKeys } from "../../lib/qagentsPreferences";
 import { createPortal } from "react-dom";
 import { panelBounds, type PanelBounds } from "./workPanel.logic";
 
-const layoutKey = "mtcode:work-panel:layout:v1";
+const layoutKey = preferenceKeys.panelLayout;
 const viewport = () => ({ width: window.innerWidth, height: window.innerHeight });
 function savedBounds() {
   try {

@@ -1,3 +1,5 @@
+import { preferenceKeys } from "../lib/qagentsPreferences";
+
 export type ConnectProviderId = "t3";
 
 export interface ConnectProviderPublicConfig {
@@ -12,7 +14,7 @@ export interface ConnectProviderPublicConfig {
 
 const T3_CONNECT_HOSTED_APP_URL = "https://app.t3.codes";
 
-export const CONNECT_PROVIDER_STORAGE_KEY = "mtcode.connect-provider";
+export const CONNECT_PROVIDER_STORAGE_KEY = preferenceKeys.provider;
 
 export interface ConnectEmbedContext {
   readonly origin: string;

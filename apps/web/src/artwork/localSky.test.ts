@@ -92,7 +92,7 @@ describe("local sky lifecycle", () => {
     expect([...saved.values()][0]).not.toContain("123456");
   });
   it("does not fetch for fixed artwork even with a saved location", async () => {
-    saved.set("mt-code.sky-location.v1", JSON.stringify(location));
+    saved.set("qagents.sky-location.v1", JSON.stringify(location));
     await start(false);
     await vi.advanceTimersByTimeAsync(16 * 60_000);
     expect(fetchMock).not.toHaveBeenCalled();

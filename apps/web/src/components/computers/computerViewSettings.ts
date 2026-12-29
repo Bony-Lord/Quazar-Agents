@@ -5,11 +5,11 @@
  */
 import { COMPUTER_VIEW_MAX_FRAME_RATE, ComputerViewQuality } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
-import { useCallback, useMemo } from "react";
 
 import { useLocalStorage } from "~/hooks/useLocalStorage";
+import { preferenceKeys } from "~/lib/qagentsPreferences";
 
-const COMPUTER_VIEW_SETTINGS_KEY = "mtcode:computer-view-settings";
+const COMPUTER_VIEW_SETTINGS_KEY = preferenceKeys.computerView;
 
 export interface ComputerViewSettings {
   /** Fit the whole remote screen in the window; off shows it at actual size with scrollbars. */
@@ -71,10 +71,8 @@ export function useComputerViewSettings(): readonly [
     StoredComputerViewSettings,
     typeof StoredComputerViewSettings.Encoded
   >(COMPUTER_VIEW_SETTINGS_KEY, NO_STORED_SETTINGS, StoredComputerViewSettings);
-  const settings = useMemo(() => ({ ...DEFAULT_COMPUTER_VIEW_SETTINGS, ...stored }), [stored]);
-  const update = useCallback(
-    (patch: Partial<ComputerViewSettings>) => setStored((current) => ({ ...current, ...patch })),
-    [setStored],
-  );
+  const settings = { ...DEFAULT_COMPUTER_VIEW_SETTINGS, ...stored };
+  const update = (patch: Partial<ComputerViewSettings>) =>
+    setStored((current) => ({ ...current, ...patch }));
   return [settings, update] as const;
 }

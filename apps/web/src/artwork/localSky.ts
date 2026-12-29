@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { preferenceKeys } from "../lib/qagentsPreferences";
 import {
   conditionsAt,
   skyKey,
@@ -22,7 +23,7 @@ type Snapshot = {
   /** A forecast has arrived, so `conditions` carries real weather. */
   ready: boolean;
 };
-const storageKey = "mt-code.sky-location.v1";
+const storageKey = preferenceKeys.skyLocation;
 const listeners = new Set<() => void>();
 let snapshot: Snapshot = {
   location: null,

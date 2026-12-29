@@ -36,6 +36,7 @@ import {
   useState,
 } from "react";
 import { useUiLocale } from "../../i18n/uiText";
+import { preferenceKeys } from "../../lib/qagentsPreferences";
 import { useThreadProjection } from "../../state/entities";
 import { useEnvironmentScope } from "../../state/session";
 import { threadEnvironment } from "../../state/threads";
@@ -184,7 +185,7 @@ export function WorkPanelView({
   const index = ru ? 0 : 1;
   const title = ru ? "Реестр целей" : "Goal registry";
   const threadKey = scopedThreadKey(threadRef);
-  const storageKey = "mtcode:work:" + threadKey;
+  const storageKey = preferenceKeys.panelVisibility + threadKey;
   const [visibility, setVisibility] = useState(() => savedOpen(storageKey));
   const [selected, setSelected] = useAtom(selectedTabAtom(threadKey));
   const [filter, setFilter] = useState<"all" | "open" | "done" | "blocked">("all");

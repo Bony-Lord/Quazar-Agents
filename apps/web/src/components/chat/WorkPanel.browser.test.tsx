@@ -55,7 +55,7 @@ const options = {
 };
 
 it("keeps the assistant tab and private draft separate by chat and environment", async () => {
-  sessionStorage.removeItem("mtcode:work:environment:guidance");
+  sessionStorage.removeItem("qagents:work:environment:guidance");
   const panelFor = (environment: string, chat: string) => (
     <WorkPanelView
       {...options}
@@ -102,7 +102,7 @@ it("keeps the assistant tab and private draft separate by chat and environment",
 });
 
 it("floats, filters, edits, pauses, minimizes and restores a live goal registry", async () => {
-  sessionStorage.removeItem("mtcode:work:environment:chat");
+  sessionStorage.removeItem("qagents:work:environment:chat");
   await using view = await render(<WorkPanelView {...options} />);
   const registry = page.getByRole("dialog", { name: "Реестр целей" });
   await expect.element(registry).toBeVisible();
@@ -142,7 +142,7 @@ it("floats, filters, edits, pauses, minimizes and restores a live goal registry"
 });
 
 it("displays updated custom HTML only in a script-only sandbox", async () => {
-  sessionStorage.removeItem("mtcode:work:environment:chat");
+  sessionStorage.removeItem("qagents:work:environment:chat");
   const panel = { id: "status", title: "Build", tasks: [], progress: 24, html: "<p>First</p>" };
   await using view = await render(
     <WorkPanelView {...options} board={undefined} panels={new Map([[panel.id, panel]])} />,

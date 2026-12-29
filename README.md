@@ -2,7 +2,7 @@
 
 # Quazar Agents
 
-[Download for Windows and Linux](https://github.com/Bony-Lord/Quazar-Agents/releases/latest) · [Инструкция на русском](./docs/user/mt-code.ru.md) · [Documentation](#documentation) · [Apache 2.0](./LICENSE)
+[Download for Windows and Linux](https://github.com/Bony-Lord/Quazar-Agents/releases/latest) · [Инструкция на русском](./docs/user/quazar-agents.ru.md) · [Documentation](#documentation) · [Apache 2.0](./LICENSE)
 
 Quazar Agents brings coding agents, local models and web chats into one desktop workspace. Open a project, choose an account and a model, and keep track of the work in the conversation. The desktop app and server run on your computer. Each provider sets its own prices, availability and quota.
 
@@ -60,7 +60,7 @@ For agents that use a command-line client, install and sign in to the one you ne
 
 ## Documentation
 
-- [Руководство по Quazar Agents](./docs/user/mt-code.ru.md)
+- [Руководство по Quazar Agents](./docs/user/quazar-agents.ru.md)
 - [Install and first run](#download)
 - [Usage and limits](./docs/user/usage.md)
 - [Terminal](./docs/user/terminal.md)
