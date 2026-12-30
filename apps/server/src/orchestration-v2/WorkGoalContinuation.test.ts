@@ -3,6 +3,7 @@ import {
   CommandId,
   EventId,
   MessageId,
+  NodeId,
   ProjectId,
   ProviderDriverKind,
   ProviderInstanceId,
@@ -82,6 +83,7 @@ const complete = Effect.fn("test.complete")(function* (
   threadId: ThreadId,
   state: "done" | "working" | "none",
   recovery = false,
+  terminal: "completed" | "failed" = "completed",
 ) {
   const sink = yield* EventSinkV2;
   const orchestrator = yield* OrchestratorV2;
@@ -89,6 +91,7 @@ const complete = Effect.fn("test.complete")(function* (
   const run = projection.runs.findLast((item) => item.status !== "queued")!;
   const goals = projection.thread.workGoals!;
   const now = yield* DateTime.now;
+  const messageNode = NodeId.make("native-message:" + run.id);
   const text =
     state === "none"
       ? "I'm done."
@@ -110,7 +113,7 @@ const complete = Effect.fn("test.complete")(function* (
         id: MessageId.make("answer:" + run.id),
         threadId,
         runId: run.id,
-        nodeId: run.rootNodeId,
+        nodeId: recovery ? messageNode : run.rootNodeId,
         role: "assistant",
         createdBy: "agent",
         creationSource: "provider",
@@ -127,10 +130,27 @@ const complete = Effect.fn("test.complete")(function* (
       threadId,
       runId: run.id,
       occurredAt: now,
-      payload: { ...run, status: "completed", startedAt: now, completedAt: now },
+      payload: { ...run, status: terminal, startedAt: now, completedAt: now },
     },
   ];
   if (recovery) {
+    events.unshift({
+      id: EventId.make("message-node:" + run.id),
+      type: "node.updated",
+      nodeId: messageNode,
+      threadId,
+      runId: run.id,
+      occurredAt: now,
+      payload: {
+        ...projection.nodes.find((node) => node.id === run.rootNodeId)!,
+        id: messageNode,
+        parentNodeId: run.rootNodeId,
+        kind: "assistant_message",
+        status: "completed",
+        countsForRun: false,
+        completedAt: now,
+      },
+    });
     // Simulate a process stopping after a committed terminal but before the subscriber ran.
     const store = yield* ProjectionStore.ProjectionStoreV2;
     for (const event of events) yield* store.apply(event);
@@ -232,5 +252,20 @@ it.effect(
       assert.equal(held.thread.workGoals?.reason, "stalled");
       assert.deepEqual(held.thread.workGoals?.items, []);
       assert.deepEqual(held.thread.workGoals?.pendingRunIds, [held.runs[0]!.id]);
+    }).pipe(Effect.provide(layer)),
+);
+
+it.effect.each([false, true])(
+  "retains reported milestones and pending requests on failure, recovery=%s",
+  (recovery) =>
+    Effect.gen(function* () {
+      const threadId = ThreadId.make("goals:partial-failure:" + recovery);
+      yield* create(threadId);
+      const result = yield* complete(threadId, "working", recovery, "failed");
+      assert.equal(result.thread.workGoals?.state, "blocked");
+      assert.equal(result.thread.workGoals?.revision, 2);
+      assert.equal(result.thread.workGoals?.items[0]?.progress, 40);
+      assert.deepEqual(result.thread.workGoals?.pendingRunIds, [result.runs[0]!.id]);
+      assert.lengthOf(result.runs, 1);
     }).pipe(Effect.provide(layer)),
 );

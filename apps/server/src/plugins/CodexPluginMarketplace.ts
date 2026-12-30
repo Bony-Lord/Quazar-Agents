@@ -55,6 +55,7 @@ import {
   type PluginMarketplaceSkill,
   type PluginMarketplaceSourceType,
   type PluginMarketplaceHarnessId,
+  ProviderInstanceId,
   type ProviderInstanceConfig,
 } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -72,6 +73,7 @@ import {
 } from "../provider/Drivers/CodexHomeLayout.ts";
 import { makeClaudeEnvironment } from "../provider/Drivers/ClaudeHome.ts";
 import { deriveProviderInstanceConfigMap } from "../provider/ProviderInstanceRegistryHydration.ts";
+import { resolveManagedCodexHomeLayout } from "../provider/CodexManagedHome.ts";
 import * as CodexInstallation from "../provider/CodexInstallation.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { collectUint8StreamText } from "@t3tools/provider-core/server/collectStreamText";
@@ -2468,7 +2470,8 @@ export const makeWithOptions = Effect.fn("makeWithOptions")(function* (
       // display metadata for local and remote marketplaces alike. The CLI is the fallback.
       if (runtime?.list) {
         const listed = yield* runtime.list().pipe(Effect.result);
-        if (Result.isSuccess(listed)) {
+        // An empty installed inventory can still decode when plugin/list failed.
+        if (Result.isSuccess(listed) && listed.success.plugins.length > 0) {
           const featured = new Set(listed.success.featuredPluginIds);
           return mergeCodexEntries(
             listed.success.plugins.map((plugin) =>
@@ -2478,7 +2481,7 @@ export const makeWithOptions = Effect.fn("makeWithOptions")(function* (
           );
         }
         yield* Effect.logDebug(
-          `Codex app-server plugin catalog unavailable, using the CLI: ${String(listed.failure)}`,
+          `Codex app-server plugin catalog unavailable, using the CLI: ${Result.isFailure(listed) ? String(listed.failure) : "empty catalog"}`,
         );
       }
       const command = yield* commandFor("codex", "codex");
@@ -2973,7 +2976,13 @@ export const makeWithOptions = Effect.fn("makeWithOptions")(function* (
   ) {
     const deferred = yield* Deferred.make<HarnessSourceResult>();
     yield* Ref.update(inflightSources, (current) => new Map(current).set(harness, deferred));
-    yield* read().pipe(
+    yield* Effect.suspend(read).pipe(
+      // Complete the deferred even if a provider throws while constructing its effect.
+      Effect.catchDefect((cause) =>
+        Effect.fail(
+          new PluginMarketplaceUnavailableError({ reason: "marketplaces_unavailable", cause }),
+        ),
+      ),
       Effect.mapError((error) =>
         isPluginMarketplaceUnavailableError(error)
           ? error
@@ -3047,7 +3056,7 @@ export const makeWithOptions = Effect.fn("makeWithOptions")(function* (
         readSource("codex", readCodexPluginRecords),
         readSource("claude", readClaudePluginRecords),
         readSource("cursor", readCursorPluginRecords),
-        readChatGptPublicPluginRecords(),
+        readChatGptPublicPluginRecords().pipe(Effect.catchDefect(() => Effect.succeed([]))),
       ],
       { concurrency: 4 },
     );
@@ -4222,9 +4231,15 @@ const makePluginProviderCommands = Effect.gen(function* () {
         : config.setupMode !== "managed" && !config.homePath.trim() && environmentHome
           ? { ...config, homePath: environmentHome }
           : config;
-      const layout = yield* resolveCodexHomeLayout(homeConfig).pipe(
-        Effect.provideService(Path.Path, path),
-      );
+      const layout = yield* (
+        config.setupMode === "managed" && !config.isolatedLogin
+          ? resolveManagedCodexHomeLayout(
+              serverConfig.stateDir,
+              ProviderInstanceId.make(selected.id),
+              homeConfig,
+            )
+          : resolveCodexHomeLayout(homeConfig)
+      ).pipe(Effect.provideService(Path.Path, path));
       const installed =
         config.setupMode === "managed" || config.binaryPath === "codex"
           ? yield* codexInstallation.resolve().pipe(Effect.option)
@@ -4235,7 +4250,7 @@ const makePluginProviderCommands = Effect.gen(function* () {
         env: {
           ...(config.isolatedLogin ? isolatedCodexEnvironment(environment) : environment),
           ...(config.setupMode === "managed"
-            ? { CODEX_HOME: layout.sharedHomePath }
+            ? { CODEX_HOME: layout.effectiveHomePath ?? layout.sharedHomePath }
             : layout.effectiveHomePath
               ? { CODEX_HOME: layout.effectiveHomePath }
               : {}),

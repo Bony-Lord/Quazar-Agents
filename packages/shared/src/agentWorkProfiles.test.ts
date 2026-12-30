@@ -13,7 +13,9 @@ it("keeps every mode combination inside Codex's context entry limit", () => {
     const context = workProfileInstructions(modes, true);
     expect(new TextEncoder().encode(context).length).toBeLessThanOrEqual(4000);
     expect(context).toContain("escalate:true");
-    expect(context).toContain("AGENTS.md/CLAUDE.md presets do not override this delegation contract");
+    expect(context).toContain(
+      "AGENTS.md/CLAUDE.md presets do not override this delegation contract",
+    );
     expect(context).toContain("orchestrator_capabilities and delegate_task");
     expect(context).toContain("rotate to a different eligible helper");
   }
@@ -42,4 +44,16 @@ it("keeps saved single modes and treats an empty list as an explicit reset", () 
     "thinking",
     "web",
   ]);
+});
+
+it("keeps helper details out of an ordinary prompt and includes them for coordination", () => {
+  const plain = workProfileInstructions([], false);
+  expect(plain.length).toBeLessThan(500);
+  expect(plain).not.toContain("delegate_task");
+  expect(workProfileInstructions(["conductor"], false)).toContain("delegate_task");
+  expect(workProfileInstructions([], false, "same")).toContain("prefer the active model");
+  expect(workProfileInstructions([], false, "route")).toContain("automatic routing");
+  expect(workProfileInstructions(["fast"], false, "route")).not.toContain(
+    "prefer the active model",
+  );
 });

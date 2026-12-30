@@ -410,6 +410,7 @@ export const webChat = DesktopIpc.makeIpcMethod({
       input.mode === "sites" ||
       input.mode === "addSite" ||
       input.mode === "removeSite" ||
+      input.mode === "removeProfile" ||
       input.mode === "privacy"
     ) {
       return yield* Effect.promise(() =>

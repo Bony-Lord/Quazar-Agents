@@ -148,6 +148,37 @@ function strictSecretReferencePaths(
 }
 
 it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings", (it) => {
+  it.effect(
+    "forgets an implicit provider, its project override and Auto choices without resetting siblings",
+    () =>
+      Effect.gen(function* () {
+        const service = yield* ServerSettingsModule.ServerSettingsService;
+        const instanceId = ProviderInstanceId.make("codex");
+        const sibling = ProviderInstanceId.make("codex_other");
+        const driver = ProviderDriverKind.make("codex");
+        const projectId = ProjectId.make("fortnite");
+        yield* service.updateSettings({
+          providerInstances: { [sibling]: { driver, enabled: true } },
+          projectSettingsOverrides: {
+            [projectId]: {
+              providerInstances: { [instanceId]: { enabled: true }, [sibling]: { enabled: false } },
+            },
+          },
+          autoModelPool: [instanceId, sibling].map((id) => ({ instanceId: id, model: "astra" })),
+        });
+        const forget = { operation: "forgetDefault" as const, instanceId, driver };
+        yield* Effect.flip(service.updateProviderInstance({ ...forget, instanceId: sibling }));
+        const next = yield* service.updateProviderInstance(forget);
+        assert.deepStrictEqual(next.providerInstances[instanceId], { driver, enabled: false });
+        assert.isTrue(next.providerInstances[sibling]?.enabled);
+        assert.deepStrictEqual(next.autoModelPool, [{ instanceId: sibling, model: "astra" }]);
+        assert.deepStrictEqual(next.projectSettingsOverrides?.[projectId]?.providerInstances, {
+          [sibling]: { enabled: false },
+        });
+        const reset = yield* service.updateProviderInstance({ operation: "remove", instanceId });
+        assert.isUndefined(reset.providerInstances[instanceId]);
+      }).pipe(Effect.provide(layerServerSettingsWithSecrets())),
+  );
   it.effect("rejects stale catalog writes after a concurrent edit or removal", () =>
     Effect.gen(function* () {
       const service = yield* ServerSettingsModule.ServerSettingsService;
@@ -1521,7 +1552,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
       yield* fs.writeFileString(config.settingsPath, original);
       const error = yield* Effect.flip(
         service.updateSettings({
-          worktreesDirectory: "/",
+          worktreesDirectory: "~",
           providerInstances: {
             [instanceId]: {
               driver: ProviderDriverKind.make("codex"),

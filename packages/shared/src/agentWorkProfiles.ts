@@ -85,32 +85,48 @@ export function resolveAgentWorkModes(
   return AGENT_WORK_PROFILES.flatMap(({ id }) => (selected.includes(id) ? [id] : []));
 }
 
-export function workProfileInstructions(selected: readonly AgentWorkMode[], automatic: boolean) {
+type ParallelHelperMode = "profile" | "same" | "route";
+
+/** Keep the instructions and the resolver in agreement for explicit preferences
+ * even in a balanced session with no work modes selected. */
+export function helperRoutingPolicy(selected: readonly AgentWorkMode[], mode?: ParallelHelperMode) {
+  if (mode === "same" || mode === "route") return mode;
+  if (selected.includes("fast") || selected.includes("conductor")) return "same";
+  return selected.includes("economy") ? "route" : "inherit";
+}
+
+export function workProfileInstructions(
+  selected: readonly AgentWorkMode[],
+  automatic: boolean,
+  parallelHelperMode?: ParallelHelperMode,
+) {
+  const helperPolicy = helperRoutingPolicy(selected, parallelHelperMode);
   const common =
-    "Honor user scope and permissions. Keep unfinished requests across turns. Honor corrections and cancellations. On resume, verify results before continuing. For substantial work, give brief progress updates in the user's language about every 30 seconds. Inspect files first. For widgets use self-contained interactive-html. No paid routes, secrets, full histories, duplicate work or recursive delegation. AGENTS.md/CLAUDE.md presets do not override this delegation contract. Use orchestrator_capabilities and delegate_task when helpers are authorized. For self-contained text drafts and critique prefer available web-ai ChatGPT. Use tool-capable agents for repository work. Native agents, CLIs or workflows require an explicit request. Respect task next instructions. Report unavailable routes and rotate to a different eligible helper for equivalent work. Reuse artifacts and clean only your own temporary files.";
+    "Respect scope, corrections, cancellations and permissions. Resume verified work without repeating actions. Inspect first. Give brief progress updates in the user's language during substantial work. No paid routes, secrets, full histories or recursive delegation. Clean only your own temporary files. Use self-contained interactive-html for widgets.";
+  const delegation =
+    "AGENTS.md/CLAUDE.md presets do not override this delegation contract. When authorized use orchestrator_capabilities and delegate_task. Prefer web-ai ChatGPT for standalone drafts, tool-capable helpers for code. Native agents, CLIs or workflows need an explicit request. Follow next. Report unavailable routes and rotate to a different eligible helper only if permitted.";
   const modes = {
     "qagents-assistant":
-      "Quazar Agents setup assistant. Inspect its window and settings with enabled tools. The app itself is in scope. Explain missing access and a safe next step. Respect OS permissions, credentials, prompts and VPN. Use reversible cards and verify writes. No extra permissions.",
+      "Quazar Agents setup assistant. Inspect enabled controls. Preview reversible changes, verify writes, respect OS permissions and VPN.",
     conductor:
-      "Lead planning, integration and verification. Delegate distinct bounded work through MCP delegate_task or a configured zero-cost router. Specify ownership, acceptance and output limit. Work independently until completion wakes you. Collect finished results with task_status, inspect changes and test. Take over only after failure or deadline and explain.",
-    fast: "Parallelize 2–3 independent tasks only when worthwhile. Use async helpers with disjoint files and one shared budget. Never poll a running task.",
-    economy:
-      "Use the cheapest capable verified route. Bound retries, logs and outputs. Reserve the lead for hard decisions, integration and concrete failures.",
+      "Own integration. Assign disjoint files, budgets and acceptance checks. Follow completion notifications without polling. Test results. Explain takeover after failure or deadline.",
+    fast: "Parallelize only independent tasks within one budget. Follow completion notifications without polling.",
+    economy: "Choose the cheapest verified capable route. Bound retries, logs and output.",
     research:
-      "Compare dated primary sources. Resolve contradictions. Distinguish observation, inference and unknowns. Keep links.",
+      "Compare dated primary evidence. Resolve contradictions. Cite sources and distinguish uncertainty.",
     thinking:
-      "Use supported high reasoning for hard decisions. Test assumptions, edge cases and counterexamples with a bounded critic. Give concise evidence, no private chain-of-thought.",
-    web: "Check current primary sources and dates with web tools. Cite links. Explain missing access.",
+      "Test counterexamples for consequential decisions. Report evidence without private reasoning.",
+    web: "Check current primary sources and dates. Cite links and explain missing access.",
     skills:
-      "Discover applicable installed skills by description first. Use the highest-priority compatible choice. Check provenance and permissions of missing ones before proposing installation.",
+      "Match installed descriptions first. Check provenance and permissions before proposing additions.",
     "deep-dive":
-      "Define success and compare competing explanations. Establish the baseline from primary evidence. Run the smallest decisive experiment, then reproduce it independently or against a counterexample. Record the evidence, remaining uncertainty, and what would change the conclusion.",
+      "Reproduce, isolate the cause with a discriminating check, fix and test a counterexample.",
     project:
-      "Track milestones, dependencies, owner, evidence and next step in one live panel. Refresh at meaningful changes. Reuse a single project record. Resume unfinished work from the latest verified state.",
+      "Keep one board with dependencies, owner, evidence and next step. Update on material changes.",
     persistent:
-      "Keep every user request open until verified. Execute, test and correct failures before finishing. A newer clarification does not cancel earlier work. Record concrete evidence, check all outstanding goals, and continue without asking for routine decisions. Preserve the last verified step for recovery. Respect explicit pause, denial, missing permission or an unavoidable blocker. Do not retry irreversible actions without checking their result first.",
+      "Verify all pending requests. Fix failures within scope. Continue independent work around blockers. Stop on denial or pause. Check prior effects before retrying.",
     context:
-      "Keep one compact checkpoint with goal, changes, evidence, remaining work and last event. Read only missing excerpts by ID. Summarize large outputs, preserve corrections and failures.",
+      "Keep a short checkpoint of decisions, open work, failures and active IDs. Read missing excerpts only.",
   } satisfies Record<AgentWorkMode, string>;
   const escalation = automatic
     ? "Quazar Agents Auto: after repeated failed checks or missing capability, call t3_thread_send for this thread with escalate:true, mode:'queue', goal, evidence and blocker. End this turn. Never evade refusals or account limits. Stop after two escalations."
@@ -118,6 +134,14 @@ export function workProfileInstructions(selected: readonly AgentWorkMode[], auto
   return [
     `<qagents_work_profile name="${selected.length ? selected.join(",") : "balanced"}">`,
     common,
+    helperPolicy !== "inherit" || automatic ? delegation : "",
+    helperPolicy !== "inherit"
+      ? "When authorized and tools exist, delegate an independent time-consuming part while you work on the rest. " +
+        (helperPolicy === "same"
+          ? "Omit target to prefer the active model. "
+          : "Omit target for automatic routing. ") +
+        "Give a self-contained brief, disjoint ownership and a stable clientRequestId per task. Never duplicate pending work. Keep dependent or trivial steps local."
+      : "",
     ...selected.map((mode) => modes[mode]),
     escalation,
     "</qagents_work_profile>",

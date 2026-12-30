@@ -2,6 +2,7 @@ import { isSmartModel, selectSmartModel } from "@t3tools/shared/smartModelRoutin
 import { accountUsageBudgetBlock, exhaustedAccountUsageWindow } from "@t3tools/shared/usageLimits";
 import {
   AUTO_ESCALATION_PREFIX,
+  helperRoutingPolicy,
   isAutoEscalation,
   resolveAgentWorkModes,
 } from "@t3tools/shared/agentWorkProfiles";
@@ -2799,10 +2800,11 @@ const make = Effect.gen(function* () {
             })).subagents;
         const blocked = delegatedQuotaCooldown(quotaHistory, providers, now);
         let delegatedTarget = input.target;
+        const helperPolicy = helperRoutingPolicy(modes, settings.parallelHelperMode);
         if (
           !isRetryOfAcceptedDelegation &&
           delegatedTarget === undefined &&
-          modes.some((mode) => mode === "fast" || mode === "economy" || mode === "conductor")
+          helperPolicy !== "inherit"
         ) {
           const recentHelpers = recentlyUsedDelegatedSelections(quotaHistory, now);
           const instanceIds = yield* loadOrchestrationCapableInstanceIds();
@@ -2832,10 +2834,16 @@ const make = Effect.gen(function* () {
             text: input.task,
             now,
           } as const;
-          // Rotate away from the last helper only while an alternative remains eligible.
+          // A live Auto thread keeps an alias in its settings. The run carries
+          // the concrete model. Reuse it only through the usual eligibility checks.
+          const preferredHelper = helperPolicy === "same" ? parentRun.modelSelection : undefined;
           const routed =
-            selectSmartModel({ ...routingInput, excludedSelections: recentHelpers.slice(0, 1) }) ??
-            selectSmartModel(routingInput);
+            selectSmartModel({
+              ...routingInput,
+              preferredHelper,
+              excludedSelections:
+                settings.parallelHelperMode === "same" ? [] : recentHelpers.slice(0, 1),
+            }) ?? selectSmartModel({ ...routingInput, preferredHelper });
           if (!routed)
             return yield* failure(
               "provider_unavailable",

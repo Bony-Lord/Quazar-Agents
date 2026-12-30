@@ -4,10 +4,11 @@ import * as NodeURL from "node:url";
 import type { DesktopWebChatRequest, DesktopWebChatResult } from "@t3tools/contracts";
 
 import type { ConnectOverCDPTransport } from "playwright-core";
-import { createWebGuest } from "./embeddedView.ts";
+import { clearWebAccount, createWebGuest } from "./embeddedView.ts";
 import { webChatLanguage, webChatWindow } from "./endpoint.ts";
 
 const active = new Map<string, number>();
+const updating = new Set<string>();
 const editors = new Set<string>();
 type Request = {
   site: string;
@@ -23,26 +24,46 @@ type CreateGuest = (origin: string, remember: boolean) => Promise<ConnectOverCDP
 
 export async function configureWebChatSites(
   modulePath: string,
-  input: Extract<DesktopWebChatRequest, { mode: "sites" | "addSite" | "removeSite" | "privacy" }>,
+  input: Extract<
+    DesktopWebChatRequest,
+    { mode: "sites" | "addSite" | "removeSite" | "removeProfile" | "privacy" }
+  >,
 ): Promise<DesktopWebChatResult> {
   if (
-    input.mode === "privacy" &&
+    (input.mode === "privacy" || input.mode === "removeProfile") &&
     [...active.keys()].some((key) => key.startsWith(input.profileId + "/"))
   )
     return { changed: false, error: "Закройте сайт и дождитесь завершения активных ответов." };
   if (input.mode === "removeSite" && active.has(input.profileId + "/" + input.site))
     return { changed: false, error: "Сначала закройте окно этого сайта." };
+  if (updating.has(input.profileId))
+    return { changed: false, error: "Профиль обновляется. Повторите попытку." };
+  if (input.mode !== "sites") updating.add(input.profileId);
   try {
     // Load only the bundled module. The renderer never supplies a module or filesystem path.
-    const api: { configureWebSites: (value: typeof input) => Promise<DesktopWebChatResult> } =
-      await import(NodeURL.pathToFileURL(modulePath).href);
-    return await api.configureWebSites(input);
+    const api: {
+      configureWebSites: (
+        value: typeof input,
+        base: undefined,
+        clearSession: (site: string) => Promise<void>,
+      ) => Promise<DesktopWebChatResult>;
+    } = await import(NodeURL.pathToFileURL(modulePath).href);
+    const result = await api.configureWebSites(input, undefined, (site) =>
+      clearWebAccount(input.profileId, site),
+    );
+    const prefix = input.profileId + "/";
+    const interactive = [...editors]
+      .filter((key) => key.startsWith(prefix))
+      .map((key) => key.slice(prefix.length));
+    return { ...result, occupied: [...new Set([...(result.occupied ?? []), ...interactive])] };
   } catch (error) {
     const message =
       error instanceof Error && !("code" in error)
         ? error.message
         : "Не удалось обновить список веб-чатов.";
     return { changed: false, error: message };
+  } finally {
+    if (input.mode !== "sites") updating.delete(input.profileId);
   }
 }
 
@@ -52,6 +73,8 @@ export async function runWebChat(
   signal?: AbortSignal,
 ): Promise<DesktopWebChatResult> {
   const { site, profileId, mode } = request;
+  if (updating.has(profileId))
+    return { changed: false, error: "Профиль обновляется. Повторите попытку." };
   const key = profileId + "/" + site;
   const visible = mode === "open" || mode === "layout";
   const owner = visible ? webChatWindow() : undefined;

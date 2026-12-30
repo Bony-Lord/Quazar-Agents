@@ -91,17 +91,31 @@ const encodeStringJson = Schema.encodeEffect(Schema.fromJsonString(Schema.String
 const encodeReplayWorkspace = Effect.fn("CodexAdapterV2.test.encodeReplayWorkspace")(function* (
   transcript: CodexReplay.CodexAppServerReplayTranscript,
   cwd: string,
-  prompt: string,
 ) {
   const json = yield* encodeReplayTranscriptJson(transcript);
-  return yield* decodeReplayTranscriptJson(
-    json
-      .replaceAll(yield* encodeStringJson("/workspace"), yield* encodeStringJson(cwd))
-      .replaceAll(
-        yield* encodeStringJson(prompt),
-        yield* encodeStringJson(`${workProfileInstructions([], false)}\n\n${prompt}`),
-      ),
+  const local = yield* decodeReplayTranscriptJson(
+    json.replaceAll(yield* encodeStringJson("/workspace"), yield* encodeStringJson(cwd)),
   );
+  // The orchestrator sends a separate context entry. Keep the original user
+  // input in the transcript, including the empty input on a capacity retry.
+  return {
+    ...local,
+    entries: local.entries.map((entry) => {
+      if (entry.type !== "expect_outbound") return entry;
+      const { frame } = entry;
+      if (
+        !Predicate.isObject(frame) ||
+        frame.method !== "turn/start" ||
+        !Predicate.isObject(frame.params)
+      )
+        return entry;
+      const { params } = frame;
+      const additionalContext = {
+        qagents_work_modes: { kind: "untrusted", value: workProfileInstructions([], false) },
+      };
+      return { ...entry, frame: { ...frame, params: { ...params, additionalContext } } };
+    }),
+  };
 });
 const isProviderAdapterEventStreamError = Schema.is(
   ProviderAdapter.ProviderAdapterEventStreamError,
@@ -4418,7 +4432,6 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         const localTranscript = yield* encodeReplayWorkspace(
           makeCodexReplayTranscript({ scenario, entries }),
           cwd,
-          prompt,
         );
         const driver = yield* CodexReplay.makeReplayDriver(withConfigReads(localTranscript));
         yield* Effect.gen(function* () {
@@ -5234,6 +5247,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       readonly phase?: "commentary" | "partial_answer" | "final_answer" | null;
       readonly omitPhase?: boolean;
       readonly streamed?: boolean;
+      readonly deltaText?: string;
       readonly completionDelayMs?: number;
     }>,
   ) => {
@@ -5303,7 +5317,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
                     threadId: nativeThreadId,
                     turnId: nativeTurnId,
                     itemId: answer.id,
-                    delta: answer.text,
+                    delta: answer.deltaText ?? answer.text,
                   },
                 },
               },
@@ -5745,6 +5759,44 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         ),
       ),
     ),
+  );
+
+  it.effect(
+    "keeps a longer streamed final when completion is a stale prefix, respecting corrections",
+    () =>
+      Effect.gen(function* () {
+        const transcript = finalAnswerTranscript("codex-prefix-final", [
+          { id: "answer-full", streamed: true, deltaText: "Начало и конец.", text: "Начало" },
+          { id: "answer-corrected", streamed: true, deltaText: "Черновой текст", text: "Правка" },
+        ]);
+        const harness = yield* makeCodexReplayHarness(transcript);
+        const now = yield* DateTime.now;
+
+        yield* harness.runtime.startTurn(
+          makeCodexTestTurnInput({
+            threadId: harness.threadId,
+            providerThread: harness.providerThread,
+            now,
+            attemptId: RunAttemptId.make("attempt-codex-prefix-final"),
+            text: "Reply with the requested recovery marker.",
+          }),
+        );
+        yield* harness.awaitTerminal(1);
+
+        assert.deepEqual(
+          assistantMessages(harness.events).map((event) => event.message.text),
+          ["Начало и конец.", "Правка"],
+        );
+      }).pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            IdAllocator.layer,
+            McpProviderSessions.layer,
+            NodeServices.layer,
+            NodeCrypto.layer,
+          ),
+        ),
+      ),
   );
 
   const BG_SCENARIO = "codex-bg-exec-wake";
@@ -6313,7 +6365,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
     return Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const cwd = yield* fs.makeTempDirectoryScoped({ prefix: "t3-bg-stop-workspace-" });
-      const localTranscript = yield* encodeReplayWorkspace(transcript, cwd, BG_PROMPT);
+      const localTranscript = yield* encodeReplayWorkspace(transcript, cwd);
       const replayDriver = yield* CodexReplay.makeReplayDriver(withConfigReads(localTranscript));
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
       assert.equal(
@@ -6440,7 +6492,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           { type: "runtime_exit", status: "success" },
         ],
       });
-      const localTranscript = yield* encodeReplayWorkspace(staleTranscript, cwd, BG_PROMPT);
+      const localTranscript = yield* encodeReplayWorkspace(staleTranscript, cwd);
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
       for (const args of [
         ["init", "--quiet"],

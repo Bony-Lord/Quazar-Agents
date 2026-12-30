@@ -1,5 +1,9 @@
 import { expect, it } from "vite-plus/test";
-import { builtInSkillInstructions, selectBuiltInSkills } from "./builtInSkills.ts";
+import {
+  orderedBuiltInSkills,
+  builtInSkillInstructions,
+  selectBuiltInSkills,
+} from "./builtInSkills.ts";
 
 const names = (text: string, delegated = false) =>
   selectBuiltInSkills(text, undefined, false, delegated).map((skill) => skill.name);
@@ -110,4 +114,19 @@ it("applies compact navigation and verification guidance only to matching reques
   expect(names("Проверь сборку перед релизом")).toEqual(["release-check"]);
   expect(names("Do a code review of the diff")).toEqual(["change-review"]);
   expect(names("https://example.org/project-map/release-check")).toEqual([]);
+});
+
+it("selects each built-in on demand without leaking disabled instructions", () => {
+  const skills = orderedBuiltInSkills(undefined);
+  expect(skills).toHaveLength(14);
+  expect(new Set(skills.map((row) => row.instructions)).size).toBe(skills.length);
+  for (const skill of skills) {
+    const request = "$" + skill.name;
+    expect(names(request)).toEqual([skill.name]);
+    expect(skill.instructions.length).toBeLessThan(300);
+    expect(selectBuiltInSkills(request, { order: [], disabled: [skill.name] })).toEqual([]);
+  }
+  expect(names("После compact context потерялась задача")).toContain("context-mode");
+  expect(names("Почини реестр целей")).toContain("project-board");
+  expect(names("Identify the root cause")).toContain("deep-dive");
 });

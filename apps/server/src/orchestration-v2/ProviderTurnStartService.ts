@@ -53,7 +53,12 @@ import {
   historicalMessage,
   latestNativeContextUsage,
 } from "@t3tools/provider-core/server/handoffBudget";
-import { requestContinuity, requestRunIds } from "./requestContinuity.ts";
+import {
+  checkpointRuns,
+  compactionCheckpoint,
+  requestContinuity,
+  requestRunIds,
+} from "./requestContinuity.ts";
 import { deliverContextHandoffs, withInlineContext } from "./ContextHandoffDelivery.ts";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
@@ -851,7 +856,23 @@ export const layer: Layer.Layer<
               message,
               attempt.reason === "steering_restart",
             );
-      const requestContext = requestRuns.length
+      const checkpoint = checkpointRuns(
+        projection.thread,
+        projection.runs,
+        projection.messages,
+        run,
+        message,
+      );
+      const afterCompact = checkpoint.length
+        ? compactionCheckpoint(
+            checkpoint,
+            (yield* projectionStore.getThreadRecords(input.threadId, ["messages"], {
+              messageRoles: ["user", "assistant"],
+              messageRunIds: checkpoint.map((r) => r.id),
+            })).messages,
+          )
+        : "";
+      const pendingContext = requestRuns.length
         ? requestContinuity(
             run,
             requestRuns,
@@ -862,6 +883,7 @@ export const layer: Layer.Layer<
             providerMessage,
           )
         : "";
+      const requestContext = [pendingContext, afterCompact].filter(Boolean).join("\n");
       const userText = portableResume
         ? "[Quazar Agents: пользователь нажал «Продолжить». Возобнови все незавершённые просьбы с последнего проверенного шага. Учитывай дополнения и отмены. Не повторяй выполненное. Сначала проверь состояние файлов и процессов в пределах прежних разрешений.]"
         : projectComposerContextForProvider({

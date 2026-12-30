@@ -40,6 +40,7 @@ function providerTextBufferKey(turnId: string, itemId: string): string {
 export const makeProviderTextDeltaCoalescer = Effect.fn("makeProviderTextDeltaCoalescer")(
   function* (input: {
     readonly flushIntervalMs: number;
+    readonly preserveStreamedSuffix?: boolean;
     readonly emit: (update: ProviderTextDeltaUpdate) => Effect.Effect<void>;
   }): Effect.fn.Return<ProviderTextDeltaCoalescer, never, Scope.Scope> {
     const buffered = yield* Ref.make(new Map<string, BufferedProviderText>());
@@ -133,7 +134,12 @@ export const makeProviderTextDeltaCoalescer = Effect.fn("makeProviderTextDeltaCo
           Effect.gen(function* () {
             const key = providerTextBufferKey(turnId, itemId);
             const existing = (yield* Ref.get(buffered)).get(key);
-            const text = finalText !== undefined ? finalText : (existing?.text ?? "");
+            // Some Codex completion notifications lag behind the last text delta.
+            // A replacement (including explicit clearing) remains authoritative.
+            const text =
+              input.preserveStreamedSuffix && finalText && existing?.text.startsWith(finalText)
+                ? existing.text
+                : (finalText ?? existing?.text ?? "");
             if (emitEmpty || text.length > 0) {
               yield* input.emit({ turnId, itemId, text, completed: true });
             }

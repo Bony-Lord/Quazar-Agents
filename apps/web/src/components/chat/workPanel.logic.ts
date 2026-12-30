@@ -6,7 +6,7 @@ import {
   type WorkGoal,
   type WorkGoals,
 } from "@t3tools/contracts";
-import { livePanelsInMessage, mergeGoalReports, type LivePanel } from "@t3tools/shared/livePanel";
+import { goalReportForRun, livePanelsInMessage, type LivePanel } from "@t3tools/shared/livePanel";
 
 export const PANEL_OPEN = "mt:show-work-panel";
 export const registryTab = "goals";
@@ -51,6 +51,7 @@ export function panelsForThread(
   messages: readonly OrchestrationV2ConversationMessage[],
   board?: WorkGoals,
   rootNodeId?: string,
+  nodes?: OrchestrationV2ThreadProjection["nodes"],
 ) {
   const panels = new Map<string, LivePanel>();
   for (
@@ -67,18 +68,12 @@ export function panelsForThread(
     }
     for (let n = parsed.length - 1; n >= 0 && panels.size < 8; n--) {
       const panel = parsed[n]!;
-      if (panel.id === registryTab && board) {
-        if (
-          board.state !== "tracking" ||
-          message.runId !== board.runId ||
-          panel.revision !== board.revision ||
-          (message.nodeId !== null && message.nodeId !== rootNodeId)
-        )
-          continue;
-        const newer = panels.get(registryTab);
-        panels.set(registryTab, newer ? mergeGoalReports(panel, newer) : panel);
-      } else if (!panels.has(panel.id)) panels.set(panel.id, panel);
+      if (panel.id !== registryTab && !panels.has(panel.id)) panels.set(panel.id, panel);
     }
+  }
+  if (board?.state === "tracking") {
+    const report = goalReportForRun(messages, board, rootNodeId, true, nodes);
+    if (report) panels.set(registryTab, report);
   }
   return panels;
 }

@@ -231,6 +231,9 @@ const isMessageQuestionAnswer = Schema.is(
   Schema.Union([TrimmedNonEmptyString, Schema.NonEmptyArray(TrimmedNonEmptyString)]),
 );
 
+export const RECOVERY_ACCOUNT_UNAVAILABLE =
+  "The recovery account is no longer available for this request.";
+
 export class OrchestratorDispatchError extends Schema.TaggedError<OrchestratorDispatchError>()(
   "OrchestratorDispatchError",
   {
@@ -1736,7 +1739,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         commandType: "message.dispatch",
         cause: codexAuto
           ? "В выбранном аккаунте Codex нет доступных моделей. Проверьте доступ в проекте, вход и лимиты."
-          : "Авто: нет доступных бесплатных моделей или подключённых подписок. Проверьте вход и лимиты в настройках провайдеров.",
+          : settings.autoModelPool?.length
+            ? "Авто: ни одна модель из выбранного пула сейчас не подходит. Проверьте доступ проекта, роль аккаунта, вход, лимиты и возможности модели. Настройки → Провайдеры → Автовыбор модели."
+            : "Авто: нет доступных бесплатных моделей или подключённых подписок. Проверьте вход и лимиты в настройках провайдеров.",
       });
     return { modelSelection: route.selection, automatic, automaticModel, route };
   });
@@ -7242,6 +7247,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           !command.modelSelection ||
           !canUseRecoverySelection(
             {
+              requireCodexAllowance: limited?.class === "usage_limit",
               requested: projection.thread.modelSelection,
               providers,
               settings,
@@ -7253,12 +7259,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             },
             source.providerInstanceId,
             command.modelSelection,
+            source.modelSelection.model,
           )
         ) {
           return yield* new OrchestratorDispatchError({
             commandId: command.commandId,
             commandType: command.type,
-            cause: "The recovery account is no longer available for this request.",
+            cause: RECOVERY_ACCOUNT_UNAVAILABLE,
           });
         }
       }
@@ -7508,11 +7515,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       command.creationSource === "server" &&
       command.manualContinuationOfRunId !== undefined &&
       command.commandId.startsWith("limit-switch:") &&
-      isSmartModel(projection.thread.modelSelection.model)
+      (isSmartModel(projection.thread.modelSelection.model) ||
+        (projection.thread.modelSelection.model === "auto" &&
+          command.modelSelection?.model !== "auto"))
         ? command.modelSelection
         : undefined;
     const requestedSelection = recoverySelection
-      ? projection.thread.modelSelection
+      ? { ...projection.thread.modelSelection, instanceId: recoverySelection.instanceId }
       : (command.modelSelection ?? projection.thread.modelSelection);
     let dispatchMode = resolveMessageDispatchIntent(
       projection,

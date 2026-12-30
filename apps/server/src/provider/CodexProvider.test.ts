@@ -70,6 +70,34 @@ it("projects Codex account and rate-limit snapshots into provider status", () =>
   });
 });
 
+it("offers Persistent for Astra 6.3 only when the selected account advertises it", () => {
+  const options = (efforts: string[]) =>
+    mapCodexModelCapabilities({
+      id: "gpt-6.3-astra",
+      model: "gpt-6.3-astra",
+      displayName: "GPT-6.3 Astra",
+      description: "",
+      hidden: false,
+      isDefault: false,
+      defaultReasoningEffort: "medium",
+      supportedReasoningEfforts: efforts.map((reasoningEffort) => ({
+        reasoningEffort,
+        description: "",
+      })),
+    }).optionDescriptors?.find((descriptor) => descriptor.id === "reasoningEffort");
+  const current = ["low", "medium", "high", "xhigh", "max", "ultra"];
+  const extended = options([...current, "persistent"]);
+  const standard = options(current);
+  assert.strictEqual(extended?.type, "select");
+  assert.strictEqual(standard?.type, "select");
+  if (extended?.type !== "select" || standard?.type !== "select") return;
+  assert.deepStrictEqual(extended.options.at(-1), { id: "persistent", label: "Persistent" });
+  assert.deepStrictEqual(
+    standard.options.map((option) => option.id),
+    current,
+  );
+});
+
 it("maps current Codex model capability fields", () => {
   const capabilities = mapCodexModelCapabilities({
     additionalSpeedTiers: [],

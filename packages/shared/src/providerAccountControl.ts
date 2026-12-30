@@ -12,25 +12,33 @@ import {
 } from "@t3tools/contracts";
 import {
   exhaustedAccountUsageWindow,
-  remainingPercent,
-  modelUsageWindows,
   accountUsageBudgetBlock,
   providerUsageDisplaySource,
   isLimitAccountVisible,
 } from "./usageLimits.ts";
 
 import {
-  quotaForecastForModel,
+  recoveryAllowance,
   rankSmartModels,
   isSmartModel,
   type SmartRoutingInput,
 } from "./smartModelRouting.ts";
+
+/** A legacy Codex "auto" belongs to one login. A continuation must use the
+ * concrete model from the failed run on another Codex login, never app Auto. */
+export function recoveryModel(current: ServerProvider, requested: string, failedModel?: string) {
+  if (requested !== "auto" || current.driver !== "codex") return requested;
+  return failedModel && failedModel !== "auto" && !isSmartModel(failedModel)
+    ? failedModel
+    : undefined;
+}
 
 /** Recheck the proposed switch immediately before dispatch. Discovery, login or policy may have changed. */
 export function canUseRecoverySelection(
   input: SmartRoutingInput,
   failedId: string,
   target: ModelSelection,
+  failedModel?: string,
 ) {
   if (target.instanceId === failedId) return false;
   if (isSmartModel(input.requested.model))
@@ -39,7 +47,11 @@ export function canUseRecoverySelection(
         provider.instanceId === target.instanceId && model.slug === target.model,
     );
   const current = input.providers.find((provider) => provider.instanceId === failedId);
-  if (!current || target.model !== input.requested.model || input.requested.instanceId !== failedId)
+  if (
+    !current ||
+    target.model !== recoveryModel(current, input.requested.model, failedModel) ||
+    input.requested.instanceId !== failedId
+  )
     return false;
   const excluded = new Set(
     input.providers.filter((p) => p.instanceId !== target.instanceId).map((p) => p.instanceId),
@@ -55,8 +67,15 @@ export function canUseRecoverySelection(
   );
 }
 
-/** Prefer a verified numeric allowance. Fall back only to a recent, repeated pattern on a distinct login. */
-export function availableAccountForModel(
+/** One automatic pass per saved login. Bound the recursive lookup even for malformed chains. */
+export const MAX_QUOTA_RECOVERY_LOGINS = 32;
+
+export function availableAccountForModel(...args: Parameters<typeof recoveryAccountPlan>) {
+  return recoveryAccountPlan(...args).account;
+}
+
+/** Never treat an old measurement as permission to send. Refresh eligible logins only if needed. */
+export function recoveryAccountPlan(
   current: ServerProvider,
   providers: readonly ServerProvider[],
   instances: Readonly<Record<string, ProviderInstanceConfig>>,
@@ -64,91 +83,72 @@ export function availableAccountForModel(
   now: number,
   excluded: ReadonlySet<string> = new Set(),
   scope?: { settings: ServerSettings; projectId: ProjectId },
-): ServerProvider | undefined {
-  const priorities = new Map<ServerProvider, number>();
-  return providers
-    .filter((provider) => {
-      const config = instances[provider.instanceId];
-      const source = providerUsageDisplaySource(provider, providers) ?? provider;
-      const limits = source.usageLimits;
-      const windows = modelUsageWindows(source, model, now).filter(
-        (window) => !window.observedUntil,
-      );
-      const measured =
-        !!limits &&
-        !limits.unavailable &&
-        windows.length > 0 &&
-        now >= Date.parse(limits.checkedAt) &&
-        now - Date.parse(limits.checkedAt) < 5 * 60_000;
-      const forecast = quotaForecastForModel(provider, model, now, source);
-      if (forecast?.retryAt && forecast.retryAt > now) return false;
-      if (
-        !measured &&
-        (!forecast ||
-          forecast.cycles < 2 ||
-          forecast.remaining === null ||
-          forecast.remaining < 2 ||
-          now - forecast.lastAt > 60 * 60_000 ||
-          (!provider.auth.email && !provider.auth.profileId && !limits?.credentialFingerprint))
-      )
-        return false;
-      priorities.set(
-        provider,
-        measured
-          ? 100 + Math.min(...windows.map(remainingPercent))
-          : Math.min(99, forecast?.remaining ?? 0),
-      );
-      const chatGptAccount =
-        provider.driver === "codex" &&
-        (provider.auth.type === "chatgpt" || provider.auth.subscriptionSharing === true);
-      return (
-        provider.instanceId !== current.instanceId &&
-        provider.driver === current.driver &&
-        !excluded.has(provider.instanceId) &&
-        provider.enabled &&
-        isLimitAccountVisible(provider) &&
-        !config?.hidden &&
-        (!config?.expiresAt || Date.parse(config.expiresAt) > now) &&
-        provider.installed &&
-        provider.status === "ready" &&
-        provider.auth.status === "authenticated" &&
-        isProviderAvailable(provider) &&
-        (config?.accountTier === "free" ||
-          config?.accountTier === "subscription" ||
-          (chatGptAccount &&
-            (config?.accountTier === undefined || config.accountTier === "unknown"))) &&
-        !config?.freeAccountPaused &&
-        config?.routingRole !== "excluded" &&
-        config?.routingRole !== "assistant" &&
-        (!scope ||
-          (resolveProjectProviderInstanceEnabled(
-            scope.settings,
-            scope.projectId,
-            provider.instanceId,
-          ) &&
-            !accountUsageBudgetBlock(provider, providers, scope.settings, now, model))) &&
-        (config === undefined || resolveProviderInstanceEnabled(config)) &&
-        provider.models.some(
-          (entry) =>
-            entry.slug === model &&
-            entry.access !== "denied" &&
-            entry.access !== "limited" &&
-            !entry.isLegacy &&
-            entry.supportsTextGeneration !== false,
-        ) &&
-        !limits?.zeroSpendCap &&
-        !provider.usageLimits?.zeroSpendCap &&
-        !exhaustedAccountUsageWindow(provider, providers, now, model) &&
-        (!current.auth.email ||
-          provider.auth.email?.toLowerCase() !== current.auth.email.toLowerCase()) &&
-        (!current.usageLimits?.credentialFingerprint ||
-          limits?.credentialFingerprint !== current.usageLimits.credentialFingerprint) &&
-        (!current.auth.profileId ||
-          current.auth.email !== undefined ||
-          provider.auth.profileId !== current.auth.profileId)
-      );
-    })
-    .sort((a, b) => (priorities.get(b) ?? 0) - (priorities.get(a) ?? 0))[0];
+) {
+  const refreshIds = new Set<ProviderInstanceId>();
+  let account: ServerProvider | undefined;
+  let best = -Infinity;
+  for (const provider of providers) {
+    const config = instances[provider.instanceId];
+    const source = providerUsageDisplaySource(provider, providers) ?? provider;
+    const limits = source.usageLimits;
+    const chatGptAccount =
+      provider.driver === "codex" &&
+      (provider.auth.type === "chatgpt" || provider.auth.subscriptionSharing === true);
+    const eligible =
+      provider.instanceId !== current.instanceId &&
+      provider.driver === current.driver &&
+      !excluded.has(provider.instanceId) &&
+      provider.enabled &&
+      isLimitAccountVisible(provider) &&
+      !config?.hidden &&
+      (!config?.expiresAt || Date.parse(config.expiresAt) > now) &&
+      provider.installed &&
+      provider.status === "ready" &&
+      provider.auth.status === "authenticated" &&
+      isProviderAvailable(provider) &&
+      (config?.accountTier === "free" ||
+        config?.accountTier === "subscription" ||
+        (chatGptAccount &&
+          (config?.accountTier === undefined || config.accountTier === "unknown"))) &&
+      !config?.freeAccountPaused &&
+      config?.routingRole !== "excluded" &&
+      config?.routingRole !== "assistant" &&
+      (!scope ||
+        resolveProjectProviderInstanceEnabled(
+          scope.settings,
+          scope.projectId,
+          provider.instanceId,
+        )) &&
+      (config === undefined || resolveProviderInstanceEnabled(config)) &&
+      provider.models.some(
+        (entry) =>
+          entry.slug === model &&
+          entry.access !== "denied" &&
+          entry.access !== "limited" &&
+          !entry.isLegacy &&
+          entry.supportsTextGeneration !== false,
+      ) &&
+      !limits?.zeroSpendCap &&
+      !provider.usageLimits?.zeroSpendCap &&
+      !exhaustedAccountUsageWindow(provider, providers, now, model) &&
+      (!current.auth.email ||
+        provider.auth.email?.toLowerCase() !== current.auth.email.toLowerCase()) &&
+      (!current.usageLimits?.credentialFingerprint ||
+        limits?.credentialFingerprint !== current.usageLimits.credentialFingerprint) &&
+      (!current.auth.profileId ||
+        current.auth.email !== undefined ||
+        provider.auth.profileId !== current.auth.profileId);
+    if (!eligible) continue;
+    const budget =
+      scope && accountUsageBudgetBlock(provider, providers, scope.settings, now, model);
+    const { priority, refreshId } = recoveryAllowance(provider, source, model, now, budget);
+    if (refreshId) refreshIds.add(refreshId);
+    if (priority !== undefined && priority > best) {
+      best = priority;
+      account = provider;
+    }
+  }
+  return { account, refreshIds };
 }
 
 export function freeAccountUpdates(

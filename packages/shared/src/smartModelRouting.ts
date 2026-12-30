@@ -1,6 +1,7 @@
 import {
   type ModelSelection,
   type ProjectId,
+  type ProviderInstanceId,
   type ServerProvider,
   type ProviderUsageHistory,
   type ProviderQuotaForecast,
@@ -17,6 +18,7 @@ import {
   providerUsageDisplaySource,
   modelUsageWindows,
   freshUsageWindows,
+  remainingPercent,
   isLimitAccountVisible,
   usageAccountIndex,
 } from "./usageLimits.ts";
@@ -434,7 +436,56 @@ export function quotaForecastForModel(
   return best;
 }
 
+/** Automatic continuations need a recent measurement or a reliable quota history. */
+export function recoveryAllowance(
+  provider: ServerProvider,
+  source: ServerProvider,
+  model: string,
+  now: number,
+  budget?: ReturnType<typeof accountUsageBudgetBlock>,
+) {
+  const limits = source.usageLimits;
+  if (budget) {
+    return budget.reason === "unknown" &&
+      provider.driver === "codex" &&
+      limits?.unavailable?.reason !== "unsupported"
+      ? { refreshId: source.instanceId }
+      : {};
+  }
+  const forecast = quotaForecastForModel(provider, model, now, source);
+  if (forecast?.retryAt && forecast.retryAt > now) return {};
+  const age = limits ? now - Date.parse(limits.checkedAt) : NaN;
+  const windows = freshUsageWindows(source, model, now);
+  if (age < 5 * 60_000 && windows.length > 0) {
+    return { priority: 100 + Math.min(...windows.map(remainingPercent)) };
+  }
+  if (
+    forecast &&
+    forecast.cycles >= 2 &&
+    forecast.remaining !== null &&
+    forecast.remaining >= 2 &&
+    now >= forecast.lastAt &&
+    now - forecast.lastAt <= 60 * 60_000 &&
+    (provider.auth.email || provider.auth.profileId || limits?.credentialFingerprint)
+  ) {
+    return { priority: Math.min(99, forecast.remaining) };
+  }
+  const chatGptAccount =
+    provider.driver === "codex" &&
+    (provider.auth.type === "chatgpt" || provider.auth.subscriptionSharing === true);
+  const refresh =
+    (!limits && chatGptAccount) ||
+    (limits &&
+      limits.unavailable?.reason !== "unsupported" &&
+      (age >= 5 * 60_000 ||
+        limits.unavailable?.reason === "probeFailed" ||
+        limits.windows.some((window) => window.resetsAt && Date.parse(window.resetsAt) <= now)));
+  return refresh ? { refreshId: source.instanceId } : {};
+}
+
 export interface SmartRoutingInput {
+  readonly requireCodexAllowance?: boolean;
+  readonly preferredHelper?: ModelSelection | undefined;
   readonly helper?: { readonly role?: string | undefined; readonly worktree: boolean } | undefined;
   readonly requested: ModelSelection;
   readonly providers: readonly ServerProvider[];
@@ -485,8 +536,32 @@ function allowsTextHelper({ helper, text, images }: SmartRoutingInput) {
     text,
   );
 }
+/** Index exact pairs once. Some compatible endpoints expose thousands of models. */
+export function indexAutoModelPool(pool: ServerSettings["autoModelPool"]) {
+  const accounts = new Map<string, Set<string>>();
+  for (const { instanceId, model } of pool ?? []) {
+    let models = accounts.get(instanceId);
+    if (!models) {
+      models = new Set();
+      accounts.set(instanceId, models);
+    }
+    models.add(model);
+  }
+  return accounts;
+}
+
+export function isAutoModelCandidate(model: ServerProvider["models"][number]) {
+  const slug = model.slug.toLowerCase();
+  return (
+    !model.isLegacy && !isSmartModel(slug) && !/^(auto|default|antigravity-default)$/.test(slug)
+  );
+}
+
 export function rankSmartModels(input: SmartRoutingInput) {
+  const refreshIds = new Set<ProviderInstanceId>();
   const requestedMode = canonicalSmartModel(input.requested.model);
+  // Native Codex "auto" belongs to its selected login, not to QAgents Auto.
+  const allowed = indexAutoModelPool(requestedMode ? input.settings.autoModelPool : undefined);
   const textHelper = allowsTextHelper(input);
   const modes = resolveAgentWorkModes(input.settings, input.projectId);
   const trivial = isTrivialRoutingTask(input.text) && !input.images;
@@ -523,6 +598,8 @@ export function rankSmartModels(input: SmartRoutingInput) {
       )
         return [];
       const config = input.settings.providerInstances[provider.instanceId];
+      const selectedModels = allowed.get(provider.instanceId);
+      if (allowed.size && !selectedModels) return [];
       const tier = config?.accountTier;
       const web = isWebChatInstance(provider.instanceId) && provider.driver === "acpRegistry";
       if (
@@ -613,6 +690,7 @@ export function rankSmartModels(input: SmartRoutingInput) {
       if (provider.usageLimits?.zeroSpendCap || source?.usageLimits?.zeroSpendCap) return [];
       return provider.models.flatMap((model) => {
         if (
+          (selectedModels && !selectedModels.has(model.slug)) ||
           model.access === "denied" ||
           model.access === "limited" ||
           input.excludedModels?.includes(model.slug) ||
@@ -627,17 +705,8 @@ export function rankSmartModels(input: SmartRoutingInput) {
           return [];
         const slug = model.slug.toLowerCase();
         if (
-          isSmartModel(slug) ||
-          /^(auto|default|antigravity-default)$/.test(slug) ||
-          model.isLegacy ||
+          !isAutoModelCandidate(model) ||
           model.supportsTextGeneration === false ||
-          accountUsageBudgetBlock(
-            provider,
-            input.providers,
-            input.settings,
-            input.now,
-            model.slug,
-          ) ||
           exhaustedAccountUsageWindow(provider, input.providers, input.now, model.slug)
         )
           return [];
@@ -664,6 +733,24 @@ export function rankSmartModels(input: SmartRoutingInput) {
           provider.driver !== "antigravity"
         )
           return [];
+        const budget = accountUsageBudgetBlock(
+          provider,
+          input.providers,
+          input.settings,
+          input.now,
+          model.slug,
+        );
+        if (input.requireCodexAllowance && provider.driver === "codex") {
+          const allowance = recoveryAllowance(
+            provider,
+            source ?? provider,
+            model.slug,
+            input.now,
+            budget,
+          );
+          if (allowance.refreshId) refreshIds.add(allowance.refreshId);
+          if (allowance.priority === undefined) return [];
+        } else if (budget) return [];
         const local = tier === "local" || /ollama/.test(slug);
         const free = tier === "free" || local;
         const small = /(?:^|[/:_-])(?:[1-9]|1\d|20)b\b|luna|haiku|flash|mini|small|lightning/.test(
@@ -815,16 +902,44 @@ export function rankSmartModels(input: SmartRoutingInput) {
         a.provider.instanceId.localeCompare(b.provider.instanceId) ||
         a.model.slug.localeCompare(b.model.slug),
     );
-  return { candidates, task, thinking, trivial, quality, fast, economy, benchmarkSnapshot };
+  return {
+    candidates,
+    refreshIds,
+    task,
+    thinking,
+    trivial,
+    quality,
+    fast,
+    economy,
+    benchmarkSnapshot,
+  };
 }
 
-export function selectSmartModel(
-  input: SmartRoutingInput,
-): { selection: ModelSelection; reason: string; alternatives: number } | null {
+export function smartModelPlan(input: SmartRoutingInput) {
+  const ranking = rankSmartModels(input);
+  return { route: selectRankedModel(input, ranking), refreshIds: ranking.refreshIds };
+}
+
+export function selectSmartModel(input: SmartRoutingInput) {
   if (!isSmartModel(input.requested.model) && input.requested.model !== "auto") return null;
+  return smartModelPlan(input).route;
+}
+
+function selectRankedModel(
+  input: SmartRoutingInput,
+  ranking: ReturnType<typeof rankSmartModels>,
+): { selection: ModelSelection; reason: string; alternatives: number } | null {
   const { candidates, task, thinking, trivial, quality, fast, economy, benchmarkSnapshot } =
-    rankSmartModels(input);
-  const best = candidates[0];
+    ranking;
+  const same =
+    input.helper && input.preferredHelper
+      ? candidates.find(
+          ({ provider, model }) =>
+            provider.instanceId === input.preferredHelper?.instanceId &&
+            model.slug === input.preferredHelper.model,
+        )
+      : undefined;
+  const best = same ?? candidates[0];
   const preferred = input.advice?.preferredSelection;
   const advised = candidates.find(
     (candidate) =>

@@ -92,6 +92,61 @@ testLayer("CodexPluginMarketplace", (it) => {
     assert.isUndefined(selectCodexPluginInstance([["quota", quota]]));
   });
 
+  it.effect(
+    "falls back to the Windows CLI when only an empty inventory survives a list failure",
+    () =>
+      Effect.gen(function* () {
+        const command = "C:/Program Files/QAgents/codex.exe";
+        const env = { CODEX_HOME: "C:/QAgents/codex-accounts/profile-test" };
+        const catalog = Option.getOrThrow(decodeCodexRuntimeCatalog(null, { marketplaces: [] }));
+        const runner = ProcessRunner.ProcessRunner.of({
+          run: (input) => {
+            assert.strictEqual(input.command, command);
+            assert.strictEqual(input.env?.CODEX_HOME, env.CODEX_HOME);
+            return Effect.succeed(
+              processOutput(
+                JSON.stringify({
+                  installed: [],
+                  available: [
+                    {
+                      pluginId: "figma@openai-curated",
+                      name: "figma",
+                      marketplaceName: "openai-curated",
+                      installed: false,
+                      enabled: false,
+                      version: "1.0.0",
+                      source: { source: "git", path: env.CODEX_HOME },
+                      installPolicy: "AVAILABLE",
+                      authPolicy: "ON_INSTALL",
+                    },
+                  ],
+                }),
+              ),
+            );
+          },
+        });
+        const marketplace = yield* makeWithOptions({
+          resolveCommand: (id) => Effect.succeed(id === "codex" ? { command, env } : undefined),
+          codexPluginRuntime: {
+            list: () => Effect.succeed(catalog),
+            installed: () => Effect.succeed([]),
+            install: () => Effect.void,
+            remove: () => Effect.void,
+          },
+          readCursorMarketplaceHtml: () => Effect.die("broken cursor"),
+          readChatGptPublicPlugins: () => Effect.die("broken directory"),
+        }).pipe(
+          Effect.provideService(ProcessRunner.ProcessRunner, runner),
+          Effect.provideService(HttpClient.HttpClient, unusedHttpClient),
+        );
+        const result = yield* marketplace.catalog();
+        assert.deepStrictEqual(
+          result.plugins.map((p) => p.id),
+          ["codex:figma@openai-curated"],
+        );
+        assert.strictEqual(result.notices?.find((n) => n.harness === "cursor")?.status, "failed");
+      }),
+  );
   it("keeps the signed query string on artwork URLs", () => {
     assert.strictEqual(sanitizeArtworkUrl(signedFilesLogoUrl), signedFilesLogoUrl);
     assert.strictEqual(

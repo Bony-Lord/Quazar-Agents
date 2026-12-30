@@ -1336,16 +1336,18 @@ const webProfileId = Schema.String.check(Schema.makeFilter(isWebChatInstance));
 const customWebSiteId = Schema.String.check(Schema.isPattern(/^custom-[a-f0-9]{24}$/u));
 const webSiteName = Schema.String.check(Schema.isMaxLength(70));
 const webSiteUrl = Schema.String.check(Schema.isMaxLength(2048));
+const webSiteId = Schema.Union([
+  Schema.Literals(["chatgpt", "gemini", "qwen", "deepseek", "glm", "grok"]),
+  customWebSiteId,
+]);
 export const DesktopWebChatRequest = Schema.Union([
   Schema.Struct({
     mode: Schema.Literals(["open", "layout", "setup"]),
-    site: Schema.Union([
-      Schema.Literals(["chatgpt", "gemini", "qwen", "deepseek", "glm", "grok"]),
-      customWebSiteId,
-    ]),
+    site: webSiteId,
     profileId: Schema.optionalKey(webProfileId),
   }),
   Schema.Struct({ mode: Schema.Literal("sites"), profileId: webProfileId }),
+  Schema.Struct({ mode: Schema.Literal("removeProfile"), profileId: webProfileId }),
   Schema.Struct({
     mode: Schema.Literal("privacy"),
     profileId: webProfileId,
@@ -1360,7 +1362,7 @@ export const DesktopWebChatRequest = Schema.Union([
   Schema.Struct({
     mode: Schema.Literal("removeSite"),
     profileId: webProfileId,
-    site: customWebSiteId,
+    site: webSiteId,
   }),
 ]);
 export type DesktopWebChatRequest = typeof DesktopWebChatRequest.Type;
@@ -1375,6 +1377,7 @@ export const DesktopWebChatResult = Schema.Struct({
   remember: Schema.optionalKey(Schema.Boolean),
   changed: Schema.Boolean,
   selected: Schema.optionalKey(customWebSiteId),
+  occupied: Schema.optionalKey(Schema.Array(webSiteId)),
   sites: Schema.optionalKey(Schema.Array(DesktopWebChatSite)),
   script: Schema.optionalKey(Schema.String),
   runtime: Schema.optionalKey(Schema.String),

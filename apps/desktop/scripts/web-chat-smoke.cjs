@@ -70,7 +70,31 @@ if (!process.versions.electron) {
         configureWebChatSites(path.join(lib, "web-assistant-sites.mjs"), input);
       const { webModels, webRoot } = await import("../../../scripts/lib/web-assistant-layout.mjs");
       const { sites } = await import("../../../scripts/lib/web-assistant-runner.mjs");
-      const owner = new BrowserWindow({ show: false, width: 1040, height: 740 });
+      const { installWebChatSidebar } = await import("../src/webChat/sidebarInset.ts");
+      const { WEB_CHAT_SIDEBAR_CHANNEL } = await import("../src/ipc/channels.ts");
+      const preload = path.join(dir, "sidebar-preload.cjs");
+      fs.writeFileSync(
+        preload,
+        `const { ipcRenderer, webFrame } = require("electron");
+         (${installWebChatSidebar.toString()})(ipcRenderer, webFrame, ${JSON.stringify(WEB_CHAT_SIDEBAR_CHANNEL)});`,
+      );
+      const owner = new BrowserWindow({
+        show: false,
+        width: 1920,
+        height: 840,
+        useContentSize: true,
+        enableLargerThanScreen: true,
+        webPreferences: { preload, backgroundThrottling: false },
+      });
+      await owner.loadURL(
+        "data:text/html," +
+          encodeURIComponent(`<!doctype html><style>body{margin:0}#bar{width:254px}</style>
+            <div data-slot="sidebar-wrapper" style="display:flex">
+              <div data-slot="sidebar" data-side="left">
+                <div data-slot="sidebar-gap" id="bar"></div><div data-app-sidebar></div>
+              </div><main data-slot="sidebar-inset" style="flex:1"></main>
+            </div>`),
+      );
       setWebChatWindow(owner);
       assert.ok(webRoot.startsWith(dir + path.sep));
       const profileId = "web-ai",
@@ -148,6 +172,46 @@ if (!process.versions.electron) {
       assert.equal(BrowserWindow.getAllWindows().length, 1);
       const children = owner.contentView.children;
       assert.equal(children.length, 2);
+      const checkFrame = async (label) => {
+        const left = Math.round(
+          (await owner.webContents.executeJavaScript(
+            "document.querySelector('main').getBoundingClientRect().left",
+          )) * owner.webContents.getZoomFactor(),
+        );
+        const { width, height } = owner.getContentBounds();
+        const aligned = () =>
+          owner.contentView.children.every((view) => {
+            const rect = view.getBounds();
+            return rect.x === left && rect.x + rect.width === width;
+          });
+        for (let i = 0; i < 50 && !aligned(); i++) await delay(20);
+        for (const [i, view] of owner.contentView.children.entries()) {
+          const rect = view.getBounds();
+          assert.equal(rect.x, left, label + ": view " + i + " starts at the sidebar edge");
+          assert.equal(rect.x + rect.width, width, label + ": no gap on the right");
+          if (i !== 1) assert.equal(rect.y + rect.height, height, label + ": full height");
+        }
+        console.log("PASS", label, "window", width, "left", left);
+      };
+      await checkFrame("initial Web AI");
+      assert.deepEqual((await settings({ mode: "sites", profileId })).occupied, [site]);
+      for (const mode of ["removeProfile", "removeSite"])
+        assert.equal((await settings({ mode, profileId, site })).changed, false);
+      await owner.webContents.executeJavaScript(
+        "document.querySelector('#bar').style.width='368px'",
+      );
+      await checkFrame("dragged sidebar");
+      owner.setContentSize(1000, 690);
+      await checkFrame("narrow window");
+      owner.webContents.setZoomFactor(1.25);
+      await checkFrame("zoomed interface");
+      await owner.webContents.executeJavaScript("document.querySelector('#bar').style.width='0px'");
+      await checkFrame("hidden sidebar");
+      owner.webContents.setZoomFactor(1);
+      await owner.webContents.executeJavaScript(
+        "document.querySelector('#bar').style.width='254px'",
+      );
+      await checkFrame("reopened sidebar");
       assert.equal(
         await children[1].webContents.executeJavaScript("document.querySelector('a').title"),
         "Back",
@@ -182,6 +246,7 @@ if (!process.versions.electron) {
 
       assert.equal((await opened).changed, true);
       assert.equal(owner.contentView.children.length, 0);
+      assert.equal(owner.webContents.ipc.listenerCount(WEB_CHAT_SIDEBAR_CHANNEL), 0);
 
       const { setWebChatLanguage } = await import("../src/webChat/endpoint.ts");
       setWebChatLanguage("ru-RU");
@@ -199,6 +264,7 @@ if (!process.versions.electron) {
           .catch(() => false);
       for (let i = 0; i < 125 && !(await editorReady()); i++) await delay(80);
       assert.equal(await editorReady(), true, "layout editor was not mounted");
+      await checkFrame("layout editor");
       assert.equal(
         await owner.contentView.children[1].webContents.executeJavaScript(
           "document.querySelector('a').title",
@@ -215,6 +281,20 @@ if (!process.versions.electron) {
       owner.contentView.children[0].webContents.close();
       await layout;
       assert.equal(owner.contentView.children.length, 0);
+      const partitions = [site, "gemini"].flatMap((key) =>
+        [false, true].map((saved) => session.fromPartition(webPartition(profileId, key, saved))),
+      );
+      for (const scoped of partitions)
+        await scoped.cookies.set({ url: "https://example.invalid", name: "test", value: "seed" });
+      const removed = await settings({ mode: "removeSite", profileId, site });
+      assert.deepEqual(removed.occupied, []);
+      assert.deepEqual(
+        await Promise.all(
+          partitions.map(async (scoped) => (await scoped.cookies.get({ name: "test" })).length),
+        ),
+        [0, 0, 1, 1],
+      );
+      console.log("PASS removed only the selected site in both privacy modes");
       console.log(
         "PASS embedded site, editor, 7 choices, 2 accounts, 3 parallel replies, selective cancellation, cleanup",
       );

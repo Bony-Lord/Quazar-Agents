@@ -6,12 +6,12 @@ import * as NodePath from "node:path";
 import * as NodeReadline from "node:readline";
 import * as NodeTimersPromises from "node:timers/promises";
 import { readLayout, runMappedWebAssistant } from "./web-assistant-layout.mjs";
-import { readWebSite } from "./web-assistant-sites.mjs";
+import { readWebSite, webSiteUrls } from "./web-assistant-sites.mjs";
 
 export const sites = {
   chatgpt: {
     name: "ChatGPT · Веб",
-    url: "https://chatgpt.com/",
+    url: webSiteUrls.chatgpt,
     composer: [
       "ask anything",
       "message chatgpt",
@@ -30,14 +30,14 @@ export const sites = {
   },
   gemini: {
     name: "Gemini · Веб",
-    url: "https://gemini.google.com/app",
+    url: webSiteUrls.gemini,
     composer: ["enter a prompt", "ask gemini", "введите запрос", "спросите gemini"],
     submit: ["send message", "send prompt", "отправить"],
     readySelector: '[contenteditable="true"]',
   },
   qwen: {
     name: "Qwen · Веб",
-    url: "https://chat.qwen.ai/",
+    url: webSiteUrls.qwen,
     composer: ["how can i help", "message qwen", "type a message", "ask anything", "спросить qwen"],
     submit: ["send message", "send", "отправить"],
     submitWithEnter: true,
@@ -46,7 +46,7 @@ export const sites = {
   },
   deepseek: {
     name: "DeepSeek · Веб",
-    url: "https://chat.deepseek.com/",
+    url: webSiteUrls.deepseek,
     composer: [
       "message deepseek",
       "send a message",
@@ -59,14 +59,14 @@ export const sites = {
   },
   glm: {
     name: "GLM · Веб",
-    url: "https://chat.z.ai/",
+    url: webSiteUrls.glm,
     composer: ["how can i help", "ask anything", "message", "напишите сообщение"],
     submit: ["send message", "send", "отправить"],
     readySelector: 'textarea, [contenteditable="true"]',
   },
   grok: {
     name: "Grok · Веб",
-    url: "https://grok.com/",
+    url: webSiteUrls.grok,
     composer: ["ask grok", "ask anything", "type a message", "спросите", "задай grok"],
     submit: ["send message", "submit", "отправить"],
     readySelector: '[contenteditable="true"], textarea',

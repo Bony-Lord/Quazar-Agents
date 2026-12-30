@@ -344,6 +344,7 @@ export const makeCodexInstallation = Effect.fn("makeCodexInstallation")(function
   });
   const completedRelease = Effect.fn("CodexInstallation.completedRelease")(function* (
     version: string,
+    expectedTarget?: string,
   ) {
     yield* decodeVersion(version);
     const directory = path.join(managedDirectory, version);
@@ -355,6 +356,11 @@ export const makeCodexInstallation = Effect.fn("makeCodexInstallation")(function
       return yield* installationError(
         "resolve",
         "The managed Codex installation record has the wrong version.",
+      );
+    if (expectedTarget && record.target !== expectedTarget)
+      return yield* installationError(
+        "resolve",
+        "The managed Codex release is for another platform.",
       );
     return yield* fromDirectory(directory, version, record.target);
   });
@@ -381,14 +387,8 @@ export const makeCodexInstallation = Effect.fn("makeCodexInstallation")(function
       ? installedVersion
       : null;
   });
-  // npm names the latest stable release; its GitHub release lists the package
-  // checksums, so an upstream update stays SHA-256 verified.
-  const lookupUpstream = Effect.gen(function* () {
+  const lookupRelease = Effect.fn("CodexInstallation.lookupRelease")(function* (version: string) {
     if (!asset) return null;
-    const latest = yield* http
-      .execute(HttpClientRequest.get(UPSTREAM_LATEST_URL))
-      .pipe(Effect.flatMap(HttpClientResponse.filterStatusOk));
-    const { version } = yield* latest.json.pipe(Effect.flatMap(decodeNpmLatest));
     // Managed resolution refuses anything else, so offering it would break sessions.
     if (!(yield* isSupported(version))) return null;
     const releaseUrl = `${UPSTREAM_RELEASES_URL}/rust-v${version}`;
@@ -408,6 +408,14 @@ export const makeCodexInstallation = Effect.fn("makeCodexInstallation")(function
       sha256,
       archiveBytes: null,
     } satisfies CodexReleaseAsset;
+  });
+  const lookupUpstream = Effect.gen(function* () {
+    if (!asset) return null;
+    const latest = yield* http
+      .execute(HttpClientRequest.get(UPSTREAM_LATEST_URL))
+      .pipe(Effect.flatMap(HttpClientResponse.filterStatusOk));
+    const { version } = yield* latest.json.pipe(Effect.flatMap(decodeNpmLatest));
+    return yield* lookupRelease(version);
   });
   // A check already in flight covers concurrent subscribers, including when it fails.
   const checkForUpdate = updateCheckGate
@@ -851,6 +859,39 @@ export const makeCodexInstallation = Effect.fn("makeCodexInstallation")(function
       ),
     ),
   );
+  // A restored home can contain complete releases but no usable active.json.
+  // Only consider stable builds newer than the fresh-install pin.
+  const recoveryVersion = Effect.gen(function* () {
+    if (!asset) return null;
+    const entries = yield* fs.readDirectory(managedDirectory).pipe(Effect.orElseSucceed(() => []));
+    const candidates = entries
+      .filter(
+        (name) => /^\d+\.\d+\.\d+$/u.test(name) && compareSemverVersions(name, asset.version) > 0,
+      )
+      .sort((a, b) => compareSemverVersions(b, a));
+    for (const version of candidates) {
+      if (Option.isNone(yield* completedRelease(version, asset.target).pipe(Effect.option)))
+        continue;
+      if (yield* isSupported(version)) return version;
+    }
+    return null;
+  });
+  const recover = Effect.fn("CodexInstallation.recover")(function* (version: string) {
+    // Use the official checksum, never the local marker as its own proof.
+    const release =
+      upstream?.version === version
+        ? upstream
+        : yield* lookupRelease(version).pipe(
+            Effect.timeout(UPDATE_CHECK_TIMEOUT),
+            Effect.orElseSucceed(() => null),
+          );
+    if (!release)
+      return yield* installationError(
+        "verify",
+        "Could not verify the restored Codex release. Check your connection and retry.",
+      );
+    yield* install(release);
+  });
   const startInstallation = (reuseInstalled: boolean) =>
     gate
       .withPermit(
@@ -878,7 +919,12 @@ export const makeCodexInstallation = Effect.fn("makeCodexInstallation")(function
               return ready;
             }
           }
-          const installedVersion = yield* keptInstall(managedVersion(current));
+          // A failed sign-in resolution invalidates the cached selection even in a running server.
+          const installedVersion = yield* keptInstall(
+            reuseInstalled ? null : managedVersion(current),
+          );
+          const restored =
+            installedVersion === null && current.canRemove ? yield* recoveryVersion : null;
           const release = selectManagedRelease(installedVersion, asset, upstream);
           if (!release && installedVersion === null) {
             return yield* installationError(
@@ -890,13 +936,15 @@ export const makeCodexInstallation = Effect.fn("makeCodexInstallation")(function
           const next: ProviderInstallState = {
             ...current,
             operationId,
-            phase: release ? "downloading" : "verifying",
+            phase: release && !restored ? "downloading" : "verifying",
             downloadedBytes: 0,
-            ...offer(installedVersion),
-            message: release ? "Downloading Codex." : "Checking Codex.",
+            ...(restored ? { version: restored, totalBytes: null } : offer(installedVersion)),
+            message: release && !restored ? "Downloading Codex." : "Checking Codex.",
           };
           yield* SubscriptionRef.set(state, next);
-          const work = (release ? install(release) : reverify()).pipe(
+          const work = (
+            restored ? recover(restored) : release ? install(release) : reverify()
+          ).pipe(
             Effect.onExit((exit) =>
               Exit.isFailure(exit)
                 ? SubscriptionRef.update(state, (value) => {

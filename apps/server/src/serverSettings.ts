@@ -260,8 +260,17 @@ export function applyProviderInstanceMutation(
     return { ...settings, providerInstances };
   }
   const id = mutation.instanceId;
-  const entry = Object.hasOwn(providerInstances, id) ? providerInstances[id] : undefined;
-  if (mutation.operation !== "remove") {
+  const stored = Object.hasOwn(providerInstances, id) ? providerInstances[id] : undefined;
+  const forgetDefault = mutation.operation === "forgetDefault";
+  if (
+    forgetDefault &&
+    (id !== defaultInstanceIdForDriver(mutation.driver) ||
+      (stored && stored.driver !== mutation.driver))
+  )
+    return settings;
+  const entry: ProviderInstanceConfig | undefined =
+    stored ?? (forgetDefault ? { driver: mutation.driver } : undefined);
+  if (!forgetDefault && mutation.operation !== "remove") {
     if (!entry?.hidden || isProviderQuotaProfile(entry)) return settings;
     if (mutation.operation === "restoreHidden") {
       providerInstances[id] = { ...entry, hidden: false };
@@ -270,9 +279,11 @@ export function applyProviderInstanceMutation(
   }
   delete providerInstances[id];
   // A default slot is reset. Real account removal also clears settings that target it.
-  if (!entry || id === defaultInstanceIdForDriver(entry.driver)) {
+  if (!entry || (!forgetDefault && id === defaultInstanceIdForDriver(entry.driver))) {
     return { ...settings, providerInstances };
   }
+  // Removing the slot entirely would re-enable implicit Codex/Claude defaults.
+  if (forgetDefault) providerInstances[id] = { driver: entry.driver, enabled: false };
   if (Object.values(providerInstances).some((instance) => instance.settingsProfileId === id)) {
     const effective = resolveProviderInstanceProfiles(settings.providerInstances);
     for (const [rawId, child] of Object.entries(providerInstances)) {
@@ -311,6 +322,9 @@ export function applyProviderInstanceMutation(
     ...settings,
     providerInstances,
     providerRuntimeModeDefaults,
+    ...(settings.autoModelPool
+      ? { autoModelPool: settings.autoModelPool.filter((item) => item.instanceId !== id) }
+      : {}),
     projectSettingsOverrides,
     providerModelPreferences,
     favorites: settings.favorites?.filter((item) => item.provider !== id) ?? null,
@@ -391,6 +405,22 @@ function ensureProviderInstanceMutationAllowed(
         providerInstanceId: mutation.instanceId,
       }),
     );
+  if (mutation.operation === "forgetDefault") {
+    const entry = settings.providerInstances[mutation.instanceId];
+    if (
+      mutation.instanceId !== defaultInstanceIdForDriver(mutation.driver) ||
+      (entry && (entry.driver !== mutation.driver || isProviderQuotaProfile(entry))) ||
+      patch.providerInstances !== undefined
+    ) {
+      return Effect.fail(
+        new ServerSettingsError({
+          settingsPath,
+          operation: "stale-provider-instance",
+          providerInstanceId: mutation.instanceId,
+        }),
+      );
+    }
+  }
   if (mutation.operation === "restoreHidden" || mutation.operation === "removeHidden") {
     const entry = settings.providerInstances[mutation.instanceId];
     if (

@@ -164,3 +164,13 @@ it("copies only non-secret API choices into a separate account, never the existi
     })?.url,
   ).toBe("https://api.samp.team/v1");
 });
+
+it("passes the selected local proxy port and key to the direct connection", () => {
+  const url = "http://localhost:9001/v1";
+  expect(apiConnection({ ...base, choice: "cliproxy", url })).toMatchObject({
+    direct: true,
+    serviceId: "cliproxy",
+    baseUrl: url,
+    apiKey: base.apiKey,
+  });
+});

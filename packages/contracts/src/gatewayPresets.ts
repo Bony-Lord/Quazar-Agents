@@ -12,6 +12,7 @@ export const OMNIROUTE_GATEWAY_BASE_URL = `${OMNIROUTE_GATEWAY_ORIGIN}/v1`;
 export const LOCAL_OPENAI_COMPATIBLE_BASE_URL = "http://127.0.0.1:1234/v1";
 
 export const REMOTE_GATEWAYS = {
+  cliproxy: { label: "CLIProxyAPI", url: "http://127.0.0.1:8317/v1" },
   samp: { label: "SAMP", url: "https://api.samp.team/v1" },
   "openrouter-free": { label: "OpenRouter · Free", url: "https://openrouter.ai/api/v1" },
   "cloud-ru": {
@@ -432,6 +433,22 @@ export type GatewayConnectionResult =
   | { readonly ok: true; readonly plan: GatewayConnectionPlan }
   | { readonly ok: false; readonly error: string };
 
+/** Use the same endpoint policy for discovery, saved accounts and each request. */
+export function resolveApiEndpoint(
+  preset: GatewayPresetId,
+  service: GatewayServiceId,
+  input?: string,
+): GatewayEndpointResult {
+  if (preset !== "remote-openai-compatible") return resolveGatewayPresetEndpoint(preset, input);
+  const target = REMOTE_GATEWAYS[service];
+  if (service === "cliproxy")
+    return resolveGatewayPresetEndpoint("local-openai-compatible", input?.trim() || target.url);
+  const result = resolveGatewayPresetEndpoint(preset, input?.trim() || target.url);
+  if (result.ok && target.url && result.endpoint.baseUrl !== target.url)
+    return { ok: false, error: "The selected service has a fixed API endpoint." };
+  return result;
+}
+
 export function gatewayAccountId(input: GatewayConnectionInput) {
   const id =
     input.presetId === "remote-openai-compatible" && input.serviceId && input.serviceId !== "custom"
@@ -465,13 +482,10 @@ export function buildGatewayConnectionPlan(input: GatewayConnectionInput): Gatew
   )
     return { ok: false, error: "Invalid account identifier." };
   const fixedService = remote && serviceId !== "custom" ? REMOTE_GATEWAYS[serviceId] : null;
-  const endpoint = resolveGatewayPresetEndpoint(
-    preset.id,
-    input.baseUrl?.trim() || fixedService?.url,
-  );
+  if (serviceId === "cliproxy" && !input.direct)
+    return { ok: false, error: "CLIProxyAPI requires a direct connection." };
+  const endpoint = resolveApiEndpoint(preset.id, serviceId, input.baseUrl);
   if (!endpoint.ok) return endpoint;
-  if (fixedService && endpoint.endpoint.baseUrl !== fixedService.url)
-    return { ok: false, error: "The selected service has a fixed API endpoint." };
   const configPath = input.configPath?.trim() ?? "";
   if (
     ((!input.direct && preset.transport === "opencode") || preset.id === "omniroute") &&

@@ -59,6 +59,32 @@ it("switches only to a different verified saved account with fresh allowance and
     now,
   };
   const proposed = { instanceId: available.instanceId, model: "gpt-test" };
+  const automatic = {
+    ...retry,
+    requested: { instanceId: current.instanceId, model: "qagents-auto" },
+    requireCodexAllowance: true,
+  };
+  expect(canUseRecoverySelection(automatic, current.instanceId, proposed)).toBe(true);
+  expect(
+    canUseRecoverySelection({ ...automatic, now: now + 6 * 60_000 }, current.instanceId, proposed),
+  ).toBe(false);
+  const nativeAuto = { ...retry, requested: { instanceId: current.instanceId, model: "auto" } };
+  expect(canUseRecoverySelection(nativeAuto, current.instanceId, proposed, "gpt-test")).toBe(true);
+  expect(canUseRecoverySelection(nativeAuto, current.instanceId, proposed, "different")).toBe(
+    false,
+  );
+  expect(canUseRecoverySelection(nativeAuto, current.instanceId, proposed)).toBe(false);
+  expect(
+    canUseRecoverySelection(
+      {
+        ...nativeAuto,
+        providers: [current, { ...available, driver: ProviderDriverKind.make("antigravity") }],
+      },
+      current.instanceId,
+      proposed,
+      "gpt-test",
+    ),
+  ).toBe(false);
   for (const name of ["qagents-auto", "gpt-test"]) {
     const request = { ...retry, requested: { instanceId: current.instanceId, model: name } };
     expect(canUseRecoverySelection(request, current.instanceId, proposed)).toBe(true);

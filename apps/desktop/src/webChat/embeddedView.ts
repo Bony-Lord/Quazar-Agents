@@ -7,12 +7,24 @@ import {
   type Session,
 } from "electron";
 import type { ConnectOverCDPTransport } from "playwright-core";
+import { WEB_CHAT_SIDEBAR_CHANNEL } from "../ipc/channels.ts";
 import { createCdpRelayConnection } from "../preview/CdpRelay.ts";
 import { webChatLanguage } from "./endpoint.ts";
 
 const initialized = new WeakSet<Session>();
 export function webPartition(profileId: string, site: string, remember: boolean) {
   return (remember ? "persist:" : "") + "qa-web-" + profileId + "-" + site;
+}
+
+export async function clearWebAccount(profileId: string, site: string) {
+  // Either privacy mode may have been used for the same login.
+  for (const remember of [false, true]) {
+    const scoped = session.fromPartition(webPartition(profileId, site, remember), { cache: false });
+    await scoped.clearStorageData();
+    await scoped.clearCache();
+    await scoped.clearAuthCache();
+    await scoped.cookies.flushStore();
+  }
 }
 
 /** CDP stays inside the desktop process. There is no debug port and no page preload. */
@@ -100,26 +112,40 @@ export function createWebGuest(input: {
   const popups: WebContentsView[] = [];
   let ended = false;
   let collapsed = false;
+  let sidebarEdge = 0;
   const active = () => popups.at(-1)?.webContents ?? guest;
   const resize = () => {
-    const bounds =
-      owner && !owner.isDestroyed() ? owner.getContentBounds() : { width: 1280, height: 840 };
-    const width = Math.max(
-      1,
-      Math.min(bounds.width, Math.max(720, Math.round(bounds.width * 0.82))),
-    );
-    const x = bounds.width - width;
+    if (ended || owner?.isDestroyed()) return;
+    const bounds = owner?.getContentBounds() ?? { width: 1050, height: 840 };
+    const x = Math.max(0, Math.min(sidebarEdge, bounds.width - 1));
+    const width = Math.max(1, bounds.width - x);
     const y = owner ? 80 : 0;
     toolbar?.setBounds({
-      x: collapsed ? Math.max(0, bounds.width - 260) : x,
+      x: collapsed ? Math.max(x, bounds.width - 260) : x,
       y: 36,
-      width: collapsed ? Math.min(bounds.width, 260) : width,
+      width: collapsed ? Math.min(width, 260) : width,
       height: 44,
     });
     for (const view of [siteView, ...popups]) {
       view.setBounds({ x, y, width, height: Math.max(1, bounds.height - y) });
       view.setVisible(!collapsed);
     }
+  };
+  const onSidebar = (event: Electron.IpcMainEvent, edge: unknown) => {
+    if (
+      !owner ||
+      ended ||
+      owner.isDestroyed() ||
+      event.senderFrame !== owner.webContents.mainFrame ||
+      typeof edge !== "number" ||
+      !Number.isSafeInteger(edge) ||
+      edge < 0 ||
+      edge >= owner.getContentBounds().width ||
+      edge === sidebarEdge
+    )
+      return;
+    sidebarEdge = edge;
+    resize();
   };
   const remove = (view: WebContentsView) => {
     // Electron clears the view's webContents before emitting "destroyed".
@@ -132,7 +158,14 @@ export function createWebGuest(input: {
     ended = true;
     owner?.removeListener("resize", resize);
     owner?.removeListener("closed", close);
-    if (owner && !owner.isDestroyed()) owner.webContents.removeListener("did-start-loading", close);
+    if (owner && !owner.isDestroyed() && !owner.webContents.isDestroyed()) {
+      const host = owner.webContents;
+      host.removeListener("did-start-loading", close);
+      host.ipc.removeListener(WEB_CHAT_SIDEBAR_CHANNEL, onSidebar);
+      if (host.ipc.listenerCount(WEB_CHAT_SIDEBAR_CHANNEL) === 0) {
+        host.send(WEB_CHAT_SIDEBAR_CHANNEL, false);
+      }
+    }
     for (const popup of popups.splice(0)) remove(popup);
     if (toolbar) remove(toolbar);
     remove(siteView);
@@ -200,6 +233,8 @@ export function createWebGuest(input: {
       owner.on("resize", resize);
       owner.once("closed", close);
       owner.webContents.once("did-start-loading", close);
+      owner.webContents.ipc.on(WEB_CHAT_SIDEBAR_CHANNEL, onSidebar);
+      owner.webContents.send(WEB_CHAT_SIDEBAR_CHANNEL, true);
       owner.contentView.addChildView(siteView);
       owner.contentView.addChildView(toolbar);
       toolbar.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
@@ -231,7 +266,7 @@ export function createWebGuest(input: {
         <style>*{box-sizing:border-box}body{display:flex;align-items:center;margin:0;padding:5px 10px;height:44px;gap:8px;font:13px system-ui;background:#191c25;color:#fafaff;overflow:hidden}
         strong{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}a{padding:5px 10px;border-radius:6px;color:inherit;text-decoration:none;background:#303541;font-size:16px}a:hover,a:focus{background:#565f75}span{color:#b4c8ee;white-space:nowrap}@media(max-width:450px){span,.wide{display:none}}</style>
         <a class="wide" href="https://controls.invalid/back" title="${ru ? "Назад" : "Back"}">←</a><a class="wide" href="https://controls.invalid/reload" title="${ru ? "Обновить" : "Reload"}">↻</a>
-        <strong>${new URL(origin).host}</strong><span>${privacy} · ${profileId === "web-ai" ? "Web AI" : profileId.slice(-6)}</span>
+        <strong>${new URL(origin).host}</strong><span>${privacy} · ${profileId === "web-ai" ? "Web AI 1" : /^web-ai-\d+$/u.test(profileId) ? "Web AI " + profileId.slice(7) : profileId.slice(-6)}</span>
         <a href="https://controls.invalid/toggle" title="${ru ? "Свернуть или развернуть" : "Collapse or expand"}">↕</a><a href="https://controls.invalid/close" title="${ru ? "Закрыть" : "Close"}">✕</a>`;
       await toolbar.webContents.loadURL("data:text/html;charset=utf-8," + encodeURIComponent(html));
     }

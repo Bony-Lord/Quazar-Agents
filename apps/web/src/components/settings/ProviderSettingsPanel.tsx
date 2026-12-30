@@ -7,6 +7,7 @@ import {
   type AccountGrouping,
 } from "../usage/accountGrouping";
 import { providerUsageDisplaySource } from "@t3tools/shared/usageLimits";
+import { freeWebProfile, webProfileNumber } from "../chat/webChatProfiles";
 import { WebChatControls } from "../chat/WebChatControls";
 import { webSites } from "../chat/modelCatalogBrand";
 import { RefreshIcon } from "~/components/ui/refresh-icon";
@@ -16,6 +17,7 @@ import { GatewaySettings } from "./GatewaySettings";
 import { ModelComparison } from "./ModelComparison";
 import { accountTemplate, apiDefaults, type ApiAccountTemplate } from "./GatewaySettings.logic";
 import {
+  type DesktopWebChatSite,
   isWebChatInstance,
   isProviderQuotaProfile,
   isManagedDriverAllowed,
@@ -53,6 +55,7 @@ import {
   resolveProjectProviderInstanceEnabled,
   resolveProviderInstanceEnabled,
 } from "@t3tools/contracts";
+import { AutoModelPool } from "./AutoModelPool";
 import { DEFAULT_UNIFIED_SETTINGS, type UnifiedSettings } from "@t3tools/contracts/settings";
 import {
   getBackgroundActivityPresetSettings,
@@ -74,7 +77,7 @@ import {
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { ensureLocalApi } from "../../localApi";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
-import { cn, randomUUID } from "../../lib/utils";
+import { cn } from "../../lib/utils";
 import { resolveAppModelSelectionState } from "../../modelSelection";
 import {
   useEnvironments,
@@ -1060,12 +1063,16 @@ export function EnvironmentProviderSettings({
       instanceId: ProviderInstanceId,
       instance: ProviderInstanceConfig,
       skipConfirm = false,
+      emptyWebProfile = false,
     ) => {
+      const web = instance.driver === "acpRegistry" && isWebChatInstance(instanceId);
       if (!skipConfirm) {
         const confirmed = await settlePromise(() =>
           ensureLocalApi().dialogs.confirm(
             uiFormat(
-              "Remove the account “{0}” from Quazar Agents? Your chat history will be preserved. Choose another account to continue your chats.",
+              web
+                ? "Remove web profile “{0}” and clear all its site sign-ins, caches and layouts? Chat history will be kept."
+                : "Remove the account “{0}” from Quazar Agents? Your chat history will be preserved. Choose another account to continue your chats.",
               [providerInstanceName(instance)],
             ),
             { variant: "destructive" },
@@ -1073,10 +1080,26 @@ export function EnvironmentProviderSettings({
         );
         if (confirmed._tag !== "Success" || !confirmed.value) return false;
       }
-      const updateResult = await persistProviderInstance({
-        operation: instance.hidden ? "removeHidden" : "remove",
-        instanceId,
-      });
+      if (web && !emptyWebProfile) {
+        const launch = isLocalGatewayEnvironment && window.desktopBridge?.webChat;
+        const result = launch
+          ? await launch({ mode: "removeProfile", profileId: instanceId }).catch(() => undefined)
+          : undefined;
+        if (!result?.changed || result.error) {
+          toastManager.add({
+            type: "error",
+            title: uiText("Could not remove the web profile"),
+            description:
+              result?.error ?? uiText("Open the local desktop app to remove this profile."),
+          });
+          return false;
+        }
+      }
+      const updateResult = await persistProviderInstance(
+        instanceId === defaultInstanceIdForDriver(instance.driver)
+          ? { operation: "forgetDefault", instanceId, driver: instance.driver }
+          : { operation: instance.hidden ? "removeHidden" : "remove", instanceId },
+      );
       if (updateResult._tag === "Failure") {
         const error = squashAtomCommandFailure(updateResult);
         toastManager.add({
@@ -1162,14 +1185,36 @@ export function EnvironmentProviderSettings({
       ? selectedRow.instanceId
       : (webAccounts[0]?.instanceId ?? ProviderInstanceId.make("web-ai"));
   const activeWebInstance = settings.providerInstances[activeWebId];
+  const [webRevision, setWebRevision] = useState(0);
+  const [pickedWeb, setPickedWeb] = useState<{
+    profileId: ProviderInstanceId;
+    site: string;
+    custom?: DesktopWebChatSite | undefined;
+  }>();
+  const chosenWeb = pickedWeb?.profileId === activeWebId ? pickedWeb : undefined;
+  const chosenSite = chosenWeb?.site ?? "chatgpt";
   const connectWeb = async (another = false) => {
-    const webId = another ? ProviderInstanceId.make("web-ai-" + randomUUID()) : activeWebId;
-    const webInstance = settings.providerInstances[webId];
     if (connectingWeb || !canManageProviders || readOnly || !window.desktopBridge?.webChat)
       return false;
     setConnectingWeb(true);
     try {
-      const { script, runtime, error } = await window.desktopBridge.webChat({
+      const launch = window.desktopBridge.webChat;
+      const webId = another
+        ? ProviderInstanceId.make(
+            await freeWebProfile(
+              webAccounts
+                .filter((row) => !row.explicitInstance?.hidden)
+                .map((row) => row.instanceId),
+              chosenSite,
+              (profileId) => launch({ mode: "sites", profileId }),
+              Object.keys(settings.providerInstances),
+              chosenWeb?.custom?.url,
+            ),
+          )
+        : activeWebId;
+      const webInstance = settings.providerInstances[webId];
+      if (webInstance?.hidden) throw Error(uiText("Restore the hidden web profile first."));
+      const { script, runtime, error } = await launch({
         site: "chatgpt",
         mode: "setup",
       });
@@ -1189,9 +1234,7 @@ export function EnvironmentProviderSettings({
       }
       const next = {
         driver: ProviderDriverKind.make("acpRegistry"),
-        displayName: another
-          ? uiText("Web chats · ") + (webAccounts.length + 1)
-          : uiText("Web chats"),
+        displayName: "Web AI · " + (webProfileNumber(webId) ?? webId.slice(-6)),
         providerGroup: uiText("Web chats"),
         routingRole: "assistant" as const,
         accountTier: "unknown" as const,
@@ -1226,7 +1269,25 @@ export function EnvironmentProviderSettings({
         instance: next,
       });
       if (saved._tag === "Failure") throw squashAtomCommandFailure(saved);
+      if (another) {
+        const custom = chosenWeb?.custom;
+        if (custom) {
+          const added = await launch({
+            mode: "addSite",
+            profileId: webId,
+            url: custom.url,
+            name: custom.name,
+          });
+          if (added.error) throw Error(added.error);
+        }
+        setPickedWeb({ profileId: webId, site: chosenSite, custom });
+      }
       setSelectedInstanceId(webId);
+      if (another) {
+        const opened = await launch({ mode: "open", profileId: webId, site: chosenSite });
+        setWebRevision((n) => n + 1);
+        if (opened.error) throw Error(opened.error);
+      }
       const refreshed = await refreshServerProviders({
         environmentId,
         input: { instanceId: webId, refreshModels: true },
@@ -1255,7 +1316,9 @@ export function EnvironmentProviderSettings({
     const confirmed = await settlePromise(() =>
       ensureLocalApi().dialogs.confirm(
         uiFormat(
-          "Remove the provider “{0}” from the list? Selected profiles: {1}. Quazar Agents will remove the additional accounts shown and hide the built-in profile. Other sign-ins, chat history and the installed application will be preserved.",
+          selectedRow.driver === "acpRegistry" && isWebChatInstance(selectedRow.instanceId)
+            ? "Remove “{0}” and clear sign-ins, cache and layouts for the selected web profiles ({1})? Chat history will be kept."
+            : "Remove the provider “{0}” from the list? Selected profiles: {1}. Quazar Agents will remove the selected accounts and clear the built-in profile settings. Other sign-ins, chat history and the installed application will be preserved.",
           [groupLabel(selectedGroupId, selectedRow), selectedAccounts.length],
         ),
         { variant: "destructive" },
@@ -1266,9 +1329,7 @@ export function EnvironmentProviderSettings({
     try {
       for (const row of selectedAccounts) {
         const instance = row.explicitInstance ?? { driver: row.driver };
-        const done = row.isDefault
-          ? await persistInstance(row.instanceId, { ...instance, enabled: false, hidden: true })
-          : await deleteInstance(row.instanceId, instance, true);
+        const done = await deleteInstance(row.instanceId, instance, true);
         if (!done) return;
       }
       setSelectedInstanceId(null);
@@ -1398,7 +1459,7 @@ export function EnvironmentProviderSettings({
           (managedLogin || provider.accountLogin?.supportsLogout)
             ? [{ id: "logout" as const, label: uiText("Sign out"), disabled: readOnly }]
             : []),
-          ...(!row.isDefault && row.explicitInstance
+          ...(row.explicitInstance || row.isDefault
             ? [
                 {
                   id: "delete" as const,
@@ -1449,7 +1510,7 @@ export function EnvironmentProviderSettings({
         break;
       }
       case "delete":
-        if (!readOnly && !row.isDefault) await deleteInstance(row.instanceId, instance);
+        if (!readOnly) await deleteInstance(row.instanceId, instance);
         break;
     }
   };
@@ -1740,24 +1801,22 @@ export function EnvironmentProviderSettings({
                                   >
                                     {uiText("Restore")}
                                   </Button>
-                                  {!row.isDefault && (
-                                    <Button
-                                      size="sm"
-                                      variant="ghost-destructive"
-                                      aria-label={uiFormat("Delete {0}", [name])}
-                                      disabled={disabled}
-                                      onClick={async () => {
-                                        setChangingVisibility(true);
-                                        try {
-                                          await deleteInstance(row.instanceId, instance);
-                                        } finally {
-                                          setChangingVisibility(false);
-                                        }
-                                      }}
-                                    >
-                                      {uiText("Delete")}
-                                    </Button>
-                                  )}
+                                  <Button
+                                    size="sm"
+                                    variant="ghost-destructive"
+                                    aria-label={uiFormat("Delete {0}", [name])}
+                                    disabled={disabled}
+                                    onClick={async () => {
+                                      setChangingVisibility(true);
+                                      try {
+                                        await deleteInstance(row.instanceId, instance);
+                                      } finally {
+                                        setChangingVisibility(false);
+                                      }
+                                    }}
+                                  >
+                                    {uiText("Delete")}
+                                  </Button>
                                 </div>
                               </li>
                             );
@@ -1984,7 +2043,7 @@ export function EnvironmentProviderSettings({
                             ])}
                           />
                         ) : null}
-                        {!selectedRow.isDefault && selectedRow.explicitInstance ? (
+                        {selectedRow.explicitInstance ? (
                           <SettingsRow
                             title="Remove sign-in"
                             description="Removes the sign-in from Quazar Agents. Your chat history is preserved."
@@ -2044,6 +2103,39 @@ export function EnvironmentProviderSettings({
         snapshot={settings.modelBenchmarkSnapshot}
       />
       <SettingsSection title="Automatic model selection">
+        <AutoModelPool
+          providers={serverProviders}
+          settings={settings}
+          disabled={readOnly || !canWriteSettings}
+          onChange={updateSettings}
+        />
+        <SettingsRow
+          title="Parallel helpers"
+          description="Prefer the active model for independent tasks. Each helper receives a separate brief. Explicit choices take priority."
+          control={
+            <select
+              className="h-8 rounded border border-border bg-background px-2 text-sm"
+              aria-label="Parallel helpers"
+              disabled={readOnly || !canWriteSettings}
+              value={settings.parallelHelperMode ?? "profile"}
+              onChange={(event) =>
+                updateSettings({
+                  parallelHelperMode:
+                    event.target.value === "same"
+                      ? "same"
+                      : event.target.value === "route"
+                        ? "route"
+                        : "profile",
+                })
+              }
+            >
+              <option value="profile">Follow work profile</option>
+              <option value="same">Prefer current model</option>
+              <option value="route">Use normal routing</option>
+            </select>
+          }
+        />
+
         <SettingsRow
           title="Task analysis"
           description="History stays in Quazar Agents. Kilo receives the task type and anonymized model scores. OmniRoute receives model names and up to 720 characters of the current message."
@@ -2139,7 +2231,7 @@ export function EnvironmentProviderSettings({
         <SettingsSection title="Web providers">
           <SettingsRow
             title="Web chats in Quazar Agents"
-            description="Connect the built-in adapter. It uses a separate browser profile for each site. Sign in once, map the controls and close the window to receive background replies."
+            description="Each profile holds one account per site. Choose a site below, then add an account to sign in using the first available profile."
             control={
               <Button
                 size="sm"
@@ -2172,7 +2264,9 @@ export function EnvironmentProviderSettings({
                   >
                     {webAccounts.map((row) => (
                       <option key={row.instanceId} value={row.instanceId}>
-                        {row.explicitInstance?.displayName ?? row.instanceId}
+                        {webProfileNumber(row.instanceId) === undefined
+                          ? (row.explicitInstance?.displayName ?? row.instanceId)
+                          : "Web AI · " + webProfileNumber(row.instanceId)}
                       </option>
                     ))}
                   </select>
@@ -2182,7 +2276,8 @@ export function EnvironmentProviderSettings({
                     disabled={connectingWeb || !canManageProviders || !canAddProvider || readOnly}
                     onClick={() => void connectWeb(true)}
                   >
-                    Add account
+                    {uiText("Add account")} ·{" "}
+                    {chosenWeb?.custom?.name ?? webSites[chosenSite]?.name}
                   </Button>
                 </div>
               }
@@ -2193,9 +2288,31 @@ export function EnvironmentProviderSettings({
             description="The @web, @layout and @models commands are available in chat."
             control={
               <WebChatControls
-                key={activeWebId}
+                key={activeWebId + "/" + webRevision}
                 profileId={activeWebId}
                 environmentId={environmentId}
+                initialSite={chosenSite}
+                onPick={(site, custom) => setPickedWeb({ profileId: activeWebId, site, custom })}
+                onEmpty={
+                  activeWebInstance
+                    ? async () => {
+                        const removed = await deleteInstance(
+                          activeWebId,
+                          activeWebInstance,
+                          true,
+                          true,
+                        );
+                        if (removed) {
+                          setPickedWeb(undefined);
+                          setSelectedInstanceId(
+                            webAccounts.find((row) => row.instanceId !== activeWebId)?.instanceId ??
+                              null,
+                          );
+                        }
+                        return removed;
+                      }
+                    : undefined
+                }
                 connect={activeWebInstance?.enabled ? undefined : () => connectWeb()}
                 disabled={
                   readOnly ||

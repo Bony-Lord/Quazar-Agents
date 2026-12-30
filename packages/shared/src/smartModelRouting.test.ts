@@ -938,3 +938,44 @@ it("separates everyday text from engineering requests in Russian and English", (
   ])
     expect(routingTask(text, false), text).toBe("quick");
 });
+
+it("restricts Auto and helpers to selected account/model pairs even during escalation", () => {
+  const pin = { instanceId: providers[1]!.instanceId, model: "gpt-6.1-sol" };
+  const other = { instanceId: providers[0]!.instanceId, model: "ovh-free/gpt-oss-20b" };
+  const single = { ...input, settings: { ...input.settings, autoModelPool: [pin] } };
+  expect(selectSmartModel(single)?.selection).toMatchObject(pin);
+  expect(selectSmartModel({ ...single, helper: { worktree: false } })?.selection).toMatchObject(
+    pin,
+  );
+  expect(selectSmartModel({ ...single, excludedSelections: [pin] })).toBeNull();
+  expect(selectSmartModel({ ...single, escalate: true, previous: pin })).toBeNull();
+  expect(
+    selectSmartModel({ ...single, providers: [provider("other", "codex", [pin.model])] }),
+  ).toBeNull();
+  expect(
+    selectSmartModel({
+      ...single,
+      settings: { ...single.settings, autoModelPool: [pin, other] },
+      excludedSelections: [pin],
+    })?.selection,
+  ).toMatchObject(other);
+  expect(
+    selectSmartModel({
+      ...single,
+      settings: {
+        ...single.settings,
+        autoModelPool: [{ instanceId: providers[2]!.instanceId, model: "paid/gpt-6-astra" }],
+      },
+    }),
+  ).toBeNull();
+  expect(
+    selectSmartModel({
+      ...single,
+      settings: { ...single.settings, autoModelPool: [other] },
+      requested: { instanceId: pin.instanceId, model: "auto" },
+    })?.selection.instanceId,
+  ).toBe(pin.instanceId);
+  expect(
+    selectSmartModel({ ...single, settings: { ...single.settings, autoModelPool: [] } }),
+  ).toEqual(selectSmartModel(input));
+});

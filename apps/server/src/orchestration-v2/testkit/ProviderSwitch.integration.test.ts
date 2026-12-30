@@ -79,9 +79,11 @@ function profiledPrompt(text: string) {
 }
 
 function withoutGeneratedContinuity(text: string) {
+  // Inline profiles are separated by one newline. A native profile leaves
+  // only the per-turn continuity block and the standard two-line separator.
   return text.replace(
-    /\n<qagents_work_profile name="context">[\s\S]*?<\/qagents_work_profile>/u,
-    "",
+    /(<\/qagents_work_profile>\n)?<qagents_work_profile name="context">[\s\S]*?<\/qagents_work_profile>\n\n/u,
+    (_, prefix?: string) => (prefix ? "</qagents_work_profile>\n\n" : ""),
   );
 }
 
@@ -1905,19 +1907,21 @@ describe("orchestration v2 provider switching", () => {
         });
         const delivered = (yield* Ref.get(capturedTurns)).at(-1)!;
         const deliveredText = withoutGeneratedContinuity(delivered.text);
+        const expectedPrompt =
+          delivered.driver === CODEX_DRIVER ? "Continue" : profiledPrompt("Continue");
         const history = yield* Ref.get(injectedHistory);
         const deliveredHistory = native ? yield* encodeJson(history) : delivered.text;
         assert.include(deliveredHistory, originalPrompt);
         assert.include(deliveredHistory, partialResponse);
         assert.include(deliveredHistory, `run-status=${status}`);
         if (native) {
-          assert.equal(deliveredText, profiledPrompt("Continue"));
+          assert.equal(deliveredText, expectedPrompt);
           assert.notInclude(deliveredHistory, '"text":"Continue"');
           assert.include(deliveredHistory, '"role":"assistant"');
           assert.include(deliveredHistory, '"role":"user"');
           assert.equal(handoff?.delivery?.status, "injected");
         } else {
-          assert.isTrue(deliveredText.endsWith(`User message:\n${profiledPrompt("Continue")}`));
+          assert.isTrue(deliveredText.endsWith(`User message:\n${expectedPrompt}`));
           assert.equal(handoff?.delivery?.status, "inline");
         }
         assert.notInclude(deliveredHistory, "Earlier successful request.");

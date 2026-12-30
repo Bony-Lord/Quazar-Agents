@@ -19,7 +19,7 @@ import {
   gatewayAccountId,
   isFreeOpenRouterModel,
   REMOTE_GATEWAYS,
-  resolveGatewayPresetEndpoint,
+  resolveApiEndpoint,
   type GatewayConnectInput,
   type CustomModelSetting,
   ProviderInstanceId,
@@ -304,14 +304,8 @@ export const connectGatewayPreset = Effect.fn("FreeModelCatalog.connectGatewayPr
   } else if (input.presetId !== "gigachat") {
     const serviceId = input.serviceId ?? "custom";
     const remote = input.presetId === "remote-openai-compatible";
-    const service = REMOTE_GATEWAYS[serviceId];
-    const endpoint = resolveGatewayPresetEndpoint(
-      input.presetId,
-      input.baseUrl?.trim() || (remote ? service.url : undefined),
-    );
+    const endpoint = resolveApiEndpoint(input.presetId, serviceId, input.baseUrl);
     if (!endpoint.ok) return yield* failure(endpoint.error);
-    if (remote && service.url && endpoint.endpoint.baseUrl !== service.url)
-      return yield* failure("Адрес выбранного сервиса нельзя менять.");
     const key = input.apiKey?.trim();
     if (remote && (!key || /[\s\x00-\x1f{}"]/u.test(key)))
       return yield* failure("Введите ключ выбранного сервиса.");

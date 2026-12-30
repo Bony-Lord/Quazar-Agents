@@ -90,6 +90,7 @@ export function WorkPanel({ threadRef }: { threadRef: ScopedThreadRef }) {
     messages,
     board,
     projection.runs.find((run) => run.id === board?.runId)?.rootNodeId ?? undefined,
+    projection.nodes,
   );
   const runState = workPanelRunState(projection);
   return (
@@ -191,8 +192,11 @@ export function WorkPanelView({
   const [filter, setFilter] = useState<"all" | "open" | "done" | "blocked">("all");
   const [draft, setDraft] = useState("");
   const [guidance, setGuidance] = useAtom(guidanceAtom(threadKey));
-  const [editing, setEditing] = useState<string | null>(null);
-  const [confirm, setConfirm] = useState<string | null>(null);
+  const [editing, setEditing] = useState<{ id: string; revision: number } | null>(null);
+  const [removal, setRemoval] = useState<{ id: string; revision: number } | null>(null);
+  const revision = board?.revision ?? 0;
+  const confirm = removal?.revision === revision ? removal.id : null;
+  const setConfirm = (id: string | null) => setRemoval(id ? { id, revision } : null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [custom, setCustom] = useState(false);
@@ -253,10 +257,12 @@ export function WorkPanelView({
   const all = registry ? (preview?.items ?? emptyTasks) : (panel?.tasks ?? emptyTasks);
   const items = registry ? visibleGoals(preview, filter) : all;
   const done = all.filter((item) => item.state === "done").length;
-  const progress = (!registry ? panel?.progress : undefined) ?? workProgress(all);
+  const planning = registry && !!preview?.pendingRunIds?.length;
+  const progress = planning
+    ? null
+    : ((!registry ? panel?.progress : undefined) ?? workProgress(all));
   const summary = progress === null ? "" : percent(progress);
   const active = board?.state === "tracking" || board?.state === "ready";
-  const planning = registry && !!preview?.pendingRunIds?.length;
   const status = board?.state ? stateLabels[board.state][index] : ru ? "Новая цель" : "New goal";
   const next = registry ? preview?.next : panel?.next;
   const label =
@@ -269,6 +275,14 @@ export function WorkPanelView({
           : (panel?.title ?? title);
   const submit = async (change: Change) => {
     if (!canEdit || pending) return;
+    if (change.type === "rename" && editing?.revision !== revision) {
+      setError(
+        ru
+          ? "Список изменился. Скопируйте черновик и снова откройте цель для редактирования."
+          : "The list changed. Copy your draft and reopen the goal to edit it.",
+      );
+      return;
+    }
     setError("");
     setPending(true);
     try {
@@ -292,6 +306,7 @@ export function WorkPanelView({
   const cancelEdit = () => {
     setDraft("");
     setEditing(null);
+    setError("");
   };
   const actionTitle = active
     ? ru
@@ -582,7 +597,8 @@ export function WorkPanelView({
                             aria-label={ru ? "Изменить" : "Edit"}
                             onClick={() => {
                               setDraft(item.title);
-                              setEditing(item.id);
+                              setEditing({ id: item.id, revision });
+                              setError("");
                               setConfirm(null);
                               inputRef.current?.focus();
                             }}
@@ -643,7 +659,7 @@ export function WorkPanelView({
                     if (value)
                       void submit(
                         editing
-                          ? { type: "rename", id: editing, title: value }
+                          ? { type: "rename", id: editing.id, title: value }
                           : { type: "add", title: value },
                       );
                   }}

@@ -374,7 +374,12 @@ export const makeAcpRegistryAdapterV2 = Effect.fn("makeAcpRegistryAdapterV2")(fu
             : contentFilter
               ? "content_filter"
               : String(cause.code),
-        class: accountQuota || rateLimit ? "usage_limit" : "provider_error",
+        class:
+          accountQuota || rateLimit
+            ? "usage_limit"
+            : cause.code === DIRECT_CHAT_FAILURE.transport
+              ? "transport_error"
+              : "provider_error",
         retryable: false,
         resetAt,
       });

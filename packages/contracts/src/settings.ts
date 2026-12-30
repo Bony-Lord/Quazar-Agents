@@ -1504,6 +1504,13 @@ const AgentModes = Schema.Array(
     ),
   ]),
 ).check(Schema.isMaxLength(12));
+// Only exact provider/model pairs. Empty means the normal unrestricted candidate list.
+const AutoModelPool = Schema.Array(
+  Schema.Struct({
+    instanceId: ProviderInstanceId,
+    model: TrimmedNonEmptyString,
+  }),
+).check(Schema.isMaxLength(256));
 const AgentSkillPreferences = Schema.Struct({
   order: Schema.Array(TrimmedNonEmptyString).check(Schema.isMaxLength(64)),
   disabled: Schema.Array(TrimmedNonEmptyString).check(Schema.isMaxLength(64)),
@@ -1795,6 +1802,8 @@ export const ServerSettings = Schema.Struct({
   agentWorkModes: Schema.optionalKey(AgentModes),
   agentSkillPreferences: Schema.optionalKey(AgentSkillPreferences),
   agentPersonalization: Schema.optionalKey(AgentPersonalization),
+  autoModelPool: Schema.optionalKey(AutoModelPool),
+  parallelHelperMode: Schema.optionalKey(Schema.Literals(["profile", "same", "route"])),
   autoRoutingAdvisor: Schema.optionalKey(Schema.Literals(["offline", "online", "online-free"])),
   sidebarAutoSettleScope: Schema.Literals(["all", "without-pr"]).pipe(
     Schema.withDecodingDefault(Effect.succeed("all")),
@@ -2317,6 +2326,8 @@ export const ServerSettingsPatch = Schema.Struct({
   agentWorkModes: Schema.optionalKey(AgentModes),
   agentSkillPreferences: Schema.optionalKey(AgentSkillPreferences),
   agentPersonalization: Schema.optionalKey(AgentPersonalization),
+  autoModelPool: Schema.optionalKey(AutoModelPool),
+  parallelHelperMode: Schema.optionalKey(Schema.Literals(["profile", "same", "route"])),
   autoRoutingAdvisor: Schema.optionalKey(Schema.Literals(["offline", "online", "online-free"])),
   snoozeLimitedThreads: Schema.optionalKey(Schema.Boolean),
   snoozePresets: Schema.optionalKey(SnoozePresetSettings),

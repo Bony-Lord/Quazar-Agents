@@ -17,7 +17,10 @@ export function webProfileRoot(
   base = join(homedir(), ".qagents", "tools", "workspace", "web-ai"),
 ) {
   if (id === "web-ai") return base;
-  if (!/^web-ai-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/u.test(id))
+  if (
+    !/^web-ai-(?:[2-9]|[1-9]\d{1,5})$/u.test(id) &&
+    !/^web-ai-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/u.test(id)
+  )
     throw Error("Неверный профиль веб-чата.");
   return join(base, "accounts", id);
 }

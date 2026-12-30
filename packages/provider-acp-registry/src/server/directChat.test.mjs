@@ -642,3 +642,299 @@ test("replaces only an explicitly rejected probe token cap, without an unbounded
   NodeAssert.equal(max_tokens, 128);
   NodeAssert.deepEqual(calls[1], { ...first, max_completion_tokens: 128 });
 });
+
+test("SAMP preserves partial text, signals the token cap and keeps just the current profile", async () => {
+  const calls = [],
+    shown = [];
+  const agent = createAgent({
+    models: ["glm-5.3"],
+    complete: createChatCompletion({
+      service: "samp",
+      key,
+      fetch: async (_, init) => {
+        calls.push(JSON.parse(init.body).messages);
+        return calls.length === 1
+          ? Response.json({
+              choices: [{ finish_reason: "length", message: { content: "Начало" } }],
+            })
+          : success();
+      },
+    }),
+    notify: (_, text) => shown.push(text),
+  });
+  const { sessionId } = await agent.dispatch({ method: "session/new" });
+  const send = (text) =>
+    agent.dispatch({
+      method: "session/prompt",
+      params: { sessionId, prompt: [{ type: "text", text }] },
+    });
+  const header = '<qagents_work_profile name="context">obsolete</qagents_work_profile>\n\n';
+  NodeAssert.equal((await send(header + "Вопрос")).stopReason, "max_tokens");
+  NodeAssert.deepEqual(shown, ["Начало"]);
+  NodeAssert.equal(calls.length, 1);
+  NodeAssert.equal((await send("Продолжи")).stopReason, "end_turn");
+  NodeAssert.deepEqual(
+    calls[1].map((m) => m.content),
+    ["Вопрос", "Начало", "Продолжи"],
+  );
+  NodeAssert.equal(
+    (
+      await send(
+        header + "Context handoff (full_thread_summary, delta_since_target_last_seen). New",
+      )
+    ).stopReason,
+    "end_turn",
+  );
+  NodeAssert.equal(calls[2].length, 1);
+});
+
+test("incomplete responses are never reported as a successful turn or replayed", async () => {
+  for (const payload of [
+    { choices: [{ finish_reason: "max_output_tokens", message: { content: "partial" } }] },
+    { choices: [{ finish_reason: "timeout", message: { content: "partial" } }] },
+    { choices: [{ finish_reason: "unexpected_eof", message: { content: "partial" } }] },
+    {
+      choices: [
+        { finish_reason: "stop", message: { content: "partial", tool_calls: [{ id: "pending" }] } },
+      ],
+    },
+    {
+      status: "incomplete",
+      incomplete_details: { reason: "max_output_tokens" },
+      output_text: "partial",
+    },
+    { choices: [{ finish_reason: "max_tokens", message: { content: "partial" } }] },
+    { choices: [{ finish_reason: "error", message: { content: "partial" } }] },
+    { status: "failed", output_text: "partial" },
+    { choices: [{ finish_reason: null, message: { content: "partial" } }] },
+  ]) {
+    let calls = 0;
+    const complete = createChatCompletion({
+      service: "samp",
+      key,
+      fetch: async () => {
+        calls++;
+        return Response.json(payload);
+      },
+    });
+    await NodeAssert.rejects(complete(turn), /прерван|лимит|заверш/i);
+    NodeAssert.equal(calls, 1);
+  }
+});
+
+function eventStream(chunks) {
+  return new Response(
+    new ReadableStream({
+      start(controller) {
+        for (const data of chunks)
+          controller.enqueue(typeof data === "string" ? new TextEncoder().encode(data) : data);
+        controller.close();
+      },
+    }),
+    { headers: { "Content-Type": "text/event-stream; charset=utf-8" } },
+  );
+}
+
+const delta = (content, finish_reason = null) =>
+  "data: " +
+  JSON.stringify({
+    choices: [{ index: 0, delta: { content }, finish_reason }],
+  }) +
+  "\r\n\r\n";
+
+async function openStreamAgent(fetch, notify) {
+  const agent = createAgent({
+    models: ["sample"],
+    complete: createChatCompletion({ service: "samp", key, fetch }),
+    notify,
+  });
+  const { sessionId } = await agent.dispatch({ method: "session/new" });
+  return {
+    prompt: (text) =>
+      agent.dispatch({
+        method: "session/prompt",
+        params: { sessionId, prompt: [{ type: "text", text }] },
+      }),
+    cancel: () => agent.dispatch({ method: "session/cancel", params: { sessionId } }),
+  };
+}
+
+test("SAMP streams split UTF-8 once, excludes reasoning and keeps a single history pair", async () => {
+  const text =
+    ": keepalive\r\n\r\n" +
+    'data: {"choices":[{"index":0,"delta":{"reasoning_content":"private"}}]}\n\n' +
+    delta("План 🪐") +
+    delta(" готов", "stop") +
+    'data: {"choices":[]}\n\ndata: [DONE]\n\n';
+  const calls = [],
+    shown = [];
+  const agent = await openStreamAgent(
+    async (_, init) => {
+      calls.push(JSON.parse(init.body));
+      return calls.length === 1
+        ? eventStream(Array.from(new TextEncoder().encode(text), (x) => Uint8Array.of(x)))
+        : success();
+    },
+    (_, chunk) => shown.push(chunk),
+  );
+  NodeAssert.equal((await agent.prompt("Раз")).stopReason, "end_turn");
+  NodeAssert.equal(calls[0].stream, true);
+  NodeAssert.equal(shown.join(""), "План 🪐 готов");
+  NodeAssert.equal((await agent.prompt("Два")).stopReason, "end_turn");
+  NodeAssert.deepEqual(
+    calls[1].messages.map((m) => m.content),
+    ["Раз", "План 🪐 готов", "Два"],
+  );
+});
+
+test("SAMP retains a partial stream on EOF, malformed data or output limit without resubmitting", async () => {
+  for (const [tail, capped] of [
+    ["", false],
+    ["data: {bad json}\n\ndata: [DONE]\n\n", false],
+    [delta("", "length") + "data: [DONE]\n\n", true],
+    [
+      `data: {"status":"incomplete","incomplete_details":{"reason":"max_output_tokens"},"choices":[]}\n\ndata: [DONE]\n\n`,
+      true,
+    ],
+    [
+      `data: {"status":"incomplete","choices":[{"index":0,"finish_reason":"length"}]}\n\ndata: [DONE]\n\n`,
+      true,
+    ],
+    [`data: {"status":"failed","choices":[]}\n\ndata: [DONE]\n\n`, false],
+    [
+      `data: {"status":"cancelled","choices":[{"index":0,"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n`,
+      false,
+    ],
+    ["data: " + JSON.stringify({ error: { message: key } }) + "\n\n", false],
+  ]) {
+    const calls = [],
+      shown = [];
+    const agent = await openStreamAgent(
+      async (_, init) => {
+        calls.push(JSON.parse(init.body));
+        return calls.length === 1 ? eventStream([delta("Начало"), tail]) : success();
+      },
+      (_, chunk) => shown.push(chunk),
+    );
+    if (capped) NodeAssert.equal((await agent.prompt("Раз")).stopReason, "max_tokens");
+    else
+      await NodeAssert.rejects(
+        agent.prompt("Раз"),
+        (error) =>
+          !JSON.stringify(directChatError(error)).includes(key) &&
+          /заверш|прерван/u.test(error.message),
+      );
+    NodeAssert.equal(calls.length, 1);
+    NodeAssert.equal(shown.join(""), "Начало");
+    await agent.prompt("Продолжи");
+    NodeAssert.deepEqual(
+      calls[1].messages.map((m) => m.content),
+      ["Раз", "Начало", "Продолжи"],
+    );
+  }
+});
+
+test("a failed delivery must not cause another attempt to deliver a streamed fragment", async () => {
+  const writes = [];
+  const agent = await openStreamAgent(
+    async () => eventStream([delta("начало"), delta("конец", "stop")]),
+    (_, chunk) => {
+      writes.push(chunk);
+      throw new Error("consumer closed");
+    },
+  );
+  await NodeAssert.rejects(agent.prompt("start"));
+  NodeAssert.deepEqual(writes, ["начало"]);
+});
+
+test("a streamed output cap preserves the partial result and reports the cap, even before DONE", async () => {
+  const shown = [];
+  const agent = await openStreamAgent(
+    async () => eventStream([delta("текст", "max_output_tokens"), "data: [DONE]\n\n"]),
+    (_, text) => shown.push(text),
+  );
+  NodeAssert.equal((await agent.prompt("start")).stopReason, "max_tokens");
+  NodeAssert.deepEqual(shown, ["текст"]);
+});
+
+test("SAMP delivers before EOF and cancellation discards further data", async () => {
+  let closed = false;
+  const shown = [];
+  const agent = await openStreamAgent(
+    async () =>
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode(delta("первая")));
+          },
+          cancel() {
+            closed = true;
+          },
+        }),
+        { headers: { "content-type": "text/event-stream" } },
+      ),
+    (_, chunk) => {
+      shown.push(chunk);
+      void agent.cancel();
+    },
+  );
+  NodeAssert.equal((await agent.prompt("Начать")).stopReason, "cancelled");
+  NodeAssert.deepEqual(shown, ["первая"]);
+  NodeAssert.equal(closed, true);
+});
+
+test("an HTTP 524 is a gateway timeout, not a bad prompt, exhausted quota or lost credential", async () => {
+  let count = 0;
+  const access = [];
+  const complete = createChatCompletion({
+    service: "samp",
+    key,
+    fetch: async () => {
+      count++;
+      return new Response(key, { status: 524 });
+    },
+  });
+  const agent = createAgent({
+    models: ["sample"],
+    complete,
+    notify: () => NodeAssert.fail(),
+    onAccess: async (_, state) => {
+      access.push(state);
+    },
+  });
+  const { sessionId } = await agent.dispatch({ method: "session/new" });
+  await NodeAssert.rejects(
+    agent.dispatch({
+      method: "session/prompt",
+      params: { sessionId, prompt: [{ type: "text", text: "hello" }] },
+    }),
+    (error) => {
+      const report = directChatError(error);
+      return (
+        /524.*(врем|ожидан)/iu.test(report.message) &&
+        !report.message.includes(key) &&
+        !report.message.includes("параметры")
+      );
+    },
+  );
+  NodeAssert.equal(count, 1);
+  NodeAssert.deepEqual(access, []);
+});
+
+test("CLIProxyAPI isolates a 503 from the next model on the same connection", async () => {
+  const calls = [];
+  const complete = createChatCompletion({
+    service: "cliproxy",
+    key,
+    fetch: async (url, options) => {
+      NodeAssert.equal(url, "http://127.0.0.1:8317/v1/chat/completions");
+      NodeAssert.equal(options.headers.Authorization, "Bearer " + key);
+      const { model } = JSON.parse(options.body);
+      calls.push(model);
+      return model === "busy" ? Response.json({}, { status: 503 }) : success();
+    },
+  });
+  await NodeAssert.rejects(complete({ ...turn, model: "busy" }), /503.*busy/);
+  await complete({ ...turn, model: "ready" });
+  NodeAssert.deepEqual(calls, ["busy", "ready"]);
+});

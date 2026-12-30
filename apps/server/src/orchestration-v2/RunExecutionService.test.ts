@@ -1043,11 +1043,16 @@ it.effect("passes the thread's MCP app context to the provider under a safe key"
     });
 
     const input = yield* Deferred.await(started);
-    assert.include(input.message.text, "progress update");
+    assert.notInclude(input.message.text, "progress update");
+    assert.include(
+      input.appContext?.find((entry) => entry.key === "qagents_work_modes")?.text ?? "",
+      "progress update",
+    );
     assert.include(input.message.text, "What is on my list?");
-    assert.deepEqual(input.appContext, [
-      { key: "mcp_app_turn-item_provider_codex_native-item_call-1", text: "2 overdue" },
-    ]);
+    assert.deepEqual(
+      input.appContext?.filter((entry) => entry.key !== "qagents_work_modes"),
+      [{ key: "mcp_app_turn-item_provider_codex_native-item_call-1", text: "2 overdue" }],
+    );
   }).pipe(
     Effect.provide(
       RunExecutionService.layer.pipe(

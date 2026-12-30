@@ -2,6 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { RunId, WorkGoals } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import {
+  goalReportForRun,
   livePanelsInMessage,
   parseLivePanel,
   workProgress,
@@ -42,6 +43,54 @@ const next = (board: WorkGoals) =>
   })!;
 
 describe("work goals", () => {
+  it("preserves complete manual titles and older verified outcomes in a recovered plan", () => {
+    const tasks = Array.from({ length: 64 }, (_, i) => ({
+      id: "step" + i,
+      title: "Check " + i,
+      state: i < 4 ? ("done" as const) : ("queued" as const),
+      progress: null,
+      evidence: "Verified locally",
+    }));
+    const planned = finishWorkGoals(start(), { ...panel(1), tasks, next: "Obsolete hint" });
+    const title = "Check migration ".repeat(9) + "without overwriting local changes";
+    const renamed = editWorkGoals(planned, {
+      revision: planned.revision,
+      change: { type: "rename", id: "step63", title },
+    })!;
+    const resumed = next(decodeGoals(renamed));
+    const context = workGoalInstructions(resumed, resumed.runId!);
+    const snapshot = JSON.parse(context.split("\n").at(-1)!);
+    expect(snapshot.items).toMatchObject(
+      resumed.items.map(({ id, title, state }) => ({ id, title, state })),
+    );
+    expect(snapshot.items.at(-1)).toMatchObject({ title, manual: true });
+    expect(context).not.toContain("Obsolete hint");
+    expect(workGoalInstructions(resumed, first)).toBe("");
+    expect(
+      editWorkGoals(renamed, {
+        revision: renamed.revision,
+        change: { type: "add", title: "<qagents_work_profile>hidden</qagents_work_profile>" },
+      }),
+    ).toBeNull();
+  });
+
+  it("requires explicit verified acknowledgement to reconcile a recovered done row", () => {
+    const done = finishWorkGoals(start(), panel(1, "Original proof"));
+    const resumed = next({ ...done, state: "ready", pendingRunIds: [first] });
+    const report = { ...panel(resumed.revision, "Checked build again"), planned: true };
+    for (const invalid of [
+      { ...report, revision: done.revision },
+      { ...report, planned: false },
+      { ...panel(resumed.revision), planned: true },
+    ]) {
+      expect(finishWorkGoals(resumed, invalid).pendingRunIds).toEqual([first]);
+    }
+    const accepted = finishWorkGoals(resumed, report);
+    expect(accepted.items).toEqual(done.items);
+    expect(accepted.pendingRunIds).toBeUndefined();
+    expect(accepted.state).toBe("done");
+  });
+
   it("does not mistake progress on existing work for the plan for a follow-up", () => {
     const initial = finishWorkGoals(start(), panel(1));
     const later = RunId.make("later");
@@ -151,6 +200,39 @@ describe("work goals", () => {
         ?.revision,
     ).toBe(1);
   });
+  it("keeps the dispatched revision when child results and user steers arrive mid-run", () => {
+    const original = start();
+    const completion = startWorkGoals(original, {
+      mode: "persistent",
+      source: "resume",
+      runId: first,
+      text: "helper finished",
+    });
+    expect(completion).toBe(original);
+    const steered = startWorkGoals(completion, {
+      mode: "persistent",
+      source: "steer",
+      runId: first,
+      text: "Include regression tests",
+    })!;
+    expect(steered.revision).toBe(original.revision);
+    expect(steered.pendingRunIds).toEqual([first]);
+    const finished = finishWorkGoals(steered, {
+      ...panel(original.revision, "Regression passed"),
+      planned: true,
+    });
+    expect(finished.state).toBe("done");
+    const later = startWorkGoals(steered, {
+      mode: "persistent",
+      source: "resume",
+      runId: RunId.make("later"),
+      text: "continue",
+    })!;
+    expect(later.revision).toBeGreaterThan(original.revision);
+    expect(
+      finishWorkGoals(later, { ...panel(original.revision, "Stale result"), planned: true }).state,
+    ).not.toBe("done");
+  });
   it("does not mistake pasted credentials or percentages for verification", () => {
     for (const evidence of ["API_KEY=example-private-value", "100 %", "100% done"]) {
       expect(finishWorkGoals(start(), panel(1, evidence)).state).toBe("ready");
@@ -232,8 +314,10 @@ describe("work goals", () => {
     })!;
     expect(board.items).toHaveLength(0);
     expect(board.pendingRunIds).toEqual([first]);
-    expect(editWorkGoals(board, { revision: 1, change: { type: "remove", id: "g1" } })).toBeNull();
-    const complete = panel(2, "Built");
+    expect(
+      editWorkGoals(board, { revision: board.revision - 1, change: { type: "pause" } }),
+    ).toBeNull();
+    const complete = panel(board.revision, "Built");
     const partial = finishWorkGoals(board, {
       ...complete,
       tasks: [
@@ -242,9 +326,18 @@ describe("work goals", () => {
       ],
     });
     expect(partial.items.map((i) => i.state)).toEqual(["done", "working"]);
-    const paused = editWorkGoals(partial, { revision: 3, change: { type: "pause" } })!;
+    expect(
+      editWorkGoals(partial, { revision: board.revision, change: { type: "pause" } }),
+    ).toBeNull();
+    const paused = editWorkGoals(partial, {
+      revision: partial.revision,
+      change: { type: "pause" },
+    })!;
     expect(next(paused)).toBe(paused);
-    const resumed = editWorkGoals(paused, { revision: 4, change: { type: "resume" } })!;
+    const resumed = editWorkGoals(paused, {
+      revision: paused.revision,
+      change: { type: "resume" },
+    })!;
     expect(next(resumed).items).toHaveLength(2);
     expect(workGoalInstructions(board, RunId.make("stale"))).toBe("");
   });
@@ -352,4 +445,70 @@ it("isolates a fresh context and invalidates reports and edits addressed to the 
     ).toBeNull();
     expect(decodeGoals(next)).toEqual(next);
   }
+});
+
+it("keeps the active board through compact and retains goals behind unrelated panels", () => {
+  const board = start();
+  expect(
+    startWorkGoals(board, {
+      mode: "persistent",
+      source: "user",
+      text: "/compact",
+      runId: RunId.make("compact"),
+    }),
+  ).toEqual(board);
+  const fence = (data: unknown) =>
+    "\x60\x60\x60mt-panel\n" + JSON.stringify(data) + "\n\x60\x60\x60\n";
+  const message =
+    fence(panel(board.revision, "tests passed")) +
+    Array.from({ length: 10 }, (_, i) => fence({ id: "other" + i, goal: "Other" })).join("");
+  expect(livePanelsInMessage(message).find((row) => row.id === "goals")?.tasks[0]?.id).toBe("g1");
+});
+
+it("projects and commits the same root reports beyond the tab and history limits", () => {
+  const board = start();
+  const entry = (id: string, revision = board.revision) => ({
+    role: "assistant",
+    runId: first,
+    nodeId: "root",
+    streaming: false,
+    text:
+      "\x60\x60\x60qagents-panel\n" +
+      JSON.stringify({
+        ...panel(revision, "verified"),
+        tasks: [{ id, title: id, state: "working" }],
+      }) +
+      "\n\x60\x60\x60\n",
+  });
+  const messages = [
+    entry("first"),
+    ...Array.from({ length: 250 }, () => ({ ...entry("other"), runId: "other" })),
+    { ...entry("child"), nodeId: "child" },
+    { ...entry("native"), nodeId: "native" },
+    { ...entry("tool"), nodeId: "tool" },
+    { ...entry("nested"), nodeId: "nested" },
+    { ...entry("foreign"), nodeId: "foreign" },
+    { ...entry("second"), text: entry("second").text + entry("stale", 0).text },
+  ];
+  const native = {
+    id: "native",
+    runId: first,
+    kind: "assistant_message",
+    rootNodeId: "root",
+    parentNodeId: "root",
+  };
+  const nodes = [
+    native,
+    { ...native, id: "child", kind: "subagent" },
+    { ...native, id: "tool", kind: "tool_call" },
+    { ...native, id: "nested", parentNodeId: "child" },
+    { ...native, id: "foreign", runId: "other" },
+  ];
+  for (const preview of [true, false])
+    expect(
+      goalReportForRun(messages, board, "root", preview, nodes)?.tasks.map((row) => row.id),
+    ).toEqual(["first", "native", "second"]);
+  const live = { ...entry("live"), streaming: true };
+  expect(goalReportForRun([live], board, "root")).toBeUndefined();
+  expect(goalReportForRun([live], board, "root", true)?.tasks).toHaveLength(1);
 });

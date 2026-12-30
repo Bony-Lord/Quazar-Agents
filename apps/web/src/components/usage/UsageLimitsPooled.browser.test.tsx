@@ -41,9 +41,10 @@ describe("UsageLimitsPooled ChatGPT usage card", () => {
     const providers = ["Alpha", "Beta"].map((name, index): ServerProvider => ({
       ...managedChatGpt("api-samp-" + index, name),
       driver: ProviderDriverKind.make("acpRegistry"),
-      auth: { status: "unknown", type: "apiKey" },
+      auth: { status: "unknown", type: "apiKey", email: "shared@example.test" },
       usageLimits: {
         checkedAt,
+        credentialFingerprint: "credential-" + index,
         windows: [
           {
             id: "api:samp:usd",
@@ -82,11 +83,32 @@ describe("UsageLimitsPooled ChatGPT usage card", () => {
     await using screen = await render(
       <UsageLimitsPooled presentations={presentations} now={Date.parse(checkedAt)} />,
     );
-    await expect.element(screen.getByText("$0.50 / $2.00").first()).toBeVisible();
-    await expect.element(screen.getByText("$1.50 / $2.00").first()).toBeVisible();
+    await expect.element(screen.getByText("$0.50 / $2.00")).toBeVisible();
+    await expect.element(screen.getByText("$1.50 / $2.00")).toBeVisible();
+    expect(screen.getByRole("listitem").elements()).toHaveLength(2);
     await expect.element(screen.getByText("90 / 180").first()).toBeVisible();
     await expect.element(screen.getByText("Requests · model-x").first()).toBeVisible();
   });
+  it("keeps separate workspaces and unidentified accounts with the same display name", async () => {
+    const providers = ["work", "personal", undefined, undefined].map(
+      (workspaceId, index): ServerProvider => ({
+        ...managedChatGpt("profile-" + index, "Shared name"),
+        auth: workspaceId
+          ? { status: "authenticated", email: "shared@example.test", workspaceId }
+          : { status: "unknown" },
+        usageLimits: undefined,
+      }),
+    );
+    const entry = { target: { label: "Desk" } };
+    const presentations = new Map([
+      [EnvironmentId.make("desk"), { entry, serverConfig: { providers } }],
+    ]);
+    await using screen = await render(
+      <UsageLimitsPooled presentations={presentations} now={Date.parse(checkedAt)} />,
+    );
+    expect(screen.getByRole("link", { name: "Shared name" }).elements()).toHaveLength(4);
+  });
+
   it("names the managed connections it covers", async () => {
     const presentations = new Map([
       [
@@ -142,6 +164,10 @@ describe("UsageLimitsPooled ChatGPT usage card", () => {
           ],
         },
       },
+      {
+        ...managedChatGpt("managed_alias", "duplicate mama"),
+        auth: { status: "authenticated", subscriptionSharing: true, email: "MAMA@example.test" },
+      },
       managedChatGpt("managed_smith", "smith"),
     ];
     const id = EnvironmentId.make("desk");
@@ -174,8 +200,12 @@ describe("UsageLimitsPooled ChatGPT usage card", () => {
       />,
     );
 
-    await screen.getByRole("button", { name: "Other accounts" }).click();
-    const rows = screen.getByRole("list");
+    const rows = screen.getByRole("region", { name: "Account overview" });
+    expect(rows.getByRole("listitem").elements()).toHaveLength(3);
+    await expect.element(rows.getByText("duplicate mama")).not.toBeInTheDocument();
+    await expect
+      .element(screen.getByRole("button", { name: "Other accounts" }))
+      .not.toBeInTheDocument();
     await expect.element(rows.getByText("mama", { exact: true })).toBeVisible();
     await expect.element(screen.getByText("86% left", { exact: true })).toBeVisible();
     {
@@ -203,7 +233,6 @@ describe("UsageLimitsPooled ChatGPT usage card", () => {
       .element(screen.getByText("mama quota source", { exact: true }))
       .not.toBeInTheDocument();
 
-    await screen.getByRole("button", { name: "Show usage limits for all providers" }).click();
     await expect.element(screen.getByText("OpenCode Custom")).toBeVisible();
     await expect.element(screen.getByText("Provider disabled")).toBeVisible();
     await screen.getByRole("searchbox", { name: "Search accounts" }).fill("OpenCode");

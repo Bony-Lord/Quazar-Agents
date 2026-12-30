@@ -10,6 +10,7 @@ import {
   cursorUsageWindowDetails,
   displayLimitWindows,
   activeUsageWindow,
+  usageAccountIndex,
   formatApiQuota,
   formatResetsIn,
   type LimitAccount,
@@ -31,7 +32,6 @@ import {
 import { AlertTriangleIcon, ChevronDownIcon, ExternalLinkIcon, TicketIcon } from "lucide-react";
 import {
   createContext,
-  Fragment,
   type ReactNode,
   type RefObject,
   use,
@@ -625,15 +625,31 @@ function PoolWindowCard({
   );
 }
 
-function PoolSection({ pool, now }: { readonly pool: LimitPool; readonly now: number }) {
+function PoolSection({
+  pool,
+  now,
+  listed,
+}: {
+  readonly pool: LimitPool;
+  readonly now: number;
+  readonly listed: ReadonlySet<LimitPoolMember["window"]>;
+}) {
   const color = barColor(pool.driver);
-  const windows = displayLimitWindows(pool).filter((entry) => !entry.members[0]?.window.apiQuota);
+  const windows = displayLimitWindows(pool).filter((entry) => {
+    const member = entry.members[0];
+    if (!member || member.window.apiQuota) return false;
+    // Keep aggregate views, external readings and interactive reset controls.
+    return (
+      entry.members.length > 1 || !!member.account.limits.resetCredits || !listed.has(member.window)
+    );
+  });
   const apiAccounts = pool.accounts.flatMap((account) => {
     const readings = account.limits.windows.filter(
-      (window) => window.apiQuota && activeUsageWindow(window, now),
+      (window) => window.apiQuota && !listed.has(window) && activeUsageWindow(window, now),
     );
     return readings.length ? [{ account, readings }] : [];
   });
+  if (!apiAccounts.length && !windows.length) return null;
   const label =
     apiAccounts.length && !windows.length
       ? uiText("API limits")
@@ -651,7 +667,7 @@ function PoolSection({ pool, now }: { readonly pool: LimitPool; readonly now: nu
         {label}
       </h2>
       {apiAccounts.map(({ account, readings }) => (
-        <div key={account.key} className="min-w-0 space-y-2 rounded-lg border border-border/60 p-4">
+        <div key={account.key} className="min-w-0 space-y-2 rounded-xl border px-3.5 py-3">
           <AccountName account={account} className="min-w-0 truncate text-sm font-medium" />
           <LimitWindows
             compact
@@ -691,21 +707,12 @@ type AccountLimitRow = {
   readonly provider: string;
 };
 
-function accountLimitRows(
-  presentations: Parameters<typeof collectLimitAccounts>[0],
-  includeAll = false,
-) {
-  const groups = new Map<ServerProvider["driver"], AccountLimitRow[]>();
+function accountLimitRows(presentations: Parameters<typeof collectLimitAccounts>[0]) {
+  const rows: AccountLimitRow[] = [];
   for (const [environmentId, { entry, serverConfig }] of presentations) {
     const providers = serverConfig?.providers ?? [];
     const profiles = providers.filter(
-      (provider) =>
-        provider.installed &&
-        isLimitAccountVisible(provider) &&
-        (includeAll ||
-          (provider.enabled &&
-            (provider.auth.status === "authenticated" ||
-              Boolean(provider.usageLimits?.windows.length)))),
+      (provider) => provider.installed && isLimitAccountVisible(provider),
     );
     const resolved = profiles.map((profile) => ({
       profile,
@@ -716,9 +723,8 @@ function accountLimitRows(
     );
     for (const { profile, source } of resolved) {
       if (aliases.has(profile.instanceId)) continue;
-      const group = groups.get(profile.driver) ?? [];
       const instance = serverConfig?.settings?.providerInstances[profile.instanceId];
-      group.push({
+      rows.push({
         environmentId,
         environmentLabel: entry.target.label,
         profile,
@@ -730,26 +736,40 @@ function accountLimitRows(
           providerClients.get(profile.driver)?.label ??
           String(profile.driver),
       });
-      groups.set(profile.driver, group);
     }
   }
-  return groups;
+  return rows;
 }
 
-function OtherLimitAccounts({
-  accounts,
-  now,
-  showEnvironment,
-}: {
-  readonly accounts: readonly AccountLimitRow[];
-  readonly now: number;
-  readonly showEnvironment: boolean;
-}) {
-  if (accounts.length < 2) return null;
+// Keep the actionable connection for each quota. A missing identity is never a display name match.
+function distinctAccounts(rows: readonly AccountLimitRow[]) {
+  const index = usageAccountIndex(rows.map((row) => row.source));
+  const accounts = new Map<string, AccountLimitRow>();
+  for (const row of rows) {
+    const { source, environmentId } = row;
+    const limits = source.usageLimits;
+    const unkeyedApi =
+      !limits?.credentialFingerprint &&
+      (source.auth.type === "apiKey" ||
+        source.auth.type === "api_key" ||
+        limits?.windows.some((w) => w.apiQuota));
+    const identity = unkeyedApi ? null : index.key(source);
+    const key = identity ?? JSON.stringify([environmentId, source.instanceId]);
+    const previous = accounts.get(key);
+    if (!previous || compareAccount(row, previous) > 0) accounts.set(key, row);
+  }
+  return [...accounts.values()];
+}
+
+function compareAccount(a: AccountLimitRow, b: AccountLimitRow) {
+  const score = ({ profile, source }: AccountLimitRow) =>
+    Number(profile.enabled) * 4 +
+    Number(!!source.usageLimits?.windows.length && !source.usageLimits.unavailable) * 2 +
+    Number(profile.auth.status === "authenticated");
   return (
-    <LimitDisclosure label="Other accounts">
-      <AccountLimitList accounts={accounts} now={now} showEnvironment={showEnvironment} />
-    </LimitDisclosure>
+    score(a) - score(b) ||
+    Date.parse(a.source.usageLimits?.checkedAt ?? a.source.checkedAt) -
+      Date.parse(b.source.usageLimits?.checkedAt ?? b.source.checkedAt)
   );
 }
 
@@ -996,10 +1016,14 @@ function AccountLimitList({
 }
 
 function AllProviderLimits({
-  presentations,
+  accounts,
+  total,
+  showEnvironment,
   now,
 }: {
-  readonly presentations: Parameters<typeof collectLimitAccounts>[0];
+  readonly accounts: readonly AccountLimitRow[];
+  readonly total: ReturnType<typeof forecastTotal>;
+  readonly showEnvironment: boolean;
   readonly now: number;
 }) {
   const [by, setBy] = useState<AccountGrouping>("subscription");
@@ -1007,13 +1031,12 @@ function AllProviderLimits({
   const [filter, setFilter] = useState<"all" | QuotaState>("all");
   const [sort, setSort] = useState("attention");
   const [limit, setLimit] = useState(24);
-  const rows = [...accountLimitRows(presentations, true).values()].flat().map((row) => ({
+  const rows = accounts.map((row) => ({
     ...row,
     status: accountQuotaStatus(row.profile, row.source, now),
     name: resolveProviderInstanceDisplayName(row.profile),
   }));
-  const total = forecastTotal(rows, now);
-  const [open, setOpen] = useState(rows.length > 4);
+  const [open, setOpen] = useState(true);
   const priority: Record<QuotaState, number> = {
     low: 0,
     limited: 1,
@@ -1229,7 +1252,7 @@ function AllProviderLimits({
             <summary className="cursor-pointer bg-muted/30 px-3.5 py-2 text-sm font-medium">
               {label} <span className="ms-1 text-xs text-muted-foreground">{total}</span>
             </summary>
-            <AccountLimitList accounts={items} now={now} showEnvironment={presentations.size > 1} />
+            <AccountLimitList accounts={items} now={now} showEnvironment={showEnvironment} />
           </details>
         ))}
         {count > limit ? (
@@ -1282,19 +1305,18 @@ export function UsageLimitsPooled({
 }) {
   const [segmentPopover] = useState(() => PopoverCreateHandle<SegmentPayload>());
   const segmentPopoverActions = useRef<PopoverPrimitive.Root.Actions | null>(null);
-  const accountGroups = accountLimitRows(presentations);
+  const profiles = accountLimitRows(allPresentations);
+  const accounts = distinctAccounts(profiles);
+  const listed = new Set(
+    accounts.flatMap(({ profile, source }) => accountQuotaStatus(profile, source, now).windows),
+  );
   const namesBySource = new Map<string, string>(
-    [...accountGroups.values()].flatMap((accounts) =>
-      accounts.flatMap(({ environmentId, profile, source }) =>
-        profile !== source
-          ? [
-              [
-                `${environmentId}:${source.instanceId}`,
-                resolveProviderInstanceDisplayName(profile),
-              ] as const,
-            ]
-          : [],
-      ),
+    accounts.map(
+      ({ environmentId, profile, source }) =>
+        [
+          `${environmentId}:${source.instanceId}`,
+          resolveProviderInstanceDisplayName(profile),
+        ] as const,
     ),
   );
   const pools = collectLimitPools(
@@ -1306,41 +1328,27 @@ export function UsageLimitsPooled({
   );
   const notices = collectLimitNotices(presentations);
   const externalLinks = collectExternalUsageLinks(presentations);
-  const unpooledAccountGroups = [...accountGroups].filter(
-    ([driver, accounts]) => accounts.length > 1 && !pools.some((pool) => pool.driver === driver),
-  );
   return (
-    <div className="flex flex-col gap-8">
-      {[...allPresentations.values()].some((entry) => entry.serverConfig?.providers.length) ? (
-        <AllProviderLimits presentations={allPresentations} now={now} />
-      ) : null}
-      {pools.length === 0 && notices.length === 0 && externalLinks.length === 0 ? (
+    <div className="flex flex-col gap-5">
+      <AllProviderLimits
+        accounts={accounts}
+        total={forecastTotal(profiles, now)}
+        showEnvironment={allPresentations.size > 1}
+        now={now}
+      />
+      {!accounts.length &&
+      pools.length === 0 &&
+      notices.length === 0 &&
+      externalLinks.length === 0 ? (
         <p className="text-sm text-muted-foreground">
           Accurate subscription data is not available in the selected environments yet.
         </p>
       ) : null}
       <SegmentPopoverContext value={segmentPopover}>
         {pools.map((pool) => (
-          <Fragment key={pool.driver}>
-            <PoolSection pool={pool} now={now} />
-            <OtherLimitAccounts
-              accounts={accountGroups.get(pool.driver) ?? []}
-              now={now}
-              showEnvironment={presentations.size > 1}
-            />
-          </Fragment>
+          <PoolSection key={pool.driver} pool={pool} now={now} listed={listed} />
         ))}
       </SegmentPopoverContext>
-      {unpooledAccountGroups.map(([driver, accounts]) => (
-        <section key={driver} className="flex flex-col gap-3">
-          <h2 className="text-sm font-medium">{providerClients.get(driver)?.label ?? driver}</h2>
-          <OtherLimitAccounts
-            accounts={accounts}
-            now={now}
-            showEnvironment={presentations.size > 1}
-          />
-        </section>
-      ))}
       <Popover handle={segmentPopover} actionsRef={segmentPopoverActions}>
         {({ payload }) =>
           payload ? (

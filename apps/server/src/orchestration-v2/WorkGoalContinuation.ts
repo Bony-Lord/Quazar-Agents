@@ -8,7 +8,7 @@ import {
   type ThreadId,
   type WorkGoals,
 } from "@t3tools/contracts";
-import { livePanelsInMessage, mergeGoalReports, type LivePanel } from "@t3tools/shared/livePanel";
+import { goalReportForRun } from "@t3tools/shared/livePanel";
 import {
   latestExecutedRun,
   latestRootProviderFailure,
@@ -71,6 +71,28 @@ export function makeWorkGoalContinuation<E, F>(dependencies: {
     let board = current;
     if (board.state === "tracking") {
       if (!latest || latest.id !== board.runId) return yield* write(thread, pauseWorkGoals(board));
+      const { messages } = yield* store.getThreadRecords(threadId, ["messages"], {
+        messageRoles: ["assistant"],
+        messageRunIds: [latest.id],
+      });
+      // Fetch only potential panel authors. A long run can contain thousands of tool nodes.
+      const nodeIds = messages.flatMap((message) =>
+        message.nodeId !== null &&
+        message.nodeId !== latest.rootNodeId &&
+        message.text.includes("-panel")
+          ? [message.nodeId]
+          : [],
+      );
+      const nodes = nodeIds.length
+        ? (yield* store.getThreadRecords(threadId, ["nodes"], { nodeIds })).nodes
+        : [];
+      const report = goalReportForRun(messages, current, latest.rootNodeId, false, nodes);
+      // A failure may follow several complete updates. Preserve their evidence,
+      // but never consume a pending request or auto-continue on an error.
+      if (report && latest.status !== "completed") {
+        const progress = finishWorkGoals(board, report);
+        board = { ...board, items: progress.items, next: progress.next ?? board.next };
+      }
       if (latest.status === "failed") {
         const { turnItems } = yield* store.getThreadRecords(threadId, ["turnItems"], {
           turnItemTypes: ["error"],
@@ -86,21 +108,6 @@ export function makeWorkGoalContinuation<E, F>(dependencies: {
         });
       }
       if (latest.status !== "completed") return yield* write(thread, pauseWorkGoals(board));
-      const { messages } = yield* store.getThreadRecords(threadId, ["messages"], {
-        messageRoles: ["assistant"],
-        messageRunIds: [latest.id],
-      });
-      const report = messages
-        .filter(
-          (message) =>
-            message.role === "assistant" &&
-            message.runId === latest.id &&
-            !message.streaming &&
-            (message.nodeId === null || message.nodeId === latest.rootNodeId),
-        )
-        .flatMap((message) => livePanelsInMessage(message.text))
-        .filter((panel) => panel.id === "goals" && panel.revision === current.revision)
-        .reduce<LivePanel | undefined>(mergeGoalReports, undefined);
       board = finishWorkGoals(board, report);
       yield* write(thread, board);
     }

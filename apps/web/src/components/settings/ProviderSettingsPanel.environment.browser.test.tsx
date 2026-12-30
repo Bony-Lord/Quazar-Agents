@@ -299,6 +299,23 @@ describe("EnvironmentProviderSettings routing", () => {
     expect(state.updateSettings).not.toHaveBeenCalled();
   });
 
+  it("forgets a built-in account instead of restoring its implicit default", async () => {
+    await setup();
+    state.settings = {
+      ...DEFAULT_UNIFIED_SETTINGS,
+      providerInstances: { [codexId]: { driver: ProviderDriverKind.make("codex"), enabled: true } },
+    };
+    await using _screen = await render(panel());
+    await userEvent.click(select("Codex"));
+    state.confirm.mockResolvedValue(true);
+    await userEvent.click(deleteButton());
+    expect(state.mutateProviderInstance).toHaveBeenLastCalledWith({
+      operation: "forgetDefault",
+      instanceId: codexId,
+      driver: "codex",
+    });
+  });
+
   it("deletes and resets provider configuration without erasing shared preferences", async () => {
     await setup();
     state.settings = {

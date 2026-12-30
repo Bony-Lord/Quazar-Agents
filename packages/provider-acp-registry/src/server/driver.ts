@@ -791,6 +791,16 @@ export const AcpRegistryDriver: ProviderDriver<AcpRegistrySettings, AcpRegistryD
                         detail: "Не удалось обновить каталог API. Прежний список сохранён.",
                       }),
                   });
+                  // A fresh authenticated catalog read lets the user retry a stale
+                  // SAMP session. It does not prove that inference is available.
+                  if (
+                    service === "samp" &&
+                    !fixedCatalog?.length &&
+                    revision === before &&
+                    authState === "unauthenticated" &&
+                    discovered.size
+                  )
+                    authState = "unknown";
                   // An answer received while checking the catalog is newer than its metadata.
                   for (const [slug, status] of access) {
                     if (

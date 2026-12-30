@@ -96,7 +96,7 @@ export function parseLivePanel(source: string): LivePanel | null {
 }
 
 /** A report may contain only changes. Merge them within this run's revision. */
-export function mergeGoalReports(earlier: LivePanel | undefined, latest: LivePanel) {
+function mergeGoalReports(earlier: LivePanel | undefined, latest: LivePanel) {
   if (
     !earlier ||
     earlier.id !== "goals" ||
@@ -115,7 +115,7 @@ export function mergeGoalReports(earlier: LivePanel | undefined, latest: LivePan
 
 // A single pass through complete top-level fences. Ignore quoted examples and fences
 // inside other code blocks. Only assistant messages are candidates at the call sites.
-export function livePanelsInMessage(text: string): LivePanel[] {
+export function livePanelsInMessage(text: string, goalRevision?: number): LivePanel[] {
   if (!text.includes("qagents-panel") && !text.includes("mt-panel")) return [];
   const panels = new Map<string, LivePanel>();
   const lines = /^ {0,3}(\x60{3,}|~{3,})([^\r\n]*)/gm;
@@ -132,17 +132,92 @@ export function livePanelsInMessage(text: string): LivePanel[] {
     } else if (marker.startsWith(open.marker) && !label) {
       if (open.panel && match.index - open.from <= MAX_PANEL_LENGTH) {
         const panel = parseLivePanel(text.slice(open.from, match.index));
-        if (panel) {
+        if (
+          panel &&
+          (panel.id !== "goals" || goalRevision === undefined || panel.revision === goalRevision)
+        ) {
           const merged = mergeGoalReports(panels.get(panel.id), panel);
           panels.delete(panel.id);
           panels.set(panel.id, merged);
-          if (panels.size > 8) panels.delete(panels.keys().next().value!);
+          if (panels.size > 8) {
+            for (const id of panels.keys())
+              if (id !== "goals") {
+                panels.delete(id);
+                break;
+              }
+          }
         }
       }
       open = undefined;
     }
   }
   return [...panels.values()];
+}
+
+// Read the same root-run reports in the same order for live preview and commit.
+// The visual tab limit and transcript preview window must not truncate the board.
+type ReportMessage = {
+  readonly role: string;
+  readonly text: string;
+  readonly runId: string | null;
+  readonly nodeId: string | null;
+  readonly streaming: boolean;
+};
+type ReportNode = {
+  readonly id: string;
+  readonly kind: string;
+  readonly runId: string | null;
+  readonly parentNodeId: string | null;
+  readonly rootNodeId: string;
+};
+const reportCache = new WeakMap<
+  ReportMessage,
+  { revision: number; panel: LivePanel | undefined }
+>();
+export function goalReportForRun(
+  messages: readonly ReportMessage[],
+  board: { readonly runId: string | null; readonly revision: number },
+  rootNodeId: string | null | undefined,
+  preview = false,
+  nodes: readonly ReportNode[] = [],
+): LivePanel | undefined {
+  if (!board.runId) return undefined;
+  // Providers such as Codex give each assistant message its own execution node.
+  // Sharing the run or root alone does not establish that the main agent wrote it.
+  const directMessages = new Set<string>();
+  if (rootNodeId) {
+    for (const node of nodes) {
+      if (
+        node.runId === board.runId &&
+        node.kind === "assistant_message" &&
+        node.parentNodeId === rootNodeId &&
+        node.rootNodeId === rootNodeId
+      )
+        directMessages.add(node.id);
+    }
+  }
+  let report: LivePanel | undefined;
+  for (const message of messages) {
+    if (
+      message.role !== "assistant" ||
+      message.runId !== board.runId ||
+      (message.nodeId !== null &&
+        message.nodeId !== rootNodeId &&
+        !directMessages.has(message.nodeId)) ||
+      (message.streaming && !preview)
+    )
+      continue;
+    let cached = reportCache.get(message);
+    if (!cached || cached.revision !== board.revision) {
+      cached = {
+        revision: board.revision,
+        panel: livePanelsInMessage(message.text, board.revision).find((p) => p.id === "goals"),
+      };
+      reportCache.set(message, cached);
+    }
+    if (cached.panel) report = mergeGoalReports(report, cached.panel);
+  }
+  return report;
 }
 
 export function workProgress(tasks: LivePanel["tasks"]): number | null {

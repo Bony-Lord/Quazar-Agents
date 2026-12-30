@@ -68,7 +68,66 @@ export async function readWebPrivacy(root) {
   );
 }
 
-export async function configureWebSites(input, base) {
+export const webSiteUrls = {
+  chatgpt: "https://chatgpt.com/",
+  gemini: "https://gemini.google.com/app",
+  qwen: "https://chat.qwen.ai/",
+  deepseek: "https://chat.deepseek.com/",
+  glm: "https://chat.z.ai/",
+  grok: "https://grok.com/",
+};
+const builtins = Object.keys(webSiteUrls);
+const marker = (root, site) => NodePath.join(root, site + ".account");
+
+// Opening the interactive guest reserves a login even when the editor saves no layout.
+// Never infer occupancy from a background request or from a partition created by cleanup.
+export async function markWebAccount(site, root) {
+  if (!builtins.includes(site)) return; // A custom site's listing already reserves it.
+  await NodeFSP.mkdir(root, { recursive: true, mode: 0o700 });
+  await NodeFSP.writeFile(marker(root, site), "", { mode: 0o600 });
+}
+
+async function occupiedSites(root) {
+  const names = await NodeFSP.readdir(root).catch((error) => {
+    if (error.code === "ENOENT") return [];
+    throw error;
+  });
+  const result = names
+    .filter((name) => name.endsWith(suffix))
+    .map((name) => name.slice(0, -suffix.length))
+    .filter((id) => customId.test(id));
+  for (const site of builtins) {
+    if (names.includes(site + ".account")) result.push(site);
+    else if (names.includes(site)) {
+      // Older Playwright profiles can have a saved login without a layout.
+      const files = await NodeFSP.readdir(NodePath.join(root, site));
+      if (files.includes("layout-v1.json") || files.includes("browser")) result.push(site);
+    }
+  }
+  return result;
+}
+
+async function removeEmptyDirectory(dir) {
+  await NodeFSP.rmdir(dir).catch((error) => {
+    if (!["ENOENT", "ENOTEMPTY", "EEXIST"].includes(error.code)) throw error;
+  });
+}
+
+// Old standalone Web AI kept a dedicated Chromium user-data directory per
+// site. Reject redirects outside this exact path before clearing any data.
+async function checkWebDirectory(base, dir) {
+  const resolved = await NodeFSP.realpath(dir).catch((error) => {
+    if (error.code === "ENOENT") return null;
+    throw error;
+  });
+  if (!resolved) return false;
+  const relative = NodePath.relative(base, dir);
+  if (NodePath.relative(await NodeFSP.realpath(base), resolved) !== relative)
+    throw Error("Путь к данным веб-чата изменён. Проверьте профиль.");
+  return true;
+}
+
+export async function configureWebSites(input, base, clearSession) {
   const root = webProfileRoot(input.profileId, base);
   let selected;
   if (input.mode === "privacy") {
@@ -79,6 +138,15 @@ export async function configureWebSites(input, base) {
     } else await NodeFSP.rm(file, { force: true });
   } else if (input.mode === "addSite") {
     const entry = siteDefinition(input);
+    // A different start path on the same origin must not create another login slot.
+    const origin = new URL(entry.url).origin;
+    const duplicate =
+      Object.values(webSiteUrls).some((url) => new URL(url).origin === origin) ||
+      Object.values(await readWebSites(root)).some(
+        (other) => other.id !== entry.id && new URL(other.url).origin === origin,
+      );
+    if (duplicate)
+      throw Error("Для этого сайта уже есть аккаунт. Выберите его и добавьте аккаунт.");
     selected = entry.id;
     await NodeFSP.mkdir(root, { recursive: true, mode: 0o700 });
     const filename = siteFile(root, entry.id);
@@ -89,10 +157,35 @@ export async function configureWebSites(input, base) {
     } finally {
       await NodeFSP.rm(temp, { force: true });
     }
-  } else if (input.mode === "removeSite") {
-    if (!customId.test(input.site)) throw Error("Встроенный веб-чат нельзя убрать.");
-    // Removing a listing must not delete sign-ins, layouts or conversation history.
-    await NodeFSP.rm(siteFile(root, input.site), { force: true });
+  } else if (input.mode === "removeSite" || input.mode === "removeProfile") {
+    const occupied = await occupiedSites(root);
+    if (input.mode === "removeSite" && !occupied.includes(input.site))
+      throw Error("Нет такого аккаунта в профиле.");
+    const targets =
+      input.mode === "removeProfile" ? [...new Set([...builtins, ...occupied])] : [input.site];
+    const profiles = webProfileRoot("web-ai", base);
+    const browsers = [];
+    await checkWebDirectory(profiles, root);
+    for (const id of targets) {
+      const dir = NodePath.join(root, id);
+      const browser = NodePath.join(dir, "browser");
+      if ((await checkWebDirectory(profiles, dir)) && (await checkWebDirectory(profiles, browser)))
+        browsers.push(browser);
+    }
+    // Clear the exact partitions before dropping their only reference. Do not remove
+    // the base recursively: it also contains other accounts and conversation data.
+    for (const id of targets) await clearSession?.(id);
+    for (const browser of browsers) await NodeFSP.rm(browser, { recursive: true, force: true });
+    for (const id of targets) {
+      const dir = NodePath.join(root, id);
+      await NodeFSP.rm(NodePath.join(dir, "layout-v1.json"), { force: true });
+      await removeEmptyDirectory(dir);
+      await NodeFSP.rm(customId.test(id) ? siteFile(root, id) : marker(root, id), { force: true });
+    }
+    if (!(await occupiedSites(root)).length) {
+      await NodeFSP.rm(NodePath.join(root, "remember-login"), { force: true });
+      await removeEmptyDirectory(root);
+    }
   } else if (input.mode !== "sites") throw Error("Неизвестная команда веб-чата.");
   const sites = [];
   for (const entry of Object.values(await readWebSites(root))) {
@@ -101,6 +194,7 @@ export async function configureWebSites(input, base) {
   }
   return {
     changed: input.mode !== "sites",
+    occupied: await occupiedSites(root),
     ...((await readWebPrivacy(root)) ? { remember: true } : {}),
     sites,
     ...(selected ? { selected } : {}),

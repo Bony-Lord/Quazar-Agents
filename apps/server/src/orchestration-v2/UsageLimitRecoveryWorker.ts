@@ -7,8 +7,12 @@ import * as Option from "effect/Option";
 import { resolveAgentWorkModes } from "@t3tools/shared/agentWorkProfiles";
 import { usageAccountIndex } from "@t3tools/shared/usageLimits";
 import { holdsGoalRecovery } from "@t3tools/shared/workGoals";
-import { availableAccountForModel } from "@t3tools/shared/providerAccountControl";
-import { isSmartModel, selectSmartModel } from "@t3tools/shared/smartModelRouting";
+import {
+  MAX_QUOTA_RECOVERY_LOGINS,
+  recoveryAccountPlan,
+  recoveryModel,
+} from "@t3tools/shared/providerAccountControl";
+import { isSmartModel, smartModelPlan } from "@t3tools/shared/smartModelRouting";
 import { resolveProjectProviderInstanceEnabled } from "@t3tools/contracts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import type { OrchestrationV2DomainEvent } from "@t3tools/contracts";
@@ -102,8 +106,17 @@ const makeSweep = Effect.gen(function* () {
   const orchestrator = yield* Orchestrator.OrchestratorV2;
   const settings = yield* ServerSettings.ServerSettingsService;
   const providerRegistry = yield* Effect.serviceOption(ProviderRegistry.ProviderRegistry);
-  // Never cycle through a login again after it failed; a real user message starts a new chain.
-  const attempted = new Map<string, Set<string>>();
+  // The projection owns the chain of failed logins. These guards cover only the gap
+  // between dispatching a continuation and seeing its run in the read model.
+  const switches = new Map<
+    string,
+    {
+      runId: string;
+      sent: boolean;
+      rejected: Set<string>;
+      refreshed: Set<string>;
+    }
+  >();
   const due = DueHint.make();
   yield* forkParked(
     Stream.runForEach(orchestrator.streamDomainEvents, (event) =>
@@ -113,7 +126,7 @@ const makeSweep = Effect.gen(function* () {
           event.payload.type === "user_message" &&
           event.payload.createdBy === "user"
         )
-          attempted.delete(event.threadId);
+          switches.delete(event.threadId);
         if (affectsLimitRecovery(event)) yield* due.invalidate;
       }),
     ),
@@ -143,6 +156,8 @@ const makeSweep = Effect.gen(function* () {
       snooze: preferences.snoozeLimitedThreads,
     });
     let acted = false;
+    // A provider probe may start a CLI. Keep probes bounded even for many failed threads.
+    const refreshedThisSweep = new Set<string>();
     for (const thread of candidates) {
       if (holdsGoalRecovery(thread.workGoals, thread.latestRunId)) continue;
       const persistent =
@@ -167,12 +182,24 @@ const makeSweep = Effect.gen(function* () {
           (shell.snoozedUntil == null || DateTime.toEpochMillis(shell.snoozedUntil) <= nowMs) &&
           shell.pendingRuntimeRequest === null
         ) {
+          let guard = switches.get(thread.id);
+          if (guard?.runId !== shell.latestRunId) {
+            if (switches.size >= 1000) switches.delete(switches.keys().next().value!);
+            guard = {
+              runId: shell.latestRunId,
+              sent: false,
+              rejected: new Set(),
+              refreshed: new Set(),
+            };
+            switches.set(thread.id, guard);
+          }
+          if (guard.sent) continue;
           const providers = yield* providerRegistry.value.getProviders;
           const failedId = thread.attemptedInstanceIds?.[0] ?? shell.modelSelection.instanceId;
           const current = providers.find((provider) => provider.instanceId === failedId);
-          const tried = attempted.get(thread.id) ?? new Set<string>();
-          for (const id of thread.attemptedInstanceIds ?? [failedId]) tried.add(id);
-          const excluded = new Set(tried);
+          const tried = new Set(thread.attemptedInstanceIds);
+          tried.add(failedId);
+          const excluded = new Set([...tried, ...guard.rejected]);
           if (shell.lastErrorClass === "usage_limit") {
             const accounts = usageAccountIndex(providers);
             for (const provider of providers) {
@@ -181,29 +208,32 @@ const makeSweep = Effect.gen(function* () {
               }
             }
           }
-          const maySwitch = tried.size < 4 && (thread.attemptedInstanceIds?.length ?? 0) < 4;
-          if (attempted.size > 1000) attempted.delete(attempted.keys().next().value!);
-          attempted.set(thread.id, tried);
+          const maxAttempts =
+            shell.lastErrorClass === "usage_limit" ? MAX_QUOTA_RECOVERY_LOGINS : 4;
+          const maySwitch = (thread.attemptedInstanceIds?.length ?? 1) < maxAttempts;
           const automatic = isSmartModel(shell.modelSelection.model);
-          const alternateAccount =
-            maySwitch && !automatic && current
-              ? availableAccountForModel(
+          const model =
+            current && recoveryModel(current, shell.modelSelection.model, thread.failedModel);
+          const plan =
+            maySwitch && !automatic && current && model
+              ? recoveryAccountPlan(
                   current,
                   providers,
                   preferences.providerInstances,
-                  shell.modelSelection.model,
+                  model,
                   nowMs,
                   excluded,
                   { settings: preferences, projectId: shell.projectId },
                 )
               : undefined;
+          const alternateAccount = plan?.account;
           const request =
             automatic && maySwitch && thread.recoveryOriginRunId
               ? yield* projections.getRunMessage(thread.id, thread.recoveryOriginRunId)
               : undefined;
-          const target =
+          const routing =
             automatic && maySwitch
-              ? selectSmartModel({
+              ? smartModelPlan({
                   requested: shell.modelSelection,
                   providers: providers.filter((provider) => !excluded.has(provider.instanceId)),
                   settings: preferences,
@@ -211,18 +241,53 @@ const makeSweep = Effect.gen(function* () {
                   text: request?.text ?? shell.title,
                   images: request?.attachments.some((a) => a.type === "image"),
                   now: nowMs,
-                })?.selection
-              : alternateAccount && {
+                  requireCodexAllowance: shell.lastErrorClass === "usage_limit",
+                })
+              : undefined;
+          const target = routing
+            ? routing.route?.selection
+            : alternateAccount && model
+              ? {
                   ...shell.modelSelection,
                   instanceId: alternateAccount.instanceId,
-                };
+                  model,
+                }
+              : undefined;
+          const refreshIds = plan?.refreshIds ?? routing?.refreshIds;
+          if (refreshIds && !target) {
+            const stale = [...refreshIds].filter((id) => !guard.refreshed.has(id));
+            if (stale.length > 0) {
+              const registry = providerRegistry.value;
+              for (const id of stale) {
+                if (refreshedThisSweep.has(id)) guard.refreshed.add(id);
+              }
+              const batch = stale
+                .filter((id) => !refreshedThisSweep.has(id))
+                .slice(0, Math.max(0, 2 - refreshedThisSweep.size));
+              for (const id of batch) {
+                guard.refreshed.add(id);
+                refreshedThisSweep.add(id);
+              }
+              yield* Effect.forEach(
+                batch,
+                (id) =>
+                  registry
+                    .refreshInstance(id)
+                    .pipe(Effect.timeoutOption("12 seconds"), Effect.ignoreCause({ log: true })),
+                { concurrency: 2, discard: true },
+              );
+              // Re-read the run, user settings and measured allowances on the next
+              // sweep. A stop, new message or account removal can race with the probe.
+              acted = true;
+              continue;
+            }
+          }
           if (
             target &&
             resolveProjectProviderInstanceEnabled(preferences, shell.projectId, target.instanceId)
           ) {
-            tried.add(target.instanceId);
             const identity = `limit-switch:${thread.id}:${shell.latestRunId}:${target.instanceId}`;
-            yield* threads
+            const dispatched = yield* threads
               .dispatch({
                 type: "message.dispatch",
                 commandId: CommandId.make(identity),
@@ -237,13 +302,24 @@ const makeSweep = Effect.gen(function* () {
                 creationSource: "server",
               })
               .pipe(
+                Effect.as(true),
+                Effect.catchIf(
+                  (error) =>
+                    error._tag === "ThreadManagementProviderInstanceDisabledError" ||
+                    (error._tag === "OrchestratorDispatchError" &&
+                      error.cause === Orchestrator.RECOVERY_ACCOUNT_UNAVAILABLE),
+                  () => Effect.succeed(false),
+                ),
                 Effect.catchCause((cause) =>
                   Effect.logWarning("usage-limit.account-switch.failed", {
                     threadId: thread.id,
                     cause,
-                  }),
+                  }).pipe(Effect.as(true)),
                 ),
               );
+            // Only a definitive rejection before dispatch permits another target.
+            if (dispatched) guard.sent = true;
+            else guard.rejected.add(target.instanceId);
             acted = true;
             continue;
           }

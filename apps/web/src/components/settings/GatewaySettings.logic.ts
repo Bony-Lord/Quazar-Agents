@@ -108,7 +108,7 @@ export function accountTemplate(
   if (!choice) return undefined;
   const defaults = apiDefaults(choice);
   let url: string = defaults.url;
-  if (choice === "loopback" || choice === "custom") {
+  if (choice === "loopback" || choice === "custom" || choice === "cliproxy") {
     const value = config?.directChat?.baseUrl ?? defaults.url;
     if (typeof value !== "string") return undefined;
     const normalized = normalizeGatewayBaseUrl(value, choice === "custom");
@@ -186,7 +186,9 @@ export function apiConnection(input: {
   const apiKey = input.apiKey.trim();
   if (choice !== "loopback" && !apiKey) return undefined;
   const url =
-    choice === "custom" || choice === "loopback" ? input.url.trim() : apiDefaults(choice).url;
+    choice === "custom" || choice === "loopback" || choice === "cliproxy"
+      ? input.url.trim()
+      : apiDefaults(choice).url;
   const models = input.models.trim();
   if (!url) return undefined;
   const displayName =

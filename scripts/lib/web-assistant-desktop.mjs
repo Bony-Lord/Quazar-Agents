@@ -6,7 +6,7 @@ import {
   saveLayout,
   webProfileRoot,
 } from "./web-assistant-layout.mjs";
-import { readWebPrivacy } from "./web-assistant-sites.mjs";
+import { markWebAccount, readWebPrivacy } from "./web-assistant-sites.mjs";
 import { resolveWebSite, runConfiguredWebAssistant } from "./web-assistant-runner.mjs";
 import { openWebStudio } from "./web-assistant-studio.mjs";
 import { discoverWebLayout, builtInWebLayout } from "./web-assistant-discovery.mjs";
@@ -117,6 +117,9 @@ export async function runDesktopWebChat(request, createGuest, signal, base) {
       root,
       open,
       beforeMount: async (page) => {
+        // A failed navigation must not consume a login slot. Redirects to a
+        // sign-in page do count, even before a layout can be discovered.
+        await markWebAccount(site, root);
         if (mode === "open") await discover(page).catch((error) => request.onDiagnostic?.(error));
       },
     });

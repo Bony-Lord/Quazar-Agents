@@ -12,7 +12,7 @@ import {
   validateLayout,
 } from "./web-assistant-layout.mjs";
 import { sites, runConfiguredWebAssistant, webConversationUrl } from "./web-assistant-runner.mjs";
-import { configureWebSites, readWebSites } from "./web-assistant-sites.mjs";
+import { configureWebSites, markWebAccount, readWebSites } from "./web-assistant-sites.mjs";
 const assert = NodeAssert.default;
 const { test } = NodeTest;
 const { mkdtemp, rm } = NodeFSP;
@@ -44,6 +44,7 @@ test("custom sites stay in one profile, require a mapping and cannot replace bui
   const save = (url, name = "") =>
     configureWebSites({ mode: "addSite", url, name, profileId: profile }, root);
   for (const url of [
+    "https://chatgpt.com/other",
     "http://chat.example",
     "file:///test",
     "javascript:alert(1)",
@@ -62,6 +63,7 @@ test("custom sites stay in one profile, require a mapping and cannot replace bui
     { id, name: "chat.example", url: "https://chat.example/app", mapped: false },
   ]);
   assert.deepEqual(await readWebSites(root), {});
+  await assert.rejects(save("https://chat.example/other"));
   const renamed = await save("https://chat.example/app", "My AI");
   assert.equal(renamed.sites.length, 1);
   assert.equal(renamed.selected, id);
@@ -89,7 +91,7 @@ test("custom sites stay in one profile, require a mapping and cannot replace bui
   await configureWebSites({ mode: "removeSite", site: id, profileId: profile }, root);
   assert.deepEqual(await readWebSites(account), {});
   await assert.rejects(runConfiguredWebAssistant(id, "removed", { root: account }));
-  assert.equal((await save(url)).sites[0].mapped, true);
+  assert.equal((await save(url)).sites[0].mapped, false);
 });
 
 test("separates saved logins and model choices, resetting only one profile", async (t) => {
@@ -154,4 +156,67 @@ test("waits for the configured done marker even when the stop button blinks", ()
   for (const ms of [0, 350, 700, 1100])
     assert.equal(busyOnly({ ...partial, sawBusy: true }, ms), null);
   assert.deepEqual(busyOnly({ ...partial, sawBusy: true }, 2100), { answer: "partial" });
+});
+
+test("interactive logins reserve a slot without a saved layout and cleanup stays local", async (t) => {
+  const base = await mkdtemp(join(tmpdir(), "qa-slots-"));
+  t.after(() => rm(base, { recursive: true, force: true }));
+  const profileId = "web-ai-2";
+  const root = webProfileRoot(profileId, base);
+  const cleared = [];
+  const configure = (mode, site) =>
+    configureWebSites({ mode, profileId, site }, base, async (id) => cleared.push(id));
+  await markWebAccount("chatgpt", base);
+  await markWebAccount("chatgpt", root);
+  await markWebAccount("chatgpt", root);
+  await markWebAccount("gemini", root);
+  assert.deepEqual((await configure("sites")).occupied, ["chatgpt", "gemini"]);
+  await assert.rejects(
+    configureWebSites({ mode: "removeSite", profileId, site: "chatgpt" }, base, async () => {
+      throw Error("cannot clear");
+    }),
+  );
+  assert.deepEqual((await configure("sites")).occupied, ["chatgpt", "gemini"]);
+  assert.deepEqual((await configure("removeSite", "chatgpt")).occupied, ["gemini"]);
+  assert.deepEqual(cleared, ["chatgpt"]);
+  await assert.rejects(configure("removeSite", "../accounts"));
+  await configure("removeSite", "gemini");
+  await assert.rejects(NodeFSP.stat(root), { code: "ENOENT" });
+  assert.deepEqual(
+    (await configureWebSites({ mode: "sites", profileId: "web-ai" }, base)).occupied,
+    ["chatgpt"],
+  );
+  await markWebAccount("glm", root);
+  await configureWebSites({ mode: "removeProfile", profileId: "web-ai" }, base);
+  assert.deepEqual((await configure("sites")).occupied, ["glm"]);
+});
+
+test("removes a legacy browser login but preserves chats and other site logins", async (t) => {
+  const base = await mkdtemp(join(tmpdir(), "qa-legacy-web-"));
+  t.after(() => rm(base, { recursive: true, force: true }));
+  const profileId = "web-ai-2";
+  const root = webProfileRoot(profileId, base);
+  const settings = (mode, site) => configureWebSites({ mode, profileId, site }, base);
+  for (const dir of ["chatgpt/browser", "gemini/browser", "sessions"]) {
+    await NodeFSP.mkdir(join(root, dir), { recursive: true });
+    await NodeFSP.writeFile(join(root, dir, "data"), "saved");
+  }
+  assert.deepEqual((await settings("sites")).occupied, ["chatgpt", "gemini"]);
+  assert.deepEqual((await settings("removeSite", "chatgpt")).occupied, ["gemini"]);
+  await assert.rejects(NodeFSP.stat(join(root, "chatgpt")), { code: "ENOENT" });
+  assert.equal(await NodeFSP.readFile(join(root, "gemini/browser/data"), "utf8"), "saved");
+  await settings("removeProfile");
+  assert.equal(await NodeFSP.readFile(join(root, "sessions/data"), "utf8"), "saved");
+});
+
+test("does not clear another site's browser through a redirected directory", async (t) => {
+  const base = await mkdtemp(join(tmpdir(), "qa-linked-web-"));
+  t.after(() => rm(base, { recursive: true, force: true }));
+  const browser = join(base, "gemini/browser");
+  await NodeFSP.mkdir(browser, { recursive: true });
+  await NodeFSP.mkdir(join(base, "chatgpt"));
+  await NodeFSP.symlink(browser, join(base, "chatgpt/browser"), "junction");
+  const request = { mode: "removeSite", profileId: "web-ai", site: "chatgpt" };
+  await assert.rejects(configureWebSites(request, base), /Путь к данным/);
+  assert.ok((await NodeFSP.stat(browser)).isDirectory());
 });

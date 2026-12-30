@@ -54,7 +54,7 @@ function ConnectionForm({
   const [apiKey, setApiKey] = useState("");
   const [models, setModels] = useState(template?.models ?? defaults.models);
   const [newId, setNewId] = useState(() => randomUUID());
-  const editable = choice === "custom" || choice === "loopback";
+  const editable = choice === "custom" || choice === "loopback" || choice === "cliproxy";
   const switchAccount = (id: string) => {
     const account = existing.find((item) => item.id === id);
     setSelected(id);

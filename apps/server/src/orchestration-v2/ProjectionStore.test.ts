@@ -8380,6 +8380,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
       })).find((row) => row.id === threadId);
       assert.deepEqual(pendingSwitch?.attemptedInstanceIds, [original.providerInstanceId]);
       assert.equal(pendingSwitch?.recoveryOriginRunId, original.id);
+      assert.equal(pendingSwitch?.failedModel, original.modelSelection.model);
       yield* store.apply({
         id: EventId.make("event:limit-shell:known-reset"),
         type: "turn-item.updated",

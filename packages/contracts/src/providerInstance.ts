@@ -26,7 +26,8 @@ export function isWebChatInstance(id: string | null | undefined) {
   return (
     id === "web-ai" ||
     (typeof id === "string" &&
-      /^web-ai-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/u.test(id))
+      (/^web-ai-(?:[2-9]|[1-9]\d{1,5})$/u.test(id) ||
+        /^web-ai-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/u.test(id)))
   );
 }
 
@@ -137,6 +138,11 @@ export const ProviderInstanceMutation = Schema.Union([
     operation: Schema.Literal("upsert"),
     instanceId: ProviderInstanceId,
     instance: ProviderInstanceConfig,
+  }),
+  Schema.Struct({
+    operation: Schema.Literal("forgetDefault"),
+    instanceId: ProviderInstanceId,
+    driver: ProviderDriverKind,
   }),
   Schema.Struct({
     operation: Schema.Literals(["remove", "restoreHidden", "removeHidden"]),

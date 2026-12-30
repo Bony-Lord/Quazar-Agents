@@ -8,7 +8,12 @@ import {
   type OrchestrationV2Run as Run,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
-import { requestContinuity, requestRunIds } from "./requestContinuity.ts";
+import {
+  checkpointRuns,
+  compactionCheckpoint,
+  requestContinuity,
+  requestRunIds,
+} from "./requestContinuity.ts";
 
 const thread = { id: ThreadId.make("current"), lineage: { relationshipToParent: null } } as Thread;
 function run(ordinal: number, patch: Partial<Run> = {}): Run {
@@ -168,5 +173,39 @@ describe("unfinished requests after a restart", () => {
     expect(value).toContain("и Linux 🪐");
     expect(value).not.toMatch(/Private|<\/mt_work_profile>|[\uD800-\uDFFF]/u);
     expect(value.length).toBeLessThan(1600);
+  });
+});
+
+describe("post-compact checkpoint", () => {
+  const compact = user(4, "/compact", { attachments: [] });
+  const before = run(3, { status: "completed", freshContext: true });
+  const history = [run(1), before, run(4, { status: "completed" })];
+  it("restores a bounded checkpoint once and excludes old scope, subagents, credentials and partial text", () => {
+    const selected = checkpointRuns(thread, history, [compact], current, resume);
+    expect(selected).toEqual([before]);
+    const context = compactionCheckpoint(selected, [
+      user(1, "OLD SCOPE"),
+      user(3, "Проверить сборку token=hidden"),
+      user(3, "Готова ветка, остался тест", { role: "assistant", nodeId: null }),
+      user(3, "STREAM", { role: "assistant", nodeId: null, streaming: true }),
+      user(3, "CHILD", { role: "assistant", nodeId: "child" as Message["nodeId"] }),
+    ]);
+    expect(context).toContain("Проверить сборку");
+    expect(context).toContain("остался тест");
+    expect(context).not.toMatch(/hidden|STREAM|CHILD|OLD SCOPE/);
+    expect(
+      checkpointRuns(
+        thread,
+        [...history, run(5, { status: "completed" })],
+        [compact],
+        run(6),
+        user(6, "дальше"),
+      ),
+    ).toEqual([]);
+    expect(
+      checkpointRuns(thread, history, [compact], { ...current, freshContext: true }, resume),
+    ).toEqual([]);
+    expect(checkpointRuns(thread, history, [compact], current, user(5, "отмени"))).toEqual([]);
+    expect(compactionCheckpoint(selected, [user(3, "prepare"), user(3, "стоп")])).toBe("");
   });
 });

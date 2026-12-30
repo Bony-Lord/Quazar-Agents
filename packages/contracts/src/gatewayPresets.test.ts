@@ -120,3 +120,18 @@ it("keeps SAMP account keys separate, uses the direct client and never opts unkn
     false,
   );
 });
+
+it("isolates authenticated CLIProxyAPI accounts and only accepts loopback endpoints", () => {
+  const input = { ...remote, serviceId: "cliproxy", direct: true, baseUrl: "" } as const;
+  const result = buildGatewayConnectionPlan(input);
+  expect(result.ok).toBe(true);
+  if (!result.ok) return;
+  expect(result.plan.endpoint.baseUrl).toBe("http://127.0.0.1:8317/v1");
+  expect(result.plan.providerInstanceId).toBe("api-cliproxy");
+  expect(result.plan.noBilling).toBe(false);
+  expect(result.plan.providerInstance.routingRole).toBe("excluded");
+  expect(JSON.stringify(result.plan.providerInstance.config)).not.toContain(input.apiKey);
+  for (const baseUrl of ["https://example.org", "http://localhost.evil", "http://user@localhost"])
+    expect(buildGatewayConnectionPlan({ ...input, baseUrl }).ok).toBe(false);
+  expect(buildGatewayConnectionPlan({ ...input, apiKey: "" }).ok).toBe(false);
+});

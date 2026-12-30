@@ -732,6 +732,49 @@ it.layer(driverLayer, { excludeTestServices: true })("AcpRegistryDriver", (it) =
       );
     }),
   );
+  it.effect(
+    "recovers SAMP after transient authorization errors only on a fresh catalog, requiring a new confirmed reply",
+    () =>
+      Effect.gen(function* () {
+        const instance = yield* AcpRegistryDriver.create({
+          instanceId: identity.instanceId,
+          displayName: "SAMP",
+          enabled: true,
+          environment: [{ name: "QAGENTS_GATEWAY_API_KEY", value: "test-only", sensitive: true }],
+          config: decodeSettings({
+            source: "local",
+            directChat: { service: "samp" },
+            customModels: ["alpha"],
+          }),
+        }).pipe(
+          Effect.provideService(
+            AcpRegistrySupport.AcpRegistryCatalog,
+            catalogWithInspection({ status: "unconfigured" }),
+          ),
+        );
+        const request = vi
+          .spyOn(globalThis, "fetch")
+          .mockResolvedValueOnce(
+            Response.json({ error: { code: "invalid_api_key" } }, { status: 401 }),
+          )
+          .mockResolvedValueOnce(new Response("", { status: 503 }))
+          .mockResolvedValueOnce(Response.json({ data: [{ id: "alpha" }] }))
+          .mockResolvedValueOnce(new Response("<html>Proxy error</html>", { status: 403 }))
+          .mockResolvedValueOnce(Response.json({ choices: [{ message: { content: "ok" } }] }));
+        yield* Effect.addFinalizer(() => Effect.sync(() => request.mockRestore()));
+        yield* instance.checkModelReplies!(["alpha"]);
+        expect((yield* instance.snapshot.getSnapshot).auth.status).toBe("unauthenticated");
+        yield* Effect.flip(instance.refreshModels!());
+        expect((yield* instance.snapshot.getSnapshot).auth.status).toBe("unauthenticated");
+        yield* instance.refreshModels!();
+        const refreshed = yield* instance.snapshot.getSnapshot;
+        expect(refreshed.auth.status).toBe("unknown");
+        expect(refreshed.models[0]?.access).toBe("unknown");
+        yield* instance.checkModelReplies!(["alpha"]);
+        expect((yield* instance.snapshot.getSnapshot).auth.status).toBe("authenticated");
+        expect(request).toHaveBeenCalledTimes(5);
+      }).pipe(Effect.scoped),
+  );
   it.effect("becomes ready after discovering models for an empty SAMP catalog", () =>
     Effect.gen(function* () {
       const instance = yield* AcpRegistryDriver.create({

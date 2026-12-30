@@ -1,4 +1,5 @@
 import { isSmartModel } from "@t3tools/shared/smartModelRouting";
+import { MAX_QUOTA_RECOVERY_LOGINS } from "@t3tools/shared/providerAccountControl";
 import type { ProjectThreadAwarenessV2Input } from "@t3tools/shared/agentAwareness";
 import { applyOrchestrationV2ThreadVisit, pendingGuestMessageCount } from "@t3tools/contracts";
 import { applyThreadPullRequestLinkUpdate } from "../sourceControl/threadPullRequests.ts";
@@ -205,6 +206,7 @@ export type ProjectionLimitRecoveryCandidate = Pick<
   | "snoozedUntil"
 > & {
   readonly attemptedInstanceIds?: readonly string[];
+  readonly failedModel?: string;
   readonly recoveryOriginRunId?: RunId;
   readonly workGoals?: Pick<
     NonNullable<OrchestrationV2AppThread["workGoals"]>,
@@ -4667,9 +4669,11 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
           readonly completed_at: string | null;
           readonly failure_payload_json: string;
           readonly attempted_ids: string | null;
+          readonly failed_model: string | null;
           readonly last_error: string | null;
         }>`
           SELECT t.payload_json, r.run_id, r.completed_at,
+            json_extract(r.payload_json, '$.modelSelection.model') AS failed_model,
             item.payload_json AS failure_payload_json,
             -- Only follow automatic switches from this request. A manual retry starts a new budget.
             CASE WHEN ${booleanInt(options.autoSwitchAccounts === true)} THEN (
@@ -4684,7 +4688,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
                   chain.depth + 1
                 FROM chain JOIN orchestration_v2_projection_runs older
                   ON older.run_id = chain.parent AND older.thread_id = t.thread_id
-                WHERE chain.depth < 4
+                WHERE chain.depth < ${MAX_QUOTA_RECOVERY_LOGINS}
               )
               SELECT json_group_array(json_object('instance',instance,'runId',id) ORDER BY depth) FROM chain
             ) END AS attempted_ids,
@@ -4806,6 +4810,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
             ...(origin
               ? {
                   attemptedInstanceIds: chain.map((e) => e.instance),
+                  ...(row.failed_model ? { failedModel: row.failed_model } : {}),
                   recoveryOriginRunId: origin.runId,
                 }
               : {}),

@@ -27,7 +27,7 @@ import * as UsageLimitRecoveryWorker from "./UsageLimitRecoveryWorker.ts";
 import { limitRecoveryCommand } from "./UsageLimitRecoveryWorker.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 
-it.effect.each(["gpt-test", "qagents-auto"])(
+it.effect.each(["gpt-test", "qagents-auto", "auto"])(
   "continues %s once on another saved login after quota exhaustion",
   (model) =>
     Effect.gen(function* () {
@@ -41,6 +41,7 @@ it.effect.each(["gpt-test", "qagents-auto"])(
         ...failedThread(1000, -HOUR_MS),
         id: ThreadId.make("switch-thread"),
         recoveryOriginRunId: RunId.make("run:original"),
+        failedModel: "gpt-test",
         workGoals: {
           state: "blocked" as const,
           reason: "limit" as const,
@@ -160,6 +161,219 @@ it.effect.each(["gpt-test", "qagents-auto"])(
         assert.equal(yield* Queue.size(dispatched), 0);
       }).pipe(Effect.provide(runtime));
     }),
+);
+
+it.effect.each([
+  "stale",
+  "still-stale",
+  "exhausted-after-refresh",
+  "manual-retry",
+  "delayed-projection",
+  "four-distinct-logins",
+  "target-rejected",
+  "dispatch-uncertain",
+  "pause-during-refresh",
+  "disabled-during-refresh",
+  "account-removed-during-refresh",
+  "new-run-during-refresh",
+  "missing-measurement",
+  "auto-stale",
+  "auto-still-stale",
+  "auto-exhausted-after-refresh",
+  "auto-stale-budget",
+  "stale-budget",
+  "auto-reached-budget",
+  "reached-budget",
+] as const)("recovers a limited account without duplicate sends (%s)", (scenario) =>
+  Effect.gen(function* () {
+    yield* TestClock.setTime(nowMs);
+    const driver = ProviderDriverKind.make("codex");
+    const a = ProviderInstanceId.make("limited");
+    const b = ProviderInstanceId.make("alternate");
+    const c = ProviderInstanceId.make("spare");
+    const candidate = failedThread(1_000, -HOUR_MS);
+    let runId = RunId.make("first");
+    const events = yield* Queue.unbounded<OrchestrationV2DomainEvent>();
+    const refreshes: string[] = [];
+    const sent: string[] = [];
+    const interrupted = scenario.endsWith("-during-refresh");
+    const automatic = scenario.startsWith("auto-");
+    const stale =
+      !scenario.endsWith("reached-budget") &&
+      (automatic ||
+        interrupted ||
+        [
+          "stale",
+          "still-stale",
+          "exhausted-after-refresh",
+          "missing-measurement",
+          "stale-budget",
+        ].includes(scenario));
+    const spareEnabled = ["delayed-projection", "target-rejected", "dispatch-uncertain"].includes(
+      scenario,
+    );
+    const provider = (
+      instanceId: ProviderInstanceId,
+      usedPercent: number,
+      old = false,
+    ): ServerProvider => ({
+      instanceId,
+      driver,
+      installed: true,
+      enabled: true,
+      status: "ready",
+      version: null,
+      checkedAt: DateTime.formatIso(DateTime.makeUnsafe(nowMs)),
+      auth: { status: "authenticated", type: "chatgpt", email: instanceId + "@example.com" },
+      models: [{ slug: "gpt-test", name: "Test", isCustom: false, capabilities: null }],
+      skills: [],
+      slashCommands: [],
+      usageLimits: {
+        checkedAt: DateTime.formatIso(DateTime.makeUnsafe(nowMs - (old ? 660_000 : 0))),
+        windows: [
+          {
+            id: "session",
+            kind: "session",
+            label: "Session",
+            usedPercent,
+            resetsAt: DateTime.formatIso(DateTime.makeUnsafe(nowMs + HOUR_MS)),
+          },
+        ],
+      },
+    });
+    const snapshots = () =>
+      [
+        provider(a, 100),
+        scenario === "missing-measurement" && !refreshes.length
+          ? { ...provider(b, 10), usageLimits: undefined }
+          : provider(
+              b,
+              scenario.endsWith("exhausted-after-refresh") && refreshes.length ? 100 : 10,
+              stale && (refreshes.length === 0 || scenario.endsWith("still-stale")),
+            ),
+        provider(c, 40, stale),
+      ].filter(
+        (p) =>
+          p.instanceId !== b ||
+          scenario !== "account-removed-during-refresh" ||
+          refreshes.length === 0,
+      );
+    const runtime = UsageLimitRecoveryWorker.layer.pipe(
+      Layer.provide(
+        Layer.mergeAll(
+          Scheduler.layer,
+          Layer.mock(ProjectionStore.ProjectionStoreV2)({
+            getLimitRecoveryCandidates: () =>
+              Effect.succeed([
+                {
+                  ...candidate,
+                  latestRunId: runId,
+                  recoveryOriginRunId: runId,
+                  attemptedInstanceIds:
+                    scenario === "four-distinct-logins" ? [a, "d", "e", "f"] : [a],
+                },
+              ]),
+            getThreadShell: () =>
+              Effect.succeed({
+                ...candidate,
+                latestRunId: runId,
+                title: "Test",
+                ...(refreshes.length && scenario === "pause-during-refresh"
+                  ? { snoozedUntil: DateTime.makeUnsafe(nowMs + HOUR_MS) }
+                  : {}),
+                ...(refreshes.length && scenario === "new-run-during-refresh"
+                  ? { latestRunId: RunId.make("newer") }
+                  : {}),
+                modelSelection: { instanceId: a, model: automatic ? "qagents-auto" : "gpt-test" },
+              } as never),
+            getRunMessage: () => Effect.undefined,
+            getLimitRecoveryWakeAt: () => Effect.succeed(null),
+          }),
+          Layer.mock(ThreadManagement.ThreadManagementService)({
+            dispatch: (command) =>
+              Effect.gen(function* () {
+                if (command.type === "message.dispatch") {
+                  sent.push(
+                    command.manualContinuationOfRunId + "/" + command.modelSelection?.instanceId,
+                  );
+                  if (
+                    command.modelSelection?.instanceId === b &&
+                    (scenario === "target-rejected" || scenario === "dispatch-uncertain")
+                  ) {
+                    return yield* new Orchestrator.OrchestratorDispatchError({
+                      commandId: command.commandId,
+                      commandType: command.type,
+                      cause:
+                        scenario === "target-rejected"
+                          ? Orchestrator.RECOVERY_ACCOUNT_UNAVAILABLE
+                          : "delivery unknown",
+                    });
+                  }
+                }
+                return undefined as never;
+              }),
+          }),
+          Layer.mock(Orchestrator.OrchestratorV2)({ streamDomainEvents: Stream.fromQueue(events) }),
+          Layer.mock(ProviderRegistry.ProviderRegistry)({
+            getProviders: Effect.sync(snapshots),
+            refreshInstance: (id) =>
+              Effect.sync(() => {
+                refreshes.push(id);
+                return snapshots();
+              }),
+            streamChanges: Stream.never,
+          }),
+          Layer.mock(ServerSettings.ServerSettingsService)({
+            getSettings: Effect.sync(() => ({
+              ...DEFAULT_SERVER_SETTINGS,
+              autoSwitchLimitedAccounts:
+                scenario !== "disabled-during-refresh" || refreshes.length === 0,
+              autoResumeLimitedThreads: false,
+              snoozeLimitedThreads: false,
+              providerInstances: {
+                [a]: { driver, accountTier: "subscription" },
+                [b]: {
+                  driver,
+                  accountTier: "free",
+                  ...(scenario.endsWith("budget")
+                    ? {
+                        usagePolicy: {
+                          sessionMaxUsedPercent: scenario.endsWith("reached-budget") ? 10 : 80,
+                        },
+                      }
+                    : {}),
+                },
+                [c]: { driver, accountTier: spareEnabled ? "free" : "paid-api" },
+              },
+            })),
+            streamChanges: Stream.never,
+          }),
+        ),
+      ),
+    );
+    yield* Effect.gen(function* () {
+      yield* TestClock.adjust("10 seconds");
+      if (scenario === "manual-retry") {
+        runId = RunId.make("manual");
+        yield* Queue.offer(events, { type: "run.updated", payload: { status: "failed" } } as never);
+        yield* TestClock.adjust("10 seconds");
+      }
+      assert.deepEqual(refreshes, stale ? [b] : []);
+      assert.deepEqual(
+        sent,
+        scenario === "manual-retry"
+          ? ["first/alternate", "manual/alternate"]
+          : scenario === "target-rejected"
+            ? ["first/alternate", "first/spare"]
+            : interrupted ||
+                scenario.endsWith("still-stale") ||
+                scenario.endsWith("exhausted-after-refresh") ||
+                scenario.endsWith("reached-budget")
+              ? []
+              : ["first/alternate"],
+      );
+    }).pipe(Effect.provide(runtime));
+  }),
 );
 
 it.effect("idle sweeps skip SQL until the next wake time or a relevant event", () =>

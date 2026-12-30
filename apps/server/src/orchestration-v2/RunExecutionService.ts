@@ -2060,7 +2060,18 @@ export const layer: Layer.Layer<
         const instructions: string[] = [];
         let needsPromptedResume = false;
         if (ordinary) {
-          if (!delegated) instructions.push(workProfileInstructions(workModes, automatic));
+          if (!delegated) {
+            const profile = workProfileInstructions(
+              workModes,
+              automatic,
+              preferences?.parallelHelperMode,
+            );
+            // Codex tracks additional context by key and value, including across
+            // native resumes. Never promote user preferences or history to developer.
+            if (input.providerThread.driver === "codex")
+              appContext.push({ key: "qagents_work_modes", text: profile });
+            else instructions.push(profile);
+          }
           const goals = delegated
             ? ""
             : workGoalInstructions(input.appThread.workGoals, input.run.id);

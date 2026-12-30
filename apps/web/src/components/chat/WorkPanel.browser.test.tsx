@@ -141,6 +141,32 @@ it("floats, filters, edits, pauses, minimizes and restores a live goal registry"
   await expect.element(registry.getByRole("button", { name: "Продолжить" })).toBeVisible();
 });
 
+it("keeps a stale rename draft without applying it to a newer revision", async () => {
+  sessionStorage.removeItem("qagents:work:environment:chat");
+  const save = vi.fn(async () => {});
+  await using view = await render(<WorkPanelView {...options} onChange={save} />);
+  const registry = page.getByRole("dialog", { name: "Реестр целей" });
+  await registry.getByRole("button", { name: "Изменить" }).first().click();
+  await registry.getByRole("textbox").fill("Локальная правка");
+  await view.rerender(
+    <WorkPanelView {...options} onChange={save} board={{ ...board, revision: 4 }} />,
+  );
+  await registry.getByRole("button", { name: "Сохранить" }).click();
+  expect(save).not.toHaveBeenCalled();
+  await expect.element(registry.getByRole("textbox")).toHaveValue("Локальная правка");
+  await expect.element(registry.getByText(/Список изменился/)).toBeVisible();
+});
+
+it("does not show 100% from an old plan while waiting for a follow-up plan", async () => {
+  sessionStorage.removeItem("qagents:work:environment:chat");
+  const pending = { ...board, items: board.items.slice(0, 1), pendingRunIds: [board.runId!] };
+  await using _view = await render(<WorkPanelView {...options} board={pending} />);
+  const registry = page.getByRole("dialog", { name: "Реестр целей" });
+  await expect.element(registry.getByText("Модель составляет план задач…")).toBeVisible();
+  await expect.element(registry.getByRole("progressbar")).not.toBeInTheDocument();
+  await expect.element(registry.getByText("Собрать установщик")).toBeVisible();
+});
+
 it("displays updated custom HTML only in a script-only sandbox", async () => {
   sessionStorage.removeItem("qagents:work:environment:chat");
   const panel = { id: "status", title: "Build", tasks: [], progress: 24, html: "<p>First</p>" };
